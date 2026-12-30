@@ -1,4 +1,4 @@
-export type SkillOriginTag = 'system' | 'host' | 'org' | 'plugin' | 'source';
+export type SkillOriginTag = 'system' | 'personal' | 'host' | 'org' | 'plugin' | 'source';
 export interface SkillSummary {
   name: string;
   description: string;

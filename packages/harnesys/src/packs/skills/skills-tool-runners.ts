@@ -3,6 +3,7 @@ import type { SkillsPackPorts } from './skills-ports.ts';
 import {
   actorFor,
   matchesSkillQuery,
+  parseSkillScope,
   parseSkillTier,
   type SkillsToolInput,
   searchLimit,
@@ -43,9 +44,11 @@ export async function runCreate(
   if (orgId === undefined) {
     return { error: 'organization scope is not available' };
   }
+  const scope = parseSkillScope(parsed.scope);
   const result = await ports.createSkill({
     orgId,
     actor: actorFor(ctx),
+    ...(scope === 'personal' ? { scope: 'personal' as const } : {}),
     body: {
       name: parsed.name,
       description: parsed.description,
@@ -95,7 +98,12 @@ export async function runDelete(ports: SkillsPackPorts, parsed: SkillsToolInput)
   if (orgId === undefined) {
     return { error: 'organization scope is not available' };
   }
-  await ports.deleteSkill({ orgId, name: parsed.name });
+  const scope = parseSkillScope(parsed.scope);
+  await ports.deleteSkill({
+    orgId,
+    name: parsed.name,
+    ...(scope === 'personal' ? { scope: 'personal' as const } : {}),
+  });
   return { deleted: parsed.name };
 }
 

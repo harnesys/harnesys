@@ -24,6 +24,7 @@ describe('skills pack tools', () => {
         'query',
         'rationale',
         'ref',
+        'scope',
         'skill',
         'source',
         'tier',
@@ -191,7 +192,7 @@ describe('skills pack tools', () => {
     expect(noMatch.skills).toEqual([]);
     expect(noMatch.total).toBe(0);
     expect(await list.execute({ action: 'list', tier: 'bogus' }, ctx)).toEqual({
-      error: 'tier must be one of: org, system, host, source, plugin',
+      error: 'tier must be one of: personal, org, system, host, source, plugin',
     });
   });
 

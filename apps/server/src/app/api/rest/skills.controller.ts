@@ -81,8 +81,14 @@ export class SkillsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): Promise<ListOrgSkillsResponse> {
-    return this.listSkills.execute({ orgId });
+  list(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ListOrgSkillsResponse> {
+    return this.listSkills.execute({
+      orgId,
+      ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
+    });
   }
 
   @Get('effective')

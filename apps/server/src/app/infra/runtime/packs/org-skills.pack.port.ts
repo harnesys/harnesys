@@ -30,10 +30,15 @@ import {
   skillSelectionError,
 } from '../../../application/skills/skill-selection.ts';
 import { UpdateOrgSkillUseCase } from '../../../application/skills/update-org-skill.use-case.ts';
-import { SkillValidationException } from '../../../domain/skills/skills.error.ts';
+import { PersonalSkillsPort } from '../../../domain/skills/personal-skills.port.ts';
+import {
+  SkillNotFoundException,
+  SkillValidationException,
+} from '../../../domain/skills/skills.error.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 
 export interface OrgSkillsDeps {
+  personalSkills?: PersonalSkillsPort;
   createSkill: CreateOrgSkillUseCase;
   list: ListOrgSkillsUseCase;
   getSkill: GetOrgSkillUseCase;
@@ -51,6 +56,15 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
   constructor(private readonly deps: OrgSkillsDeps) {}
 
   async createSkill(input: SkillsCreateSkillInput): Promise<{ name: string }> {
+    if (input.scope === 'personal') {
+      const skill = this.requirePersonal().create(
+        input.orgId,
+        this.requirePersonalUserId(),
+        input.body,
+        { actor: input.actor },
+      );
+      return { name: skill.name };
+    }
     const result = await this.deps.createSkill.execute({
       orgId: input.orgId,
       body: input.body,
@@ -60,11 +74,18 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
   }
 
   async listSkills(orgId: string): Promise<{ skills: SkillsListEntry[] }> {
-    const result = await this.deps.list.execute({ orgId });
+    const userId = this.personalUserId();
+    const result = await this.deps.list.execute({
+      orgId,
+      ...(userId === undefined ? {} : { userId }),
+    });
     return { skills: result.skills.map(listEntryOf) };
   }
 
   async getSkill(input: SkillsGetSkillInput): Promise<SkillsGetSkillResult> {
+    if (input.scope === 'personal') {
+      return this.personalGet(input);
+    }
     const result = await this.deps.getSkill.execute({ orgId: input.orgId, name: input.name });
     return {
       name: result.skill.name,
@@ -107,6 +128,9 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
   }
 
   async updateSkill(input: SkillsUpdateSkillInput): Promise<SkillsUpdateSkillResult> {
+    if (input.scope === 'personal') {
+      return this.personalUpdate(input);
+    }
     const result = await this.deps.updateSkill.execute({
       orgId: input.orgId,
       actor: input.actor,
@@ -152,7 +176,74 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
   }
 
   async deleteSkill(input: SkillsDeleteSkillInput): Promise<void> {
+    if (input.scope === 'personal') {
+      this.requirePersonal().remove(input.orgId, this.requirePersonalUserId(), input.name);
+      return;
+    }
     await this.deps.remove.execute({ orgId: input.orgId, name: input.name });
+  }
+
+  private personalGet(input: SkillsGetSkillInput): SkillsGetSkillResult {
+    const detail = this.requirePersonal().detail(
+      input.orgId,
+      this.requirePersonalUserId(),
+      input.name,
+    );
+    if (detail === null) {
+      throw new SkillNotFoundException(`skill ${input.name} not found`);
+    }
+    return {
+      name: detail.skill.name,
+      description: detail.skill.description,
+      ...(detail.skill.whenToUse !== undefined ? { whenToUse: detail.skill.whenToUse } : {}),
+      instructions: detail.instructions,
+      files: detail.files,
+      version: detail.version,
+    };
+  }
+
+  private personalUpdate(input: SkillsUpdateSkillInput): SkillsUpdateSkillResult {
+    const result = this.requirePersonal().update(
+      input.orgId,
+      this.requirePersonalUserId(),
+      input.name,
+      {
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.whenToUse !== undefined ? { whenToUse: input.whenToUse } : {}),
+        ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+        ...(input.files !== undefined ? { files: input.files } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+      { actor: input.actor, source: 'agent' },
+    );
+    return {
+      name: result.skill.name,
+      version: result.version,
+      ...(result.skill.lintWarnings !== undefined && result.skill.lintWarnings.length > 0
+        ? { warnings: result.skill.lintWarnings }
+        : {}),
+    };
+  }
+
+  private personalUserId(): string | undefined {
+    return getHostToolScope()?.userId;
+  }
+
+  private requirePersonalUserId(): string {
+    const userId = this.personalUserId();
+    if (userId === undefined) {
+      throw new SkillValidationException(
+        'personal skills require a signed-in user run (no run user is attached)',
+      );
+    }
+    return userId;
+  }
+
+  private requirePersonal(): PersonalSkillsPort {
+    if (this.deps.personalSkills === undefined) {
+      throw new SkillValidationException('personal skills are not available on this host');
+    }
+    return this.deps.personalSkills;
   }
 
   async installSkill(

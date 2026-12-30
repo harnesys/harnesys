@@ -10,6 +10,8 @@ export interface CapabilityScope {
   sourceIds: string[];
   threadId: string;
   runId?: string;
+  /** Signed-in user who started the run; gates that user's personal skills. */
+  userId?: string;
 }
 export interface PackSkill {
   name: string;

@@ -11,7 +11,7 @@ export function errorMessage(err: unknown): string {
 
 const DEFAULT_SEARCH_LIMIT = 10;
 const MAX_SEARCH_LIMIT = 50;
-export const SKILL_TIERS = ['org', 'system', 'host', 'source', 'plugin'] as const;
+export const SKILL_TIERS = ['personal', 'org', 'system', 'host', 'source', 'plugin'] as const;
 export const SKILL_ACTIONS = [
   'create',
   'list',
@@ -42,6 +42,11 @@ export interface SkillsToolInput {
   rationale?: string;
   files?: { path: string; content: string }[];
   note?: string;
+  scope?: unknown;
+}
+
+export function parseSkillScope(value: unknown): 'org' | 'personal' {
+  return value === 'personal' ? 'personal' : 'org';
 }
 
 export function searchLimit(value: number | undefined): number {

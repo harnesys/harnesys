@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import { PersonalSkillsPort } from '../../domain/skills/personal-skills.port.ts';
 import type { OrgSkillsDeps } from '../../infra/runtime/packs/org-skills.pack.port.ts';
 import { setSkillsToolsDeps } from '../../infra/runtime/packs/skills-tools.holder.ts';
 import { CreateOrgSkillUseCase } from './create-org-skill.use-case.ts';
@@ -27,8 +28,10 @@ export class SkillsToolsProvider {
     private readonly proposeSkillUpdate: CreateSkillProposalUseCase,
     private readonly listVersions: ListOrgSkillVersionsUseCase,
     private readonly listProposals: ListSkillProposalsUseCase,
+    private readonly personalSkills: PersonalSkillsPort,
   ) {
     const deps: OrgSkillsDeps = {
+      personalSkills: this.personalSkills,
       createSkill: this.createSkill,
       list: this.list,
       getSkill: this.getSkill,

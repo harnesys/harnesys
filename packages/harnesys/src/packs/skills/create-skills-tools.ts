@@ -21,9 +21,9 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
       group: 'skills',
       description:
         'Manage and discover organization skills by action. ' +
-        'action="list" (read) lists visible skills across tiers (org, system, host, sources, plugins) as compact entries: name, origin, installedFrom, updateAvailable; no bodies — use load_skill for full text. Filter with tier (org|system|host|source|plugin) and query (case-insensitive over name and origin), paginate with limit (default 100, max 200) and offset (default 0); returns { skills, count, total, offset, limit, nextOffset? }. ' +
+        'action="list" (read) lists visible skills across tiers (personal, org, system, host, sources, plugins) as compact entries: name, origin, installedFrom, updateAvailable; no bodies — use load_skill for full text. Filter with tier (personal|org|system|host|source|plugin) and query (case-insensitive over name and origin), paginate with limit (default 100, max 200) and offset (default 0); returns { skills, count, total, offset, limit, nextOffset? }. ' +
         'action="search" (read, network) searches the public skills.sh registry for query (at least 2 characters); ranked hits with install counts and repository URLs, limit default 10 max 50, trimmed results add `more`, plus optional `degraded`/`hint`; feed a hit into action="install". ' +
-        'action="create" (fs.write) creates an org skill from name (kebab-case), description, required whenToUse (primary discovery trigger) and markdown instructions; returns { name, warnings? }. ' +
+        'action="create" (fs.write) creates a skill from name (kebab-case), description, required whenToUse (primary discovery trigger) and markdown instructions; default scope is org, pass scope "personal" to create a skill visible only to the signed-in user who started the run; returns { name, warnings? }. ' +
         'action="get" (read) returns a skill full text: name, description, whenToUse, instructions and supporting files with their content; call it before updating so the new body keeps everything still valid. ' +
         'action="history" (read) returns version history and all update proposals for an org skill by name: versions (version, createdAt, author, source, note, sizes) and proposals (id, status pending|approved|rejected, rationale, author, createdAt, baseVersion, appliedVersion, decidedAt, decidedBy, decidedNote, threadId, changedFields). Use it to see whether a proposal is still pending, was approved/applied, or was rejected with an owner comment. ' +
         'action="update" (fs.write) edits an org skill by name plus any changed fields: description, whenToUse, instructions, files (full supporting file list as [{ path, content }]) and optional note; saves a new version; returns { name, version, warnings? }. ' +
@@ -85,11 +85,17 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
             type: 'string',
             description: 'update: optional short change note recorded with the new version.',
           },
+          scope: {
+            type: 'string',
+            enum: ['org', 'personal'],
+            description:
+              'create/update/delete/get: org (default) manages organization skills; personal manages skills visible only to the signed-in user who started the run. Proposals and history are org-only.',
+          },
           tier: {
             type: 'string',
             enum: [...SKILL_TIERS],
             description:
-              'list: only return skills from this origin tier: org, system, host, source or plugin.',
+              'list: only return skills from this origin tier: personal, org, system, host, source or plugin.',
           },
           query: {
             type: 'string',

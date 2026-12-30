@@ -5,6 +5,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { OrgSkillsPort } from '../../domain/skills/org-skills.port.ts';
+import { PersonalSkillsPort } from '../../domain/skills/personal-skills.port.ts';
 import { SkillsSeedPort } from '../../domain/skills/skills-seed.port.ts';
 import { SkillsTierCachePort } from '../../domain/skills/skills-tier-cache.port.ts';
 import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
@@ -14,6 +15,8 @@ import { buildMergedSkills } from './skills.helpers.ts';
 
 export interface ListOrgSkillsRequest {
   orgId: string;
+  /** Signed-in user whose personal skills should be included. */
+  userId?: string;
 }
 
 @Injectable()
@@ -29,11 +32,14 @@ export class ListOrgSkillsUseCase {
     readonly sourceSkills: SourceSkillsPort,
     readonly machine: MachineConfigPort,
     readonly orgSettings: OrgSettingsPort,
+    readonly personalSkills: PersonalSkillsPort,
   ) {}
 
   async execute(request: ListOrgSkillsRequest): Promise<ListOrgSkillsResponse> {
     return {
-      skills: await buildMergedSkills(this, request.orgId),
+      skills: await buildMergedSkills(this, request.orgId, {
+        ...(request.userId === undefined ? {} : { userId: request.userId }),
+      }),
     };
   }
 }

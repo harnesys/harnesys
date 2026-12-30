@@ -31,6 +31,7 @@ import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { openSkillEditorDialog } from './model/skill-editor-dialogs';
 import { openInstallSkillDialog } from './ui/install-skill-dialog';
+import { PersonalSkillsSection } from './ui/personal-skills-section';
 import { SkillRow } from './ui/skill-row';
 import { SystemSkillsSection } from './ui/system-skills-section';
 
@@ -55,6 +56,7 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
   });
 
   const skills = skillsQuery.data?.skills ?? [];
+  const personalSkills = skills.filter((s) => s.origin.kind === 'personal');
   const orgSkills = skills.filter((s) => s.origin.kind === 'org');
   const sourceSkills = skills.filter((s) => s.origin.kind === 'source');
   const systemSkills = skills.filter((s) => s.origin.kind === 'system');
@@ -140,7 +142,7 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       <SettingsPageHead
         title="Skills"
         count={skillsQuery.isPending ? undefined : skills.length}
-        description="System, organization, host, plugin and source skills, in load priority."
+        description="Personal, organization, system, host, plugin and source skills, in load priority."
         actions={
           <>
             <Button
@@ -190,6 +192,13 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
           description="Install from a repository or drop SKILL.md into the org skills directory."
         />
       ) : null}
+
+      <PersonalSkillsSection
+        orgId={orgId}
+        skills={personalSkills}
+        expandedId={expandedId}
+        onToggle={toggleExpand}
+      />
 
       {orgSkills.length > 0 ? (
         <section className="flex flex-col gap-1">

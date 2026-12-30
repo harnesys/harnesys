@@ -1,5 +1,10 @@
 import type { SkillsPackPorts } from './skills-ports.ts';
-import { actorFor, errorMessage, type SkillsToolInput } from './skills-tool-input.ts';
+import {
+  actorFor,
+  errorMessage,
+  parseSkillScope,
+  type SkillsToolInput,
+} from './skills-tool-input.ts';
 
 export async function runGet(ports: SkillsPackPorts, parsed: SkillsToolInput): Promise<unknown> {
   const orgId = ports.resolveOrgId();
@@ -10,7 +15,11 @@ export async function runGet(ports: SkillsPackPorts, parsed: SkillsToolInput): P
     return { error: 'action "get" requires name; retry with name.' };
   }
   try {
-    return await ports.getSkill({ orgId, name: parsed.name.trim() });
+    return await ports.getSkill({
+      orgId,
+      name: parsed.name.trim(),
+      ...(parseSkillScope(parsed.scope) === 'personal' ? { scope: 'personal' as const } : {}),
+    });
   } catch (err) {
     return { error: errorMessage(err) };
   }
@@ -61,6 +70,9 @@ export async function runHistory(
   if (typeof parsed.name !== 'string' || parsed.name.trim().length === 0) {
     return { error: 'action "history" requires name; retry with name.' };
   }
+  if (parseSkillScope(parsed.scope) === 'personal') {
+    return { error: 'personal skills have no version history; use scope "org" for history' };
+  }
   try {
     return await ports.getSkillHistory({ orgId, name: parsed.name.trim() });
   } catch (err) {
@@ -94,6 +106,7 @@ export async function runUpdate(
     return await ports.updateSkill({
       orgId,
       actor: actorFor(ctx),
+      ...(parseSkillScope(parsed.scope) === 'personal' ? { scope: 'personal' as const } : {}),
       name: parsed.name.trim(),
       ...(parsed.description !== undefined ? { description: parsed.description } : {}),
       ...(parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {}),
@@ -116,6 +129,12 @@ export async function runProposeUpdate(
   }
   if (typeof parsed.rationale !== 'string' || parsed.rationale.trim().length === 0) {
     return { error: 'action "propose_update" requires rationale explaining the change.' };
+  }
+  if (parseSkillScope(parsed.scope) === 'personal') {
+    return {
+      error:
+        'personal skills do not use proposals; apply the change directly with action "update" and scope "personal"',
+    };
   }
   if (!hasUpdatableField(parsed)) {
     return {

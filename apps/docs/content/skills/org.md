@@ -34,7 +34,7 @@ The catalog merges system, host, organization, plugin, and source skills with pr
 
 ## Installing and editing
 
-Open **Settings → Skills** (organization settings, **Agent setup** group). The page header is **Skills**, with a count and the description "System, organization, host, plugin and source skills, in load priority." Actions in the header are **Reload**, **Install**, and **New skill**.
+Open **Settings → Skills** (organization settings, **Agent setup** group). The page header is **Skills**, with a count and the description "Personal, organization, system, host, plugin and source skills, in load priority." Actions in the header are **Reload**, **Install**, and **New skill**. A **Personal** section shows the caller's own skills with **Personal skill** (create) and **Delete**; these live under `<HARNESYS_HOME>/orgs/<orgId>/users/<userId>/skills/` and never appear for other members. Agents create and update them with `skills` `action: "create"`/`"update"` and `scope: "personal"`; the same surface is available at `/api/orgs/:orgId/me/skills`.
 
 ### New skill
 

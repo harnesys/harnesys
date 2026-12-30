@@ -31,7 +31,7 @@ disable-model-invocation: false
 List user-visible changes grouped by feature, fix, and chore.
 ```
 
-Lint rules (`lintSkill`): body max 64,000 characters (warning above 20,000); `when_to_use` max 500 characters (recommended ≤ 280, vague values warn); empty description/body are errors; warnings flag injection-like patterns (ignore previous instructions, system prompt extraction, secret exfiltration, `curl`/`wget` piped to shell, approval bypass, `<script>`). Org skill creation requires `whenToUse`; add-on skill directories allow up to 32 supporting files, 256 KiB per file and 1 MiB total. See [Skill authoring](/skills/authoring/).
+Lint rules (`lintSkill`): body max 64,000 characters (warning above 20,000); `when_to_use` max 500 characters (recommended ≤ 280, vague values warn); empty description/body are errors; warnings flag injection-like patterns (ignore previous instructions, system prompt extraction, secret exfiltration, `curl`/`wget` piped to shell, approval bypass, `<script>`). Org skill creation requires `whenToUse`; personal skills (`scope: "personal"`, stored per user under `<HARNESYS_HOME>/orgs/<orgId>/users/<userId>/skills/`) use the same SKILL.md contract and lint rules but have no proposals or version history; add-on skill directories allow up to 32 supporting files, 256 KiB per file and 1 MiB total. See [Skill authoring](/skills/authoring/).
 
 ## mcp.json
 
@@ -215,7 +215,7 @@ disable-model-invocation: false
 List user-visible changes grouped by feature, fix, and chore.
 ```
 
-Lint rules (`lintSkill`): body max 64,000 characters (warning above 20,000); `when_to_use` max 500 characters (recommended ≤ 280, vague values warn); empty description/body are errors; warnings flag injection-like patterns (ignore previous instructions, system prompt extraction, secret exfiltration, `curl`/`wget` piped to shell, approval bypass, `<script>`). Org skill creation requires `whenToUse`; add-on skill directories allow up to 32 supporting files, 256 KiB per file and 1 MiB total. See [Skill authoring](/skills/authoring/).
+Lint rules (`lintSkill`): body max 64,000 characters (warning above 20,000); `when_to_use` max 500 characters (recommended ≤ 280, vague values warn); empty description/body are errors; warnings flag injection-like patterns (ignore previous instructions, system prompt extraction, secret exfiltration, `curl`/`wget` piped to shell, approval bypass, `<script>`). Org skill creation requires `whenToUse`; personal skills (`scope: "personal"`, stored per user under `<HARNESYS_HOME>/orgs/<orgId>/users/<userId>/skills/`) use the same SKILL.md contract and lint rules but have no proposals or version history; add-on skill directories allow up to 32 supporting files, 256 KiB per file and 1 MiB total. See [Skill authoring](/skills/authoring/).
 
 ## mcp.json
 

@@ -77,6 +77,7 @@ interface PlacedRunStackInput {
   orgId: string;
   agentId: string;
   agentName?: string;
+  userId?: string;
   agentSources: { sharedSourceIds: string[]; sourceLevels: Record<string, AgentSourceLevel> };
   threadId: string;
   agentDef: AgentDefinition;
@@ -122,6 +123,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     sourceIds: [],
     threadId: input.threadId,
     ...(input.agentName !== undefined ? { agentName: input.agentName } : {}),
+    ...(input.userId !== undefined ? { userId: input.userId } : {}),
   };
   const settings =
     deps.orgSettings === undefined ? undefined : await deps.orgSettings.load(input.orgId);

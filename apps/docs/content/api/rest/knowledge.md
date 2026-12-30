@@ -80,7 +80,12 @@ Org memory settings pin the embedding and triage-decision models and optionally 
 
 | Method | Path | Key inputs | Response |
 | --- | --- | --- | --- |
-| GET | `/orgs/:orgId/skills` | — | `{ skills: OrgSkill[] }`; skill fields include `name`, `description`, `whenToUse?`, `origin` (`org`/`system`/`host`/`source`/`plugin` with source/plugin details), `path?`, `installedFrom?`, `canDelete`, `canUpdate`, `loadable`, `updateAvailable?`, `lintWarnings?` |
+| GET | `/orgs/:orgId/skills` | — | `{ skills: OrgSkill[] }`; skill fields include `name`, `description`, `whenToUse?`, `origin` (`personal`/`org`/`system`/`host`/`source`/`plugin` with source/plugin details), `path?`, `installedFrom?`, `canDelete`, `canUpdate`, `loadable`, `updateAvailable?`, `lintWarnings?`; the caller's personal skills are included for user sessions only |
+| GET | `/orgs/:orgId/me/skills` | — | `{ skills: OrgSkill[] }`; the signed-in user's personal skills only |
+| POST | `/orgs/:orgId/me/skills` | `name`, `description`, `whenToUse` (≤500), `instructions` | `201` `{ skill }` personal skill |
+| GET | `/orgs/:orgId/me/skills/:name` | — | `{ skill, instructions, files, version }` |
+| PATCH | `/orgs/:orgId/me/skills/:name` | Any of `description`, `whenToUse`, `instructions`, `files`, `note` | `200` `{ skill, instructions, files, version }` |
+| DELETE | `/orgs/:orgId/me/skills/:name` | — | `204` |
 | GET | `/orgs/:orgId/skills/effective` | Query `agentId` (required) | `{ skills: EffectiveSkill[] }` with a `granted` flag |
 | POST | `/orgs/:orgId/skills` | `name` (kebab-case `^[a-z0-9][a-z0-9-]*$`), `description`, `whenToUse` (≤500), `instructions` | `201` `{ skill }` |
 | GET | `/orgs/:orgId/skills/:name` | — | `{ skill, instructions, files, version }` for an organization skill |

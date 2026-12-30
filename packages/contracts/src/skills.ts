@@ -14,6 +14,7 @@ export const SkillOriginSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('org') }),
   z.object({ kind: z.literal('system') }),
   z.object({ kind: z.literal('host') }),
+  z.object({ kind: z.literal('personal') }),
   z.object({
     kind: z.literal('source'),
     sourcePath: z.string().min(1),

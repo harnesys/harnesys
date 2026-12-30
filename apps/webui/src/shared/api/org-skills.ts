@@ -48,6 +48,10 @@ function skillsBase(orgId: string) {
   return `/api/orgs/${encodeURIComponent(orgId)}/skills`;
 }
 
+function personalSkillsBase(orgId: string) {
+  return `/api/orgs/${encodeURIComponent(orgId)}/me/skills`;
+}
+
 function orgBase(orgId: string) {
   return `/api/orgs/${encodeURIComponent(orgId)}`;
 }
@@ -115,6 +119,19 @@ export function createOrgSkill(orgId: string, body: CreateOrgSkillBody) {
   return apiJson<CreateOrgSkillResponse>(skillsBase(orgId), {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+export function createPersonalSkill(orgId: string, body: CreateOrgSkillBody) {
+  return apiJson<CreateOrgSkillResponse>(personalSkillsBase(orgId), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deletePersonalSkill(orgId: string, name: string) {
+  return apiJson<void>(`${personalSkillsBase(orgId)}/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
   });
 }
 

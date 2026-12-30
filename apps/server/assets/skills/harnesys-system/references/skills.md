@@ -17,13 +17,14 @@ A `SKILL.md` that fails parsing is skipped from discovery. The system prompt con
 
 At run time the skill registry is composed from these roots (`composeSkills` in `apps/server/src/app/infra/plugins/plugin-runtime.adapter.ts`, then `composeRunSkills`):
 
-1. **System** — `~/.harnesys/skills/`, seeded from `apps/server/assets/skills/` at boot (priority 5).
-2. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"`/`"update"`/`"propose_update"` (priority 4); version snapshots live under `~/.harnesys/orgs/<orgId>/skill-history/<name>/`. 
-3. **Host** — `~/.agents/skills/`, shared with other agent tools; read-only in the app (priority 3).
-4. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names (priority 2).
-5. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills` (priority 1). Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.
+1. **System** — `~/.harnesys/skills/`, seeded from `apps/server/assets/skills/` at boot (priority 6).
+2. **Personal** — `~/.harnesys/orgs/<orgId>/users/<userId>/skills/`, owner-only skills managed with `skills` `scope: "personal"` or `/api/orgs/:orgId/me/skills`, loaded only in runs started by that user (priority 5).
+3. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"`/`"update"`/`"propose_update"` (priority 4); version snapshots live under `~/.harnesys/orgs/<orgId>/skill-history/<name>/`. 
+4. **Host** — `~/.agents/skills/`, shared with other agent tools; read-only in the app (priority 3).
+5. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names (priority 2).
+6. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills` (priority 1). Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.
 
-Duplicate names resolve by fixed priority: `system > org > host > plugin > source`. A request like `my-skill` also matches a single qualified `...:my-skill` name; several matches fail with `AMBIGUOUS_SKILL`. Runtime load tools report `NOT_FOUND`, `NOT_SANCTIONED` and `SOURCE_NOT_CONNECTED`; `load_skill` returns a `version` hash on every load but does not pin or reject changed versions mid-run.
+Duplicate names resolve by fixed priority: `system > personal > org > host > plugin > source`. A request like `my-skill` also matches a single qualified `...:my-skill` name; several matches fail with `AMBIGUOUS_SKILL`. Runtime load tools report `NOT_FOUND`, `NOT_SANCTIONED` and `SOURCE_NOT_CONNECTED`; `load_skill` returns a `version` hash on every load but does not pin or reject changed versions mid-run.
 
 System seeding compares the installed directory hash with the bundled one and overwrites a changed or outdated installed copy from the bundle automatically on boot, so system skill updates land on restart without manual action. New or missing bundled skills are copied and skills no longer bundled are removed. A copy edited while the server runs shows "Reset to bundled" (which restores the bundle immediately). Create an org skill instead of editing system skills in place.
 

@@ -1,5 +1,5 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: run target composition root
-import { type RunEnvironment, type ThreadKind } from '@harnesys/contracts';
+import type { OrgSettings, RunEnvironment, ThreadKind } from '@harnesys/contracts';
 import type {
   CapabilityScope,
   ContentGuardPort,
@@ -77,8 +77,10 @@ export interface RunTargetSelector {
 function runScopeWithSelection(
   scope: CapabilityScope,
   selector?: RunTargetSelector,
+  userId?: string,
 ): CapabilityScope {
-  return selector?.runId === undefined ? scope : { ...scope, runId: selector.runId };
+  const next = selector?.runId === undefined ? scope : { ...scope, runId: selector.runId };
+  return userId === undefined ? next : { ...next, userId };
 }
 
 function compactionRequestOf(
@@ -120,12 +122,8 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     }
     const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef, prepared.thread.kind);
     const settings = hostState.settings ?? (await deps.orgSettings.load(deps.orgId));
-    const skills = await composeRunSkills({
-      orgSkills: plugin.skills,
-      discovery: deps.sourceSkills,
-      sources: await resolveRunSourceRefs(deps, prepared.scope.sourceIds),
-      autoLoad: settings.skillsSourceAutoLoad,
-    });
+    const runSkills = await skillsForRun({ ctx, deps, plugin, prepared, settings, selector });
+    const skills = runSkills.skills;
     const liveBox = createCapabilityLiveBox(settings, skills);
     const isolation = isolationOf(environment);
     const osSandbox = osSandboxOf({
@@ -145,7 +143,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       events: ctx.events,
       discoverTool: makeDiscoverTool(plugin),
     });
-    const scope = runScopeWithSelection(prepared.scope, selector);
+    const scope = runScopeWithSelection(prepared.scope, selector, runSkills.personalUserId);
     const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
     const process = await resolveProcessTarget(
       deps,
@@ -214,6 +212,43 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       contextEntries: prepared.contextEntries,
     };
     return target;
+  };
+}
+
+async function skillsForRun(input: {
+  ctx: RunTargetResolverContext;
+  deps: OrgRuntimeDeps;
+  plugin: OrgPluginWiring;
+  prepared: NonNullable<Awaited<ReturnType<typeof prepareTarget>>>;
+  settings: OrgSettings;
+  selector: RunTargetSelector | undefined;
+}) {
+  const personal = await personalSkillsOf(input.ctx, input.selector);
+  const skills = await composeRunSkills({
+    orgSkills: input.plugin.skills,
+    discovery: input.deps.sourceSkills,
+    sources: await resolveRunSourceRefs(input.deps, input.prepared.scope.sourceIds),
+    autoLoad: input.settings.skillsSourceAutoLoad,
+    ...(personal.root === undefined ? {} : { personalSkillsRoot: personal.root }),
+  });
+  return { skills, ...(personal.userId === undefined ? {} : { personalUserId: personal.userId }) };
+}
+
+async function personalSkillsOf(
+  ctx: RunTargetResolverContext,
+  selector: RunTargetSelector | undefined,
+): Promise<{ userId?: string; root?: string }> {
+  if (selector?.runId === undefined) {
+    return {};
+  }
+  const run = await ctx.lifecycle.get(selector.runId);
+  const userId = run?.attribution?.startedByUserId;
+  if (userId === undefined) {
+    return {};
+  }
+  return {
+    userId,
+    root: `${ctx.deps.layout.orgDir(ctx.deps.orgId)}/users/${userId}/skills`,
   };
 }
 

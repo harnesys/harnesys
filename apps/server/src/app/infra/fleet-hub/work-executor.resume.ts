@@ -150,6 +150,9 @@ async function runResumed(
     orgId,
     agentId: envelope.agentId,
     ...(agent.name ? { agentName: agent.name } : {}),
+    ...(envelope.attribution?.startedByUserId !== undefined
+      ? { userId: envelope.attribution.startedByUserId }
+      : {}),
     agentSources: agent,
     threadId: envelope.threadId,
     agentDef,
@@ -238,7 +241,13 @@ async function prepareResumedTarget(
   });
   const prepared = await prepareWorkerTargetOf(deps, orgId, envelope, agent);
   const process = await ensurePlacedProcessSafe(deps, orgId, envelope, prepared);
-  const skills = await runSkillsOf(deps, plugin, orgId, prepared);
+  const skills = await runSkillsOf(
+    deps,
+    plugin,
+    orgId,
+    prepared,
+    envelope.attribution?.startedByUserId,
+  );
   return { packRegistrations, plugin, prepared, process, skills };
 }
 

@@ -142,4 +142,22 @@ describe('composeRunSkills', () => {
     await expect(skills.load('helper')).rejects.toThrow(/ambiguous skill name/);
     expect(await skills.load('plugin:demo:helper')).toBe('plugin-body');
   });
+
+  test('personal skills outrank org skills with the same name', async () => {
+    const orgRoot = join(root, 'org-personal');
+    const personalRoot = join(root, 'user-personal');
+    writeSkill(join(orgRoot, 'org-copy'), 'shared-style', 'org-style');
+    writeSkill(join(personalRoot, 'personal-copy'), 'shared-style', 'personal-style');
+    const skills = await composeRunSkills({
+      orgSkills: new FsSkillRegistry({ roots: [orgRoot], origin: 'org' }),
+      discovery: new FakeDiscovery(),
+      sources: [],
+      autoLoad: false,
+      personalSkillsRoot: personalRoot,
+    });
+    expect((await summaryOf(skills, 'shared-style'))?.description).toBe('personal-style');
+    expect((await skills.load('shared-style')) as { origin?: string }).toMatchObject({
+      origin: 'personal',
+    });
+  });
 });

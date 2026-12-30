@@ -294,6 +294,7 @@ export async function runSkillsOf(
   plugin: OrgPluginWiring | undefined,
   orgId: string,
   prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>,
+  startedByUserId?: string,
 ) {
   let skills = plugin?.skills;
   if (plugin !== undefined && deps.sourceSkills !== undefined && deps.orgSettings !== undefined) {
@@ -302,6 +303,11 @@ export async function runSkillsOf(
       discovery: deps.sourceSkills,
       sources: prepared.sourceRefs,
       autoLoad: (await deps.orgSettings.load(orgId)).skillsSourceAutoLoad,
+      ...(startedByUserId === undefined
+        ? {}
+        : {
+            personalSkillsRoot: `${deps.layout.orgDir(orgId)}/users/${startedByUserId}/skills`,
+          }),
     });
   }
   return skills;

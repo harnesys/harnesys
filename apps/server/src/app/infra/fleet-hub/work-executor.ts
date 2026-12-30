@@ -172,7 +172,13 @@ async function runPlaced(
   if (process === undefined) {
     return;
   }
-  const skills = await runSkillsOf(deps, plugin, orgId, prepared);
+  const skills = await runSkillsOf(
+    deps,
+    plugin,
+    orgId,
+    prepared,
+    envelope.attribution?.startedByUserId,
+  );
   const state = new RuntimeStateStore(
     orgId,
     envelope.threadId,
@@ -185,6 +191,9 @@ async function runPlaced(
     orgId,
     agentId: envelope.agentId,
     ...(agent.name ? { agentName: agent.name } : {}),
+    ...(envelope.attribution?.startedByUserId !== undefined
+      ? { userId: envelope.attribution.startedByUserId }
+      : {}),
     agentSources: agent,
     threadId: envelope.threadId,
     agentDef,

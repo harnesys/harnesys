@@ -23,17 +23,18 @@ The exact file format, frontmatter rules, lint checks, and limits are on [Author
 
 ## Skill scopes
 
-Skills come from five origin tiers. The Skills settings page header describes them as "System, organization, host, plugin and source skills, in load priority"; the rendered page sections are **Organization**, **Sources** (with the source auto-load and policy controls), **System**, **Host**, and **Plugins**. The resolver uses a fixed numeric priority where **higher wins** on a duplicate name:
+Skills come from six origin tiers. The Skills settings page header describes them as "Personal, organization, system, host, plugin and source skills, in load priority"; the rendered page sections are **Personal**, **Organization**, **Sources** (with the source auto-load and policy controls), **System**, **Host**, and **Plugins**. The resolver uses a fixed numeric priority where **higher wins** on a duplicate name:
 
 | Tier | Origin kind | Priority | Location | Writable in the app |
 | --- | --- | --- | --- | --- |
-| System | `system` | 5 | `<HARNESYS_HOME>/skills/<name>/SKILL.md`, seeded from `apps/server/assets/skills` at every server start (changed or outdated copies are overwritten automatically from the bundle) | No; seeded/reset from bundles |
+| System | `system` | 6 | `<HARNESYS_HOME>/skills/<name>/SKILL.md`, seeded from `apps/server/assets/skills` at every server start (changed or outdated copies are overwritten automatically from the bundle) | No; seeded/reset from bundles |
+| Personal | `personal` | 5 | `<HARNESYS_HOME>/orgs/<orgId>/users/<userId>/skills/<name>/SKILL.md` | Yes, only for the signed-in owner: `skills` with `scope: "personal"`, or `/api/orgs/:orgId/me/skills` |
 | Organization | `org` | 4 | `<HARNESYS_HOME>/orgs/<orgId>/skills/<name>/SKILL.md` | Yes: create, install from git, update, delete |
 | Host | `host` | 3 | `~/.agents/skills/<name>/SKILL.md` on the server host | No, read-only |
 | Plugin | `plugin` | 2 | Skill components contributed by installed plugins, exposed as `<plugin>:<skill>` names | No, managed by plugins/add-ons |
 | Source | `source` | 1 | `SKILL.md` files discovered in repositories attached to the organization | No, edit files in the repository |
 
-Duplicate names collapse to one entry: `system > org > host > plugin > source`. Within a single origin the catalog lists one entry per skill name. The Skills page lists the winning entry for each name.
+Duplicate names collapse to one entry: `system > personal > org > host > plugin > source`. Within a single origin the catalog lists one entry per skill name. The Skills page lists the winning entry for each name. Personal skills are loaded only in runs started by their owner (`startedByUserId` from the run attribution) and are never listed to teammates; a run without a signed-in starter gets no personal tier. Proposals and version history exist for organization skills only; personal skills are updated directly.
 
 Organization policy layers on top of the catalog (Settings → Skills):
 
@@ -69,8 +70,8 @@ Live updates: `skills_list` and `load_skill` call `registry.reload()` before rea
 
 There are two distinct "search" surfaces:
 
-- **Agent-side skill discovery** uses `skills_list` (filters over the local merged registry) and `load_skill` (loads one skill and its files). The `skills` management tool has `action: "list"` for a tier-filtered, paginated list of visible skills across org, system, host, source, and plugin origins, `action: "get"` for one skill's full text and files, `action: "history"` for versions and proposal decisions, `action: "create"`/`"update"` for organization skills (versions saved), `action: "propose_update"` to draft a reviewed update, `action: "delete"`, `action: "install"`, and `action: "search"` to query the public `skills.sh` registry. See [Skill search and install](/skills/marketplace/).
-- **Owner-side discovery** is the Skills settings page: sections list all skills with description, when-to-use, path, install source, and lint warnings; **Install** searches the public registry or scans a git repository, and **New skill** creates an organization skill.
+- **Agent-side skill discovery** uses `skills_list` (filters over the local merged registry) and `load_skill` (loads one skill and its files). The `skills` management tool has `action: "list"` for a tier-filtered, paginated list of visible skills across personal, org, system, host, source, and plugin origins, `action: "get"` for one skill's full text and files, `action: "history"` for versions and proposal decisions, `action: "create"`/`"update"` for organization skills (versions saved) or personal skills with `scope: "personal"`, `action: "propose_update"` to draft a reviewed update, `action: "delete"`, `action: "install"`, and `action: "search"` to query the public `skills.sh` registry. See [Skill search and install](/skills/marketplace/).
+- **Owner-side discovery** is the Skills settings page: sections list all skills with description, when-to-use, path, install source, and lint warnings, plus a **Personal** section showing only the caller's personal skills with create/delete controls; **Install** searches the public registry or scans a git repository, and **New skill** creates an organization skill.
 
 ## Skills vs tools
 

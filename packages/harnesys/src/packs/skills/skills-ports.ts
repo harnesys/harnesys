@@ -1,6 +1,7 @@
 export interface SkillsCreateSkillInput {
   orgId: string;
   actor: string;
+  scope?: 'personal';
   body: {
     name: string;
     description: string;
@@ -12,6 +13,7 @@ export interface SkillsCreateSkillInput {
 export interface SkillsGetSkillInput {
   orgId: string;
   name: string;
+  scope?: 'personal';
 }
 
 export interface SkillsGetSkillResult {
@@ -26,6 +28,7 @@ export interface SkillsGetSkillResult {
 export interface SkillsUpdateSkillInput {
   orgId: string;
   actor: string;
+  scope?: 'personal';
   name: string;
   description?: string;
   whenToUse?: string;
@@ -118,6 +121,7 @@ export type SkillsListOrigin =
   | { kind: 'org' }
   | { kind: 'system' }
   | { kind: 'host' }
+  | { kind: 'personal' }
   | {
       kind: 'source';
       sourceName: string;
@@ -136,6 +140,7 @@ export interface SkillsListEntry {
 export interface SkillsDeleteSkillInput {
   orgId: string;
   name: string;
+  scope?: 'personal';
 }
 
 export interface SkillsPackPorts {

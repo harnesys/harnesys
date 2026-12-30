@@ -87,6 +87,7 @@ import { OrgBackupController } from './rest/org-backup.controller.ts';
 import { OrgGitController } from './rest/org-git.controller.ts';
 import { OrgsController } from './rest/orgs.controller.ts';
 import { PermissionRulesController } from './rest/permission-rules.controller.ts';
+import { PersonalSkillsController } from './rest/personal-skills.controller.ts';
 import { PlacementQueueController } from './rest/placement-queue.controller.ts';
 import {
   PluginCatalogController,
@@ -198,6 +199,7 @@ export const API_CONTROLLERS = [
   CapacityController,
   CatalogController,
   SkillsController,
+  PersonalSkillsController,
   SkillProposalsController,
   SkillsSearchController,
   HostSkillsController,

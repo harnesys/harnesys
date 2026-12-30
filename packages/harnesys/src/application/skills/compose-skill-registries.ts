@@ -2,7 +2,8 @@ import type { SkillOriginTag, SkillSummary } from '../../domain/skill.ts';
 import type { SkillRegistry } from '../../ports/skills.ts';
 
 const ORIGIN_PRIORITY: Record<SkillOriginTag, number> = {
-  system: 5,
+  system: 6,
+  personal: 5,
   org: 4,
   host: 3,
   plugin: 2,

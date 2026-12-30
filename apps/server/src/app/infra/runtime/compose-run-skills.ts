@@ -14,23 +14,30 @@ export interface ComposeRunSkillsInput {
   discovery: SourceSkillsPort;
   sources: RunSourceRef[];
   autoLoad: boolean;
+  /** Root of the run starter's personal skills directory, when the run has a user. */
+  personalSkillsRoot?: string;
 }
 
 export async function composeRunSkills(input: ComposeRunSkillsInput): Promise<SkillRegistry> {
-  if (!input.autoLoad || input.sources.length === 0) {
-    return input.orgSkills;
-  }
-  const ordered = [...input.sources].sort((a, b) => a.name.localeCompare(b.name));
   const registries: SkillRegistry[] = [input.orgSkills];
-  for (const source of ordered) {
-    const scan = await input.discovery.scan(source.root);
-    registries.push(
-      new FsSkillRegistry({
-        roots: [],
-        skillDirs: scan.skillDirs.map((dir) => dir.dir),
-        origin: 'source',
-      }),
-    );
+  if (input.personalSkillsRoot !== undefined) {
+    registries.push(new FsSkillRegistry({ roots: [input.personalSkillsRoot], origin: 'personal' }));
+  }
+  if (input.autoLoad && input.sources.length > 0) {
+    const ordered = [...input.sources].sort((a, b) => a.name.localeCompare(b.name));
+    for (const source of ordered) {
+      const scan = await input.discovery.scan(source.root);
+      registries.push(
+        new FsSkillRegistry({
+          roots: [],
+          skillDirs: scan.skillDirs.map((dir) => dir.dir),
+          origin: 'source',
+        }),
+      );
+    }
+  }
+  if (registries.length === 1) {
+    return input.orgSkills;
   }
   return composeSkillRegistries(registries);
 }

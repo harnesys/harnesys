@@ -8,6 +8,7 @@ import type { LoadedOrgPlugin } from '../../domain/plugin/plugin-runtime.port.ts
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { OrgSkillsPort } from '../../domain/skills/org-skills.port.ts';
+import { PersonalSkillsPort } from '../../domain/skills/personal-skills.port.ts';
 import type { SeedMarker } from '../../domain/skills/skills-seed.port.ts';
 import { SkillsSeedPort } from '../../domain/skills/skills-seed.port.ts';
 import { SkillsTierCachePort } from '../../domain/skills/skills-tier-cache.port.ts';
@@ -27,15 +28,22 @@ export interface MergedSkillsDeps {
   sourceSkills: SourceSkillsPort;
   machine: MachineConfigPort;
   orgSettings: OrgSettingsPort;
+  personalSkills?: PersonalSkillsPort;
 }
 
 export interface MergedSkillsOptions {
   sourceFilter?: (source: SourceRecord) => boolean;
+  /** Signed-in user; includes that user's personal skills when present. */
+  userId?: string;
 }
 
 const EMPTY_MARKER: SeedMarker = { appVersion: '', seededAt: '', skills: {} };
-const SKILL_ORIGIN_PRIORITY: Record<'system' | 'org' | 'host' | 'plugin' | 'source', number> = {
-  system: 5,
+const SKILL_ORIGIN_PRIORITY: Record<
+  'system' | 'personal' | 'org' | 'host' | 'plugin' | 'source',
+  number
+> = {
+  system: 6,
+  personal: 5,
   org: 4,
   host: 3,
   plugin: 2,
@@ -49,10 +57,14 @@ export async function buildMergedSkills(
 ): Promise<OrgSkill[]> {
   const tier = await tierSkills(deps);
   const org = deps.skills.list(orgId);
+  const personal =
+    options?.userId !== undefined && deps.personalSkills !== undefined
+      ? deps.personalSkills.list(orgId, options.userId)
+      : [];
   const plugin = await pluginSkills(deps, orgId);
   const source = await sourceSkills(deps, orgId, options);
   const byName = new Map<string, OrgSkill>();
-  for (const skill of [...tier, ...org, ...plugin, ...source]) {
+  for (const skill of [...tier, ...personal, ...org, ...plugin, ...source]) {
     const existing = byName.get(skill.name);
     if (
       existing === undefined ||

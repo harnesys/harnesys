@@ -64,7 +64,7 @@ Pack `manager`, group `manager`. `manager_pulse`, `usage_report`, `issue_export`
 
 ## Skills
 
-Tool `skills` (pack `skills`, group `skills`). Operations `network`/`fs.write`, action-dependent defaults: `list` derives `allow`; `search`, `create`, `delete`, `install` derive `ask`. Policy keys `tool:skills` and `tool:skills:<action>`. Input requires `action` (`create`, `list`, `delete`, `install`, `search`).
+Tool `skills` (pack `skills`, group `skills`). Operations `network`/`fs.write`, action-dependent defaults: `list` derives `allow`; `search`, `create`, `delete`, `install` derive `ask`. Policy keys `tool:skills` and `tool:skills:<action>`. Input requires `action` (`create`, `list`, `get`, `history`, `update`, `propose_update`, `delete`, `install`, `search`) and supports `scope` `org` (default) or `personal` for create/get/update/delete. Personal skills belong to the signed-in user who started the run and are visible only to them (`/api/orgs/:orgId/me/skills`); `history` and `propose_update` are org-only. A `personal` scope without a run user fails with an explicit validation error.
 
 - `list` — compact entries across tiers `org`, `system`, `host`, `source`, `plugin`: `name`, `origin`, `installedFrom`, `updateAvailable`; no bodies (use `load_skill`). Filters `tier`, `query` (substring over name and origin), `limit` 1–200 default 100, `offset` default 0; returns `{ skills, count, total, offset, limit, nextOffset? }`.
 - `search` — public skills.sh registry search requiring `query` at least 2 chars; `limit` default 10 max 50; ranked hits with install counts and repository URLs; trimmed results add `more`, plus optional `degraded`/`hint`.
