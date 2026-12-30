@@ -62,6 +62,8 @@ export function AgentSourcesPane({
           <Row
             key={source.id}
             icon={<FolderTypeIcon size="sm" />}
+            iconClassName="[&_svg]:size-5"
+            chevron="none"
             title={source.name}
             meta={hostLabel}
             mono={false}

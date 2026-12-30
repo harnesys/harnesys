@@ -125,6 +125,7 @@ export function RowChip({
 interface RowProps {
   title: string;
   icon?: ReactNode;
+  iconClassName?: string;
   mono?: boolean;
   muted?: boolean;
   meta?: ReactNode;
@@ -145,6 +146,7 @@ interface RowProps {
 export function Row({
   title,
   icon,
+  iconClassName,
   mono = true,
   muted = false,
   meta,
@@ -176,7 +178,11 @@ export function Row({
             <StatusDot tone={status.tone} label={status.label} className="mb-px shrink-0" />
           ) : null}
           {icon ? (
-            <span className="shrink-0 text-muted-foreground [&_svg]:size-3.5">{icon}</span>
+            <span
+              className={cn('shrink-0 text-muted-foreground', iconClassName ?? '[&_svg]:size-3.5')}
+            >
+              {icon}
+            </span>
           ) : null}
           <span
             className={cn(
