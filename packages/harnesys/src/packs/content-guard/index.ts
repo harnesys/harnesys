@@ -28,6 +28,6 @@ export const contentGuardCapability = definePack<
   create: (ctx) => ({
     tools: createContentGuardTools({ guard: ctx.ports.guard, resolveScope: () => ctx.scope }),
     instructions:
-      'Use the content_guard tool when the operator asks you to configure or inspect the organization content guard. Start with action "status" to read the current policy, decision model and checks; use action "update" with a full policy or partial patch (including overrides, seams, rules, rubric, trusted paths and tool scope) to change settings. Verify changes with action "status" or "scan"; release or revoke findings and releases with the finding/release actions. Treat this as a privileged admin tool and enable it only for the agent or task that needs it.',
+      'Use the content_guard tool when the operator asks you to configure or inspect the organization content guard. Start with action "status" to read the current policy, decision model and checks; use action "update" with a full policy or partial patch (including overrides, seams, rules, rubric, trusted paths and tool scope) to change settings. Verify changes with action "status" or "scan"; release or revoke findings and releases with the finding/release actions. Treat this as a privileged admin tool and enable it only for the agent or task that needs it. Before configuring or debugging, load the system skill content-guard with load_skill { name: "content-guard" } — it carries the policy reference, override recipes, guardrails and verification checklist.',
   }),
 });

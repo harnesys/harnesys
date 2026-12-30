@@ -23,6 +23,7 @@ const CAPABILITIES: Record<string, PackCapability> = {
   lsp: lspCapability,
   agents: runtime.agentsCapability,
   automations: runtime.automationsCapability,
+  'content-guard': runtime.contentGuardCapability,
   mcp: runtime.mcpCapability,
   plan: runtime.planCapability,
   threads: runtime.threadsCapability,

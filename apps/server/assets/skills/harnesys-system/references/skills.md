@@ -38,7 +38,7 @@ System seeding compares the installed directory hash with the bundled one and ov
 
 ## Bundled skills
 
-12 ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `board-playbook`, `eval-playbook`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
+13 ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `board-playbook`, `content-guard`, `eval-playbook`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
 
 | Skill | Use |
 |---|---|
@@ -49,6 +49,7 @@ System seeding compares the installed directory hash with the bundled one and ov
 | `eval-playbook` | Eval Lab presets, suites, variants, experiments, comparison, verdict and promotion workflows. |
 | `org-admin` | Root-level org configuration: units, leads, primary units, owners, board units, member access, escalation policy. |
 | `automations` | Trigger config fields, pre/post script gates and the action table. |
+| `content-guard` | Content guard policy fields, seams, scoped overrides, rules/rubric, findings/releases, recipes and verification. |
 | `widget-creator` | Dashboard WidgetDoc contract, catalog, recipes, validation. |
 | `workflow-authoring` | WorkflowSpec contract (including System One `decision` nodes), node/handle reference, patterns, bundled templates, validation and run-control fixes for the `workflow_*` tools. |
 | `addon-creator` | Authoring an add-on package. |

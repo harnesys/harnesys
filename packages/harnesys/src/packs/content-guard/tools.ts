@@ -36,7 +36,7 @@ export const TOOL_DESCRIPTION =
   'Use action "status" first to read the current policy and schema shape; action "update" accepts either a full policy or a partial patch merged over the current policy. ' +
   'Scoped overrides live in policy.overrides: [{ id, target: { kind: "agent"|"trigger"|"thread", agentId?|triggerId?|threadId? }, patch: { enabled?, mode?, seams?, onHit?, tools?, trustedPaths?, threshold?, ... } }]. ' +
   'After a change, call status again to verify, and use scan to preview detection without changing content. ' +
-  'This pack is a privileged administration surface; enable it only for the agent or task that needs it.';
+  'This pack is a privileged administration surface; enable it only for the agent or task that needs it. Load the system skill content-guard before configuring or debugging: load_skill { name: "content-guard" }.';
 
 const INPUT: JsonSchema = {
   type: 'object',

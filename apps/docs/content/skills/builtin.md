@@ -1,12 +1,12 @@
 ---
 title: "Built-in skills"
 order: 5
-description: "The twelve system skills bundled with the server, what each covers, and its reference files."
+description: "The thirteen system skills bundled with the server, what each covers, and its reference files."
 ---
 
 ## Overview
 
-Twelve skills ship in `apps/server/assets/skills/`. On every server start `seedSystemSkills` copies missing bundled skills to `<HARNESYS_HOME>/skills/<name>/` (origin `system`, priority 5) and writes a `.harnesys-seed.json` marker with each directory's bundled hash. New bundled skills are added, names no longer bundled are removed from the system directory, and changed or outdated installed copies are overwritten from the bundle automatically so app updates reach every installation on restart; do not edit system skills in place (create an organization skill instead). They appear in **Settings → Skills → System** ("Bundled with the app, seeded on first start.") and can be loaded by agents with `load_skill`.
+Thirteen skills ship in `apps/server/assets/skills/`. On every server start `seedSystemSkills` copies missing bundled skills to `<HARNESYS_HOME>/skills/<name>/` (origin `system`, priority 5) and writes a `.harnesys-seed.json` marker with each directory's bundled hash. New bundled skills are added, names no longer bundled are removed from the system directory, and changed or outdated installed copies are overwritten from the bundle automatically so app updates reach every installation on restart; do not edit system skills in place (create an organization skill instead). They appear in **Settings → Skills → System** ("Bundled with the app, seeded on first start.") and can be loaded by agents with `load_skill`.
 
 A system skill edited while the server is running is marked `updateAvailable` and can be restored immediately with **Reset to bundled** (`POST /api/host/system-skills/:name/restore`), or use **Reset to bundled** in the System section header; the next server start also overwrites it from the bundle automatically. Edit a bundled skill only by changing `apps/server/assets/skills/`, or create an organization skill instead. Most bundled skills are routers: the `SKILL.md` body is the always-useful summary, and detailed contracts live in `references/*.md` loaded with `load_skill { "name": "<skill>", "file": "references/<file>" }`.
 
@@ -27,6 +27,12 @@ The body explains the platform in one paragraph (single server process hosting m
 | `references/presets.md` | Agent preset archive format (`harnesys.agent-preset` ZIP), system seed layout, Save as preset / Presets import-export, presets-to-agents. |
 | `references/webui.md` | Owner-facing WebUI routes, sidebar sections, boards and issues, dashboards, settings pages, onboarding, assistant panel. |
 | `references/data-layout.md` | On-disk and database layout: `~/.harnesys/`, machine/org databases, skill roots, add-on data, seeds. |
+
+## content-guard
+
+Frontmatter description: configure and operate the organization content guard with the `content_guard` tool — policy fields, screening seams, scoped overrides for agents/triggers/threads, rules and rubric, trusted paths, tool scope, findings, releases, preview scans and verification. Triggered when the operator asks to configure, enable, tune, inspect or troubleshoot the content guard, its overrides, findings or releases.
+
+Single file (`SKILL.md` only). It covers the privileged `content-guard` pack (`content_guard` actions `status`, `update`, `scan`, `trust_path`, `findings`, `findings_clear`, `finding_release`, `finding_revoke`, `releases`, `release_revoke`), the policy field reference and defaults (seams including `trigger_event`, mode, threshold, budgets, tools, trusted paths, rules, rubric, retention and overrides), scoped override targets and precedence (`organization → agent → trigger → thread`) with an example patch, findings/release semantics (trigger/inbound blocks are never released), guardrails for weakening changes, and a verification checklist.
 
 ## find-skills
 

@@ -133,7 +133,7 @@ Memory math, budgets and relevance knobs are configured in the agent **Memory** 
 | `releases` | read / allow | List active releases. |
 | `release_revoke` | write / ask | Revoke an active release by content hash. |
 
-Default gate is `ask` for writes and destructive calls (per-action/tool permission overrides can allow them), `findings_clear` requires `confirm: true`, and the pack is opt-in: enable `content-guard` only on the agent or mode that needs to configure the guard, then disable it when done. The pack injects instructions to start with `status`, verify changes with `status`/`scan`, and treat the tool as privileged. Host/main runtime only; fleet placement does not register these tools.
+Default gate is `ask` for writes and destructive calls (per-action/tool permission overrides can allow them), `findings_clear` requires `confirm: true`, and the pack is opt-in: enable `content-guard` only on the agent or mode that needs to configure the guard, then disable it when done. The pack injects instructions to start with `status`, verify changes with `status`/`scan`, treat the tool as privileged, and load the system skill `content-guard` for the policy reference, recipes, guardrails and verification checklist. Host/main runtime only; fleet placement does not register these tools.
 
 ## Issues
 

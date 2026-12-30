@@ -266,6 +266,16 @@ Organization structure and people. Opt-in, read-only. Owner/UI writes require `m
 
 Actor rows carry two ids: `id` for assignment/escalation/notifications, `agentId` for `agents_spawn`, `agents_manage`, `org_agent_owner_set`. Use the matching id for the job.
 
+## Content guard
+
+Privileged, opt-in administration of the organization content guard. Host/main runtime only (the fleet path does not register this tool). Read actions derive `allow`, writes derive `ask`; `findings_clear` is destructive and requires `confirm=true`.
+
+| Tool | Does |
+| --- | --- |
+| `content_guard` | Configure and operate the organization content guard by `action`: `status` (policy including overrides, decisionModel, spendToday, checks), `update` (full `policy` or partial `patch` merged over current policy — supports every settings field including scoped `overrides`), `scan` (preview text on the tool_output seam), `trust_path` (add a trusted path), `findings` (filters `seam`, `findingAction`, `label`, `limit`), `findings_clear` (destructive, `confirm=true`, keeps releases), `finding_release` / `finding_revoke` (`findingId`), `releases`, `release_revoke` (`contentHash`). See the system skill `content-guard` for the policy reference, recipes, guardrails and verification checklist. |
+
+The system skill `content-guard` documents policy fields, seams, scoped override precedence (`organization → agent → trigger → thread`), findings/releases and verification; load it with `load_skill("content-guard")`. List it in the agent's `skills` to recommend it.
+
 ## Org-admin
 
 Root-level organization configuration. Opt-in; grant it only to the one master/configuration agent the owner designates — it is not a worker surface. Host/main runtime only (the fleet path does not register these tools). Writes run through the structure, membership, agent-registry, board and escalation paths.
