@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
   pages: write
   id-token: write
 
@@ -111,6 +112,15 @@ jobs:
           fs.writeFileSync('landing/stats/downloads.json', JSON.stringify(stats, null, 2));
           console.log(`total=${total} releases=${perRelease.length} history_days=${history.length}`);
 
+      - name: Delete stale github-pages artifacts from previous attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name == "github-pages") | .id' |
+          while read -r id; do
+            [ -n "$id" ] && gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done
       - name: Upload pages artifact
         uses: actions/upload-pages-artifact@v4
         with:

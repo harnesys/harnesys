@@ -625,7 +625,7 @@
         "scripts/gates/gate-catalog.ts",
         "apps/docs/assets/**"
       ],
-      "fingerprint": "e860dd91be6214b43438c7d9b1bdb741397c21d31740061993fbc2f1492bb0a2"
+      "fingerprint": "46c74b4d90ef26d11f1a9f3d0f64e570807bf957dce12ed37fb32b94dd2d9262"
     },
     {
       "id": "meta-markdown-showcase",

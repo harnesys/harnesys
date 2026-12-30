@@ -27,8 +27,9 @@ bun run --cwd apps/docs build --base /harnesys/docs/   # subpath deploy
 ```
 
 The `pages` and `download-stats` GitHub workflows build the docs into `landing/docs` with the
-`/harnesys/docs/` base and publish them as part of the landing site. The landing header and footer
-link to `docs/`.
+`/harnesys/docs/` base and publish them as part of the landing site. Before uploading the
+`github-pages` artifact they delete any left over by earlier attempts of the same run, so re-runs
+do not fail with duplicate artifacts. The landing header and footer link to `docs/`.
 
 ## Ownership map
 
