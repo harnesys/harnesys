@@ -416,7 +416,7 @@
         "packages/contracts/src/trigger-scripts.ts",
         "packages/contracts/src/ui-visibility.ts"
       ],
-      "fingerprint": "6e8791ce438e36ed52c1bd86c17ebd401fcb0585bb70e82e292ef6a3a8289c70"
+      "fingerprint": "9e24adf1847390d4aab480db5aa17d725ae8c7dbca2aa3101a1c42b6dcee3c7d"
     },
     {
       "id": "automation",
