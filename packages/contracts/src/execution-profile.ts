@@ -1,5 +1,38 @@
 import { z } from 'zod';
 import { OrgIdSchema } from './org-machine.ts';
+import {
+  DEFAULT_HOST_SANDBOX_MODE,
+  DEFAULT_SANDBOX_POLICY,
+  defaultSandboxPolicyForMode,
+  type HostSandboxMode,
+  HostSandboxModeSchema,
+  parseSandboxPolicy,
+  resolveSandboxPolicy,
+  type SandboxBackend,
+  SandboxBackendSchema,
+  type SandboxPolicy,
+  SandboxPolicySchema,
+  type SetDefaultHostSandboxModeBody,
+  SetDefaultHostSandboxModeBodySchema,
+  sandboxPolicyApplies,
+} from './sandbox-policy.ts';
+
+export {
+  DEFAULT_HOST_SANDBOX_MODE,
+  DEFAULT_SANDBOX_POLICY,
+  defaultSandboxPolicyForMode,
+  type HostSandboxMode,
+  HostSandboxModeSchema,
+  parseSandboxPolicy,
+  resolveSandboxPolicy,
+  type SandboxBackend,
+  SandboxBackendSchema,
+  type SandboxPolicy,
+  SandboxPolicySchema,
+  type SetDefaultHostSandboxModeBody,
+  SetDefaultHostSandboxModeBodySchema,
+  sandboxPolicyApplies,
+};
 
 export const LOCAL_EXECUTION_PROFILE_ID = 'local';
 
@@ -26,6 +59,7 @@ export const ExecutionProfileSchema = z.object({
   nodeIds: z.array(z.string().uuid()),
   isolation: ExecutionProfileIsolationSchema.default('host'),
   dockerImage: z.string().min(1).nullable().default(null),
+  sandboxPolicy: SandboxPolicySchema.default(DEFAULT_SANDBOX_POLICY),
 });
 export type ExecutionProfile = z.infer<typeof ExecutionProfileSchema>;
 
@@ -37,6 +71,7 @@ export type ExecutionProfileListItem = z.infer<typeof ExecutionProfileListItemSc
 export const ExecutionProfilesResponseSchema = z.object({
   items: z.array(ExecutionProfileListItemSchema),
   defaultProfileId: z.string().uuid().or(z.literal(LOCAL_EXECUTION_PROFILE_ID)).nullable(),
+  defaultHostSandboxMode: HostSandboxModeSchema.default(DEFAULT_HOST_SANDBOX_MODE),
 });
 export type ExecutionProfilesResponse = z.infer<typeof ExecutionProfilesResponseSchema>;
 
@@ -49,6 +84,7 @@ export const UpdateExecutionProfileBodySchema = z.object({
   name: z.string().trim().min(1).optional(),
   isolation: ExecutionProfileIsolationSchema.optional(),
   dockerImage: z.string().min(1).nullable().optional(),
+  sandboxPolicy: SandboxPolicySchema.optional(),
 });
 export type UpdateExecutionProfileBody = z.infer<typeof UpdateExecutionProfileBodySchema>;
 

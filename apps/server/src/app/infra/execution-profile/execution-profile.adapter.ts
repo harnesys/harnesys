@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { sql } from 'kysely';
+import { DEFAULT_SANDBOX_POLICY, type HostSandboxMode } from '@harnesys/contracts';
 import {
   ExecutionProfileNotFoundException,
   ExecutionProfileSystemException,
@@ -14,7 +14,6 @@ import {
   type CreateExecutionProfileInput,
   type ExecutionProfileRecord,
   LOCAL_EXECUTION_PROFILE_ID,
-  LOCAL_EXECUTION_PROFILE_NAME,
   type ProfileUsage,
   type UpdateExecutionProfileInput,
 } from '../../domain/execution-profile/execution-profile.ts';
@@ -24,13 +23,17 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
   countUsage,
+  defaultHostSandboxModeOf,
   defaultProfileIdOf,
   findProfile,
   mapProfileError,
   nodeIdsByProfile,
   nodeIdsOf,
   type OrgExecutor,
+  seedLocalProfile,
+  serializeSandboxPolicy,
   toProfile,
+  upsertDefaultHostSandboxMode,
   validateNodes,
 } from './execution-profile.queries.ts';
 
@@ -78,6 +81,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const name = input.name.trim();
+    const sandboxPolicy = input.sandboxPolicy ?? DEFAULT_SANDBOX_POLICY;
     try {
       await this.transactions.runInTransaction(
         orgId,
@@ -93,6 +97,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
               normalized_name: normalizeProfileName(name),
               isolation: 'host',
               docker_image: null,
+              sandbox_policy: serializeSandboxPolicy(sandboxPolicy),
               created_at: now,
               updated_at: now,
             })
@@ -111,6 +116,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
       nodeIds: [],
       isolation: 'host',
       dockerImage: null,
+      sandboxPolicy,
     };
   }
 
@@ -138,6 +144,7 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
               normalized_name: normalizeProfileName(next.name),
               isolation: next.isolation,
               docker_image: next.dockerImage,
+              sandbox_policy: serializeSandboxPolicy(next.sandboxPolicy),
               updated_at: new Date().toISOString(),
             })
             .where('org_id', '=', orgId)
@@ -235,6 +242,21 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
     return defaultProfileIdOf(await this.readExecutor(orgId), orgId);
   }
 
+  async getDefaultHostSandboxMode(orgId: string): Promise<HostSandboxMode> {
+    return defaultHostSandboxModeOf(await this.readExecutor(orgId), orgId);
+  }
+
+  async setDefaultHostSandboxMode(orgId: string, mode: HostSandboxMode): Promise<void> {
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await upsertDefaultHostSandboxMode(writeExecutorFor(orgId), orgId, mode);
+      },
+      'execution profile set default host sandbox',
+    );
+  }
+
   async setDefault(orgId: string, profileId: string): Promise<void> {
     await this.transactions.runInTransaction(
       orgId,
@@ -285,51 +307,16 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   }
 
   async ensureLocalDefault(orgId: string, relayNodeId: string): Promise<ExecutionProfileRecord> {
-    const now = new Date().toISOString();
     await this.transactions.runInTransaction(
       orgId,
       async () => {
         await this.provider.openOrg(orgId);
-        const executor = writeExecutorFor(orgId);
-        await executor
-          .insertInto('execution_profiles')
-          .values({
-            org_id: orgId,
-            id: LOCAL_EXECUTION_PROFILE_ID,
-            name: LOCAL_EXECUTION_PROFILE_NAME,
-            system: true,
-            normalized_name: normalizeProfileName(LOCAL_EXECUTION_PROFILE_NAME),
-            isolation: 'host',
-            docker_image: null,
-            created_at: now,
-            updated_at: now,
-          })
-          .onConflict((conflict) => conflict.doNothing())
-          .execute();
-        await executor
-          .insertInto('execution_profile_nodes')
-          .values({
-            org_id: orgId,
-            profile_id: LOCAL_EXECUTION_PROFILE_ID,
-            node_id: relayNodeId,
-            created_at: now,
-          })
-          .onConflict((conflict) => conflict.doNothing())
-          .execute();
-        await executor
-          .insertInto('org_execution_settings')
-          .values({
-            org_id: orgId,
-            default_profile_id: LOCAL_EXECUTION_PROFILE_ID,
-            updated_at: now,
-          })
-          .onConflict((conflict) =>
-            conflict.column('org_id').doUpdateSet({
-              default_profile_id: sql`coalesce(org_execution_settings.default_profile_id, excluded.default_profile_id)`,
-              updated_at: sql`case when org_execution_settings.default_profile_id is null then excluded.updated_at else org_execution_settings.updated_at end`,
-            }),
-          )
-          .execute();
+        await seedLocalProfile(
+          writeExecutorFor(orgId),
+          orgId,
+          relayNodeId,
+          new Date().toISOString(),
+        );
       },
       'execution profile ensure local',
     );

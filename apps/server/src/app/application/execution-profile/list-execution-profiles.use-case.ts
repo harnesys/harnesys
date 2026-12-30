@@ -1,8 +1,10 @@
 import { Injectable } from '@harnesys/brix';
-import type {
-  ExecutionProfileIsolation,
-  ExecutionProfileListItem,
-  ExecutionProfilesResponse,
+import {
+  DEFAULT_SANDBOX_POLICY,
+  type ExecutionProfileIsolation,
+  type ExecutionProfileListItem,
+  type ExecutionProfilesResponse,
+  type SandboxPolicy,
 } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -26,9 +28,11 @@ export class ListExecutionProfilesUseCase {
     await this.ensureOrgRuntime(request.orgId);
     const items = await this.profiles.list(request.orgId);
     const defaultProfileId = (await this.profiles.getDefault(request.orgId)) ?? null;
+    const defaultHostSandboxMode = await this.profiles.getDefaultHostSandboxMode(request.orgId);
     return {
       items: items.map((item) => toListItem(item, defaultProfileId)),
       defaultProfileId,
+      defaultHostSandboxMode,
     };
   }
 
@@ -51,6 +55,7 @@ function toListItem(
     nodeIds: string[];
     isolation: ExecutionProfileIsolation;
     dockerImage: string | null;
+    sandboxPolicy?: SandboxPolicy;
   },
   defaultProfileId: string | null,
 ): ExecutionProfileListItem {
@@ -62,6 +67,7 @@ function toListItem(
     nodeIds: item.nodeIds,
     isolation: item.isolation,
     dockerImage: item.dockerImage,
+    sandboxPolicy: item.sandboxPolicy ?? DEFAULT_SANDBOX_POLICY,
     isDefault: item.id === defaultProfileId,
   };
 }

@@ -12,6 +12,7 @@ export const executionProfilesTable = sqliteTable(
       .notNull()
       .default('host'),
     dockerImage: text('docker_image'),
+    sandboxPolicy: text('sandbox_policy').notNull().default('{"mode":"off"}'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -44,6 +45,7 @@ export const executionProfileNodesTable = sqliteTable(
 export const orgExecutionSettingsTable = sqliteTable('org_execution_settings', {
   orgId: text('org_id').primaryKey(),
   defaultProfileId: text('default_profile_id'),
+  defaultHostSandboxMode: text('default_host_sandbox_mode').notNull().default('off'),
   updatedAt: text('updated_at').notNull(),
 });
 

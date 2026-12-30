@@ -82,6 +82,7 @@ import {
   CREATE_ESCALATION_STEPS_SQL,
 } from './org-sql-escalation.ts';
 import { migrateEscalationPolicyStatusAgedColumns } from './org-sql-escalation-migrations.ts';
+import { migrateOrgExecutionSandboxMode } from './org-sql-execution-sandbox.ts';
 import {
   CREATE_INVITES_INDEX_SQL,
   CREATE_INVITES_SQL,
@@ -313,6 +314,7 @@ export function ensureOrgSchema(
   migrateExecutionProfileIsolation(exec, all);
   exec(CREATE_EXECUTION_PROFILE_NODES_SQL);
   exec(CREATE_ORG_EXECUTION_SETTINGS_SQL);
+  migrateOrgExecutionSandboxMode(exec, all);
   exec(CREATE_ORG_MEMORY_SETTINGS_SQL);
   exec(CREATE_ORG_SETTINGS_SQL);
   if (all) {

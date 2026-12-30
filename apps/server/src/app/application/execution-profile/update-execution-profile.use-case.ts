@@ -39,6 +39,9 @@ export class UpdateExecutionProfileUseCase {
     } else if (request.body.dockerImage !== undefined) {
       input.dockerImage = normalizeDockerImage(request.body.dockerImage);
     }
+    if (request.body.sandboxPolicy !== undefined) {
+      input.sandboxPolicy = request.body.sandboxPolicy;
+    }
     return this.profiles.update(request.orgId, request.profileId, input);
   }
 }

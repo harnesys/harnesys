@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CreateExecutionProfileUseCase } from '../../application/execution-profile/create-execution-profile.use-case.ts';
 import { UpdateExecutionProfileUseCase } from '../../application/execution-profile/update-execution-profile.use-case.ts';
 import {
   ExecutionProfileNameTakenException,
@@ -105,6 +106,45 @@ describe('ExecutionProfileAdapter on SQLite', () => {
     });
     expect(cleared.isolation).toBe('container');
     expect(cleared.dockerImage).toBeNull();
+    await profiles.delete(ORG, created.id);
+  });
+
+  test('persists sandbox policy and org default host sandbox mode', async () => {
+    expect(await profiles.getDefaultHostSandboxMode(ORG)).toBe('off');
+    const created = await profiles.insert(ORG, {
+      name: 'Sandboxed',
+      sandboxPolicy: { mode: 'os', network: 'deny' },
+    });
+    expect(created.sandboxPolicy).toEqual({ mode: 'os', network: 'deny' });
+    expect((await profiles.findById(ORG, created.id))?.sandboxPolicy).toEqual({
+      mode: 'os',
+      network: 'deny',
+    });
+
+    const updated = await profiles.update(ORG, created.id, {
+      sandboxPolicy: { mode: 'os', network: 'allow', allowFallback: true },
+    });
+    expect(updated.sandboxPolicy).toEqual({
+      mode: 'os',
+      network: 'allow',
+      allowFallback: true,
+    });
+
+    await profiles.setDefaultHostSandboxMode(ORG, 'os');
+    expect(await profiles.getDefaultHostSandboxMode(ORG)).toBe('os');
+    await profiles.setDefaultHostSandboxMode(ORG, 'off');
+    expect(await profiles.getDefaultHostSandboxMode(ORG)).toBe('off');
+    await profiles.delete(ORG, created.id);
+  });
+
+  test('create applies the org default host sandbox mode to new profiles', async () => {
+    await profiles.setDefaultHostSandboxMode(ORG, 'os');
+    const created = await new CreateExecutionProfileUseCase(profiles).execute({
+      orgId: ORG,
+      body: { name: 'From Org Default' },
+    });
+    expect(created.sandboxPolicy).toEqual({ mode: 'os' });
+    await profiles.setDefaultHostSandboxMode(ORG, 'off');
     await profiles.delete(ORG, created.id);
   });
 

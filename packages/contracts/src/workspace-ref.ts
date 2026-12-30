@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SandboxPolicySchema } from './sandbox-policy.ts';
 
 export const WorkspaceRefSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('inherit') }).strict(),
@@ -48,6 +49,7 @@ export type RunEnvironmentProvenance = z.infer<typeof RunEnvironmentProvenanceSc
 export const RunEnvironmentIsolationSchema = z.object({
   mode: z.enum(['host', 'container']),
   image: z.string().min(1).optional(),
+  sandboxPolicy: SandboxPolicySchema.optional(),
 });
 export type RunEnvironmentIsolation = z.infer<typeof RunEnvironmentIsolationSchema>;
 

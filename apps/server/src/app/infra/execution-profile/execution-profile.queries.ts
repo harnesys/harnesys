@@ -1,12 +1,22 @@
+import {
+  DEFAULT_SANDBOX_POLICY,
+  defaultSandboxPolicyForMode,
+  type HostSandboxMode,
+  parseSandboxPolicy,
+  type SandboxPolicy,
+} from '@harnesys/contracts';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import {
   ExecutionProfileNameTakenException,
   ExecutionProfileNodeNotFoundException,
 } from '../../domain/execution-profile/execution-profile.error.ts';
-import type {
-  ExecutionProfileRecord,
-  ProfileUsage,
+import { normalizeProfileName } from '../../domain/execution-profile/execution-profile.rules.ts';
+import {
+  type ExecutionProfileRecord,
+  LOCAL_EXECUTION_PROFILE_ID,
+  LOCAL_EXECUTION_PROFILE_NAME,
+  type ProfileUsage,
 } from '../../domain/execution-profile/execution-profile.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
@@ -103,6 +113,110 @@ export async function defaultProfileIdOf(
   return row?.default_profile_id ?? undefined;
 }
 
+export async function defaultHostSandboxModeOf(
+  executor: OrgExecutor,
+  orgId: string,
+): Promise<HostSandboxMode> {
+  const row = await executor
+    .selectFrom('org_execution_settings')
+    .select('default_host_sandbox_mode')
+    .where('org_id', '=', orgId)
+    .executeTakeFirst();
+  return row?.default_host_sandbox_mode === 'os' ? 'os' : 'off';
+}
+
+export async function seedLocalProfile(
+  executor: OrgExecutor,
+  orgId: string,
+  relayNodeId: string,
+  now: string,
+): Promise<void> {
+  const sandboxPolicy = defaultSandboxPolicyForMode(
+    await defaultHostSandboxModeOf(executor, orgId),
+  );
+  await executor
+    .insertInto('execution_profiles')
+    .values({
+      org_id: orgId,
+      id: LOCAL_EXECUTION_PROFILE_ID,
+      name: LOCAL_EXECUTION_PROFILE_NAME,
+      system: true,
+      normalized_name: normalizeProfileName(LOCAL_EXECUTION_PROFILE_NAME),
+      isolation: 'host',
+      docker_image: null,
+      sandbox_policy: serializeSandboxPolicy(sandboxPolicy),
+      created_at: now,
+      updated_at: now,
+    })
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await executor
+    .insertInto('execution_profile_nodes')
+    .values({
+      org_id: orgId,
+      profile_id: LOCAL_EXECUTION_PROFILE_ID,
+      node_id: relayNodeId,
+      created_at: now,
+    })
+    .onConflict((conflict) => conflict.doNothing())
+    .execute();
+  await executor
+    .insertInto('org_execution_settings')
+    .values({
+      org_id: orgId,
+      default_profile_id: LOCAL_EXECUTION_PROFILE_ID,
+      updated_at: now,
+    })
+    .onConflict((conflict) =>
+      conflict.column('org_id').doUpdateSet({
+        default_profile_id: sql`coalesce(org_execution_settings.default_profile_id, excluded.default_profile_id)`,
+        updated_at: sql`case when org_execution_settings.default_profile_id is null then excluded.updated_at else org_execution_settings.updated_at end`,
+      }),
+    )
+    .execute();
+}
+
+export async function upsertDefaultHostSandboxMode(
+  executor: OrgExecutor,
+  orgId: string,
+  mode: HostSandboxMode,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await executor
+    .insertInto('org_execution_settings')
+    .values({
+      org_id: orgId,
+      default_profile_id: null,
+      default_host_sandbox_mode: mode,
+      updated_at: now,
+    })
+    .onConflict((conflict) =>
+      conflict.column('org_id').doUpdateSet({
+        default_host_sandbox_mode: mode,
+        updated_at: now,
+      }),
+    )
+    .execute();
+}
+
+export function serializeSandboxPolicy(policy: SandboxPolicy): string {
+  return JSON.stringify(policy);
+}
+
+export function deserializeSandboxPolicy(raw: unknown): SandboxPolicy {
+  if (raw === null || raw === undefined || raw === '') {
+    return DEFAULT_SANDBOX_POLICY;
+  }
+  if (typeof raw === 'string') {
+    try {
+      return parseSandboxPolicy(JSON.parse(raw) as unknown);
+    } catch {
+      return parseSandboxPolicy(raw);
+    }
+  }
+  return parseSandboxPolicy(raw);
+}
+
 export function toProfile(
   row: Selectable<ExecutionProfilesTable>,
   nodeIds: string[],
@@ -115,6 +229,7 @@ export function toProfile(
     nodeIds,
     isolation: row.isolation === 'container' ? 'container' : 'host',
     dockerImage: row.docker_image,
+    sandboxPolicy: deserializeSandboxPolicy(row.sandbox_policy),
   };
 }
 
