@@ -502,66 +502,66 @@
                     "delete",
                     "save_attachment"
                   ],
-                  "description": "search = find messages (read); read = one message (read, needs messageId); read_thread = one thread (read, needs threadId); send = send plain-text mail (write, needs to, subject, body); delete = move to Trash or permanently delete (write, destructive, needs messageId; optional permanent); save_attachment = download an attachment to path (write, needs messageId and path plus partId/filename/attachmentId)."
+                  "description": "search | read | read_thread | send | delete | save_attachment (arguments per action in the tool description)."
                 },
                 "query": {
                   "type": "string",
-                  "description": "Gmail search query. Required for action \"search\"."
+                  "description": "Gmail search query."
                 },
                 "maxResults": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 25,
-                  "description": "Maximum number of messages to return for action \"search\" (default 10)."
+                  "description": "Matches to return, 1-25 (default 10)."
                 },
                 "messageId": {
                   "type": "string",
-                  "description": "Message id from action \"search\". Required for read, delete and save_attachment."
+                  "description": "Message id from search (read, delete, save_attachment)."
                 },
                 "threadId": {
                   "type": "string",
-                  "description": "Thread id from action \"search\". Required for read_thread."
+                  "description": "Thread id from search (read_thread)."
                 },
                 "to": {
                   "type": "string",
-                  "description": "Recipient address or comma-separated addresses. Required for send."
+                  "description": "Recipient address(es), comma-separated."
                 },
                 "subject": {
                   "type": "string",
-                  "description": "Subject line. Required for send."
+                  "description": "Subject line."
                 },
                 "body": {
                   "type": "string",
-                  "description": "Plain-text body. Required for send."
+                  "description": "Plain-text body."
                 },
                 "cc": {
                   "type": "string",
-                  "description": "Cc address or comma-separated addresses for send."
+                  "description": "Cc address(es), comma-separated."
                 },
                 "permanent": {
                   "type": "boolean",
                   "default": false,
-                  "description": "For action \"delete\": true = permanently delete skipping Trash; false or omitted = move to Trash (default)."
+                  "description": "true = skip Trash, irreversible; default false = Trash."
                 },
                 "partId": {
                   "type": "string",
-                  "description": "Stable part id from the attachments list for save_attachment. Prefer this over attachmentId."
+                  "description": "Stable attachment part id from read/read_thread; preferred over attachmentId."
                 },
                 "filename": {
                   "type": "string",
-                  "description": "Attachment filename for save_attachment. Must match exactly one attachment on the message."
+                  "description": "Attachment filename, must match exactly one."
                 },
                 "attachmentId": {
                   "type": "string",
-                  "description": "attachmentId from the latest read for save_attachment; a value from an earlier read works only when the message has one attachment."
+                  "description": "From the latest read; stale value works only for a single attachment."
                 },
                 "path": {
                   "type": "string",
-                  "description": "File path for save_attachment, relative to the current working directory or an absolute path inside that directory or a connected source."
+                  "description": "Relative to cwd or absolute inside cwd/a connected source."
                 },
                 "accountId": {
                   "type": "string",
-                  "description": "Bound Google account id; required only when several accounts are bound."
+                  "description": "Bound Google account id; only when several accounts are bound."
                 }
               },
               "required": [
