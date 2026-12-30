@@ -7,6 +7,12 @@ import { UnreadDot } from './unread-dot';
 
 type CardDataAttributes = Record<`data-${string}`, string>;
 
+const TITLE_TONE_CLASSES = {
+  default: 'text-sidebar-foreground/80',
+  muted: 'font-normal text-sidebar-foreground/65',
+  strong: 'font-semibold text-sidebar-foreground/75',
+} as const;
+
 function actionPaddingClass(count: number): string {
   if (count === 1) {
     return 'group-hover/sidebar-card:pr-6';
@@ -36,6 +42,7 @@ export interface SidebarCardRowProps {
   className?: string;
   buttonClassName?: string;
   titleClassName?: string;
+  titleTone?: 'default' | 'muted' | 'strong';
   contentClassName?: string;
   tooltip?: ReactNode;
   draggable?: boolean;
@@ -63,6 +70,7 @@ export function SidebarCardRow({
   className,
   buttonClassName,
   titleClassName,
+  titleTone = 'default',
   contentClassName,
   tooltip,
   draggable = false,
@@ -93,9 +101,9 @@ export function SidebarCardRow({
         <span
           className={cn(
             'min-w-0 truncate text-sm leading-4',
-            unread || emphasized
+            unread || emphasized || selected
               ? 'font-medium text-sidebar-foreground'
-              : 'text-sidebar-foreground/80',
+              : TITLE_TONE_CLASSES[titleTone],
           )}
         >
           {title}
@@ -104,7 +112,7 @@ export function SidebarCardRow({
         {tags}
       </span>
       <span className={cn('flex min-w-0 items-baseline justify-between gap-2', contentClassName)}>
-        <span className="min-w-0 truncate font-mono text-muted-foreground text-xs leading-4">
+        <span className="min-w-0 truncate font-light font-mono text-muted-foreground text-xs leading-4">
           {meta}
         </span>
         {metaRight}

@@ -32,6 +32,7 @@ export function EvalFoldCard({
           </FoldStack>
         }
         title={title}
+        titleTone="strong"
         unread={unread && !expanded}
         meta={<FoldStatsTotal stats={stats} />}
         metaRight={<FoldStatsTrailing stats={stats} />}

@@ -28,6 +28,7 @@ export function AgentFoldCard({
           <AgentRecordAvatar agent={agent} className="size-7 shrink-0 rounded-lg text-[11px]" />
         }
         title={agent.name}
+        titleTone="strong"
         unread={unread && !expanded}
         meta={<FoldStatsTotal stats={stats} />}
         metaRight={<FoldStatsTrailing stats={stats} />}

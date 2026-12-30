@@ -45,6 +45,7 @@ export function IssueFoldCard({
           </FoldStack>
         }
         title={issue.title}
+        titleTone="strong"
         unread={unread && !expanded}
         meta={<FoldStatsTotal stats={stats} />}
         metaRight={<FoldStatsTrailing stats={stats} />}

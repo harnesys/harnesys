@@ -124,10 +124,12 @@ export function ConversationRow({
           member={member}
           badgeAgent={badgeAgent}
           showAgentBadge={agentBadge}
+          selected={selected}
           title={title}
         />
       }
       title={title}
+      titleTone="muted"
       meta={
         agentName
           ? `${agentName} · ${relativeTimeText(thread.updatedAt)}`
@@ -199,6 +201,7 @@ interface ConversationLeadingProps {
   member: ThreadMemberRef | null;
   badgeAgent: { id: string; name: string; color: string | null; avatar: string | null } | null;
   showAgentBadge: boolean;
+  selected: boolean;
   title: string;
 }
 
@@ -207,6 +210,7 @@ function ConversationLeading({
   member,
   badgeAgent,
   showAgentBadge,
+  selected,
   title,
 }: ConversationLeadingProps) {
   let leading: ReactNode;
@@ -239,7 +243,12 @@ function ConversationLeading({
     );
   } else {
     leading = (
-      <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+      <span
+        className={cn(
+          'flex size-7 shrink-0 items-center justify-center',
+          selected ? 'text-sidebar-foreground/90' : 'text-muted-foreground/80',
+        )}
+      >
         <ThreadKindIcon
           kind={thread.kind}
           origin={thread.origin}
