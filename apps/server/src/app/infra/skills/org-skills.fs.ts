@@ -141,6 +141,15 @@ export function isSafeRelativePath(path: string): boolean {
   return path.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..');
 }
 
+export function lintSkillFields(input: CreateOrgSkillBody) {
+  return lintSkill({
+    name: input.name,
+    description: input.description,
+    whenToUse: input.whenToUse,
+    instructions: input.instructions,
+  });
+}
+
 export function formatSkillMarkdown(input: CreateOrgSkillBody): string {
   const lines = [
     '---',

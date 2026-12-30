@@ -115,6 +115,34 @@ export const ListOrgSkillsResponseSchema = z.object({
 });
 export type ListOrgSkillsResponse = z.infer<typeof ListOrgSkillsResponseSchema>;
 
+export const SkillFileContentSchema = z.object({
+  path: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .refine((value) => {
+      if (
+        value.length === 0 ||
+        value.startsWith('/') ||
+        value.includes('\\') ||
+        value.includes('\0')
+      ) {
+        return false;
+      }
+      const parts = value.split('/');
+      if (parts.some((part) => part.length === 0 || part === '.' || part === '..')) {
+        return false;
+      }
+      if (parts.some((part) => part.startsWith('.'))) {
+        return false;
+      }
+      return value !== 'SKILL.md';
+    }, 'file path must be a relative path under the skill directory (not SKILL.md or a dotfile)'),
+  content: z.string(),
+});
+export type SkillFileContent = z.infer<typeof SkillFileContentSchema>;
+
 export const CreateOrgSkillBodySchema = z.object({
   name: z
     .string()
@@ -123,6 +151,7 @@ export const CreateOrgSkillBodySchema = z.object({
   description: z.string().trim().min(1),
   whenToUse: z.string().trim().min(1).max(500),
   instructions: z.string().trim().min(1),
+  files: z.array(SkillFileContentSchema).max(200).optional(),
 });
 export type CreateOrgSkillBody = z.infer<typeof CreateOrgSkillBodySchema>;
 

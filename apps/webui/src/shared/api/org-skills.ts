@@ -129,6 +129,24 @@ export function createPersonalSkill(orgId: string, body: CreateOrgSkillBody) {
   });
 }
 
+export function getPersonalSkill(orgId: string, name: string) {
+  return apiJson<GetOrgSkillResponse>(`${personalSkillsBase(orgId)}/${encodeURIComponent(name)}`);
+}
+
+export function personalSkillDetailQueryKey(orgId: string, name: string) {
+  return ['orgs', orgId, 'me-skills', 'detail', name] as const;
+}
+
+export function updatePersonalSkill(orgId: string, name: string, body: UpdateOrgSkillBody) {
+  return apiJson<UpdateOrgSkillResponse>(
+    `${personalSkillsBase(orgId)}/${encodeURIComponent(name)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    },
+  );
+}
+
 export function deletePersonalSkill(orgId: string, name: string) {
   return apiJson<void>(`${personalSkillsBase(orgId)}/${encodeURIComponent(name)}`, {
     method: 'DELETE',

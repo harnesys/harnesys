@@ -30,7 +30,7 @@ MCP has one configuration layer: organization `mcp.json` entries plus plugin-con
 
 ## Managing from UI and files
 
-Organization skills (create, install, update, delete, Reset to bundled) are managed in **Settings → Skills**, and MCP servers in **Settings → MCP** (**Form** and **JSON** tabs, Stop/Start, Restart, Approve, Reload). The full field-by-field UI flow, `mcp.json` schema, vault placeholders (${secret:key} / ${var:key}), error messages, and management endpoints are documented in [Organization skills](/skills/org/#installing-and-editing) and [MCP servers](/integrations/mcp/).
+Organization skills (create, install, update, delete, Reset to bundled) are managed in **Settings → Skills**, the chat composer's **Skills** button (next to **Prompts**) or `/skills` attaches a skill to a message, and MCP servers in **Settings → MCP** (**Form** and **JSON** tabs, Stop/Start, Restart, Approve, Reload). The full field-by-field UI flow, `mcp.json` schema, vault placeholders (${secret:key} / ${var:key}), error messages, and management endpoints are documented in [Organization skills](/skills/org/#installing-and-editing) and [MCP servers](/integrations/mcp/).
 
 Files and paths:
 

@@ -1,33 +1,39 @@
-import type { SkillFileContent, UpdateOrgSkillBody } from '@harnesys/contracts';
+import type { CreateOrgSkillBody, SkillFileContent, UpdateOrgSkillBody } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilePlus2Icon, RotateCcwIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
+  createOrgSkill,
+  createPersonalSkill,
   getOrgSkill,
+  getPersonalSkill,
   listOrgSkillVersions,
   orgSkillDetailQueryKey,
   orgSkillsQueryKey,
   orgSkillVersionsQueryKey,
+  personalSkillDetailQueryKey,
   rollbackOrgSkill,
   updateOrgSkill,
+  updatePersonalSkill,
 } from '@/shared/api/org-skills';
 import { skillProposalsQuery } from '@/shared/api/skill-proposals';
-import { relativeTimeText } from '@/shared/lib/relative-time';
 import { alert, type DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
-import { Input } from '@/shared/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
-import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
-import { SkillProposalHistory } from './skill-proposal-history';
-import { SkillVersionView } from './skill-version-view';
+import { SkillEditorFields } from './skill-editor-fields';
+import { SkillEditorFiles } from './skill-editor-files';
+import { SkillEditorHistory } from './skill-editor-history';
 
-const ONE_PAGE_CHARS = 8000;
+const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
-interface SkillEditorData {
+export type SkillScope = 'org' | 'personal';
+
+export interface SkillEditorData {
   orgId: string;
-  name: string;
+  scope: SkillScope;
+  /** Present when editing an existing skill; omitted when creating a new one. */
+  name?: string;
 }
 
 export function SkillEditorDialog({
@@ -35,19 +41,29 @@ export function SkillEditorDialog({
   onResolve,
 }: DialogComponentProps<boolean, SkillEditorData>) {
   const orgId = data?.orgId ?? '';
-  const name = data?.name ?? '';
+  const scope = data?.scope ?? 'org';
+  const existingName = data?.name ?? '';
+  const isCreate = existingName.length === 0;
+  const isPersonal = scope === 'personal';
+  const name = existingName;
   const queryClient = useQueryClient();
   const detailQuery = useQuery({
-    queryKey: orgSkillDetailQueryKey(orgId, name),
-    queryFn: () => getOrgSkill(orgId, name),
-    enabled: Boolean(orgId) && Boolean(name),
+    queryKey: isPersonal
+      ? personalSkillDetailQueryKey(orgId, name)
+      : orgSkillDetailQueryKey(orgId, name),
+    queryFn: () => (isPersonal ? getPersonalSkill(orgId, name) : getOrgSkill(orgId, name)),
+    enabled: Boolean(orgId) && Boolean(name) && !isCreate,
   });
   const versionsQuery = useQuery({
     queryKey: orgSkillVersionsQueryKey(orgId, name),
     queryFn: () => listOrgSkillVersions(orgId, name),
-    enabled: Boolean(orgId) && Boolean(name),
+    enabled: Boolean(orgId) && Boolean(name) && !isCreate && !isPersonal,
   });
-  const proposalsQuery = useQuery(skillProposalsQuery(orgId, { skillName: name }));
+  const proposalsQuery = useQuery({
+    ...skillProposalsQuery(orgId, { skillName: name }),
+    enabled: Boolean(orgId) && Boolean(name) && !isCreate && !isPersonal,
+  });
+  const [skillName, setSkillName] = useState('');
   const [description, setDescription] = useState('');
   const [whenToUse, setWhenToUse] = useState('');
   const [instructions, setInstructions] = useState('');
@@ -70,24 +86,53 @@ export function SkillEditorDialog({
 
   const invalidate = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: orgSkillDetailQueryKey(orgId, name) }),
-      queryClient.invalidateQueries({ queryKey: orgSkillVersionsQueryKey(orgId, name) }),
       queryClient.invalidateQueries({ queryKey: orgSkillsQueryKey(orgId) }),
+      ...(!isCreate && isPersonal
+        ? [queryClient.invalidateQueries({ queryKey: personalSkillDetailQueryKey(orgId, name) })]
+        : []),
+      ...(!isCreate && !isPersonal
+        ? [
+            queryClient.invalidateQueries({ queryKey: orgSkillDetailQueryKey(orgId, name) }),
+            queryClient.invalidateQueries({ queryKey: orgSkillVersionsQueryKey(orgId, name) }),
+          ]
+        : []),
     ]);
   };
 
-  const save = useMutation({
-    mutationFn: (body: UpdateOrgSkillBody) => updateOrgSkill(orgId, name, body),
+  const create = useMutation({
+    mutationFn: (body: CreateOrgSkillBody) =>
+      isPersonal ? createPersonalSkill(orgId, body) : createOrgSkill(orgId, body),
     onSuccess: async (result) => {
       await invalidate();
-      setInitializedVersion(result.version);
-      setNote('');
-      toast.add({ title: 'Skill saved', description: `${name} · v${result.version}` });
+      toast.add({
+        title: isPersonal ? 'Personal skill created' : 'Skill created',
+        description: result.skill.name,
+      });
       onResolve?.(true);
     },
     onError: (error) =>
       toast.add({
-        title: 'Could not save skill',
+        title: isPersonal ? 'Could not create personal skill' : 'Could not create skill',
+        description: error instanceof Error ? error.message : 'Unknown error',
+      }),
+  });
+
+  const save = useMutation({
+    mutationFn: (body: UpdateOrgSkillBody) =>
+      isPersonal ? updatePersonalSkill(orgId, name, body) : updateOrgSkill(orgId, name, body),
+    onSuccess: async (result) => {
+      await invalidate();
+      setInitializedVersion(result.version);
+      setNote('');
+      toast.add({
+        title: isPersonal ? 'Personal skill saved' : 'Skill saved',
+        description: isPersonal ? name : `${name} · v${result.version}`,
+      });
+      onResolve?.(true);
+    },
+    onError: (error) =>
+      toast.add({
+        title: isPersonal ? 'Could not save personal skill' : 'Could not save skill',
         description: error instanceof Error ? error.message : 'Unknown error',
       }),
   });
@@ -115,8 +160,16 @@ export function SkillEditorDialog({
 
   const versions = versionsQuery.data?.versions ?? [];
   const proposals = proposalsQuery.data?.proposals ?? [];
-  const busy = save.isPending || rollback.isPending;
+  const busy = create.isPending || save.isPending || rollback.isPending;
   const submit = () => {
+    const trimmedName = skillName.trim();
+    if (isCreate && !SKILL_NAME_RE.test(trimmedName)) {
+      toast.add({
+        title: 'Invalid skill name',
+        description: 'Use kebab-case ([a-z0-9][a-z0-9-]*), e.g. writing-plans',
+      });
+      return;
+    }
     if (
       description.trim().length === 0 ||
       whenToUse.trim().length === 0 ||
@@ -125,12 +178,23 @@ export function SkillEditorDialog({
       toast.add({ title: 'Description, when to use and instructions are required' });
       return;
     }
+    const fileList = files.map((file) => ({ path: file.path.trim(), content: file.content }));
+    if (isCreate) {
+      create.mutate({
+        name: trimmedName,
+        description: description.trim(),
+        whenToUse: whenToUse.trim(),
+        instructions: instructions.trim(),
+        ...(fileList.length > 0 ? { files: fileList } : {}),
+      });
+      return;
+    }
     save.mutate({
       description: description.trim(),
       whenToUse: whenToUse.trim(),
       instructions: instructions.trim(),
-      files: files.map((file) => ({ path: file.path.trim(), content: file.content })),
-      ...(note.trim().length > 0 ? { note: note.trim() } : {}),
+      files: fileList,
+      ...(!isPersonal && note.trim().length > 0 ? { note: note.trim() } : {}),
     });
   };
   const addFile = () => {
@@ -161,10 +225,10 @@ export function SkillEditorDialog({
       });
   };
 
-  if (detailQuery.isPending) {
+  if (!isCreate && detailQuery.isPending) {
     return <p className="text-muted-foreground text-xs">Loading skill…</p>;
   }
-  if (detailQuery.isError || !detail) {
+  if (!isCreate && (detailQuery.isError || !detail)) {
     return (
       <p className="text-destructive text-xs">
         {detailQuery.error instanceof Error
@@ -174,178 +238,70 @@ export function SkillEditorDialog({
     );
   }
 
+  let saveLabel = isPersonal ? 'Save changes' : 'Save version';
+  if (isCreate) {
+    saveLabel = create.isPending ? 'Creating…' : 'Create skill';
+  } else if (save.isPending) {
+    saveLabel = 'Saving…';
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="skill-editor">
       <Tabs defaultValue="edit" className="flex min-h-0 flex-1 flex-col gap-3">
         <TabsList>
           <TabsTrigger value="edit">Instructions</TabsTrigger>
           <TabsTrigger value="files">Files ({files.length})</TabsTrigger>
-          <TabsTrigger value="history">History ({versions.length})</TabsTrigger>
+          {!isCreate && !isPersonal ? (
+            <TabsTrigger value="history">History ({versions.length})</TabsTrigger>
+          ) : null}
         </TabsList>
         <TabsContent value="edit" className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="edit-skill-description" className="font-medium text-xs">
-              Description
-            </label>
-            <Input
-              id="edit-skill-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              data-testid="edit-skill-description"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="edit-skill-when" className="font-medium text-xs">
-              When to use
-            </label>
-            <Input
-              id="edit-skill-when"
-              value={whenToUse}
-              maxLength={500}
-              onChange={(event) => setWhenToUse(event.target.value)}
-              data-testid="edit-skill-when"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="edit-skill-instructions" className="font-medium text-xs">
-                Instructions
-              </label>
-              <span
-                className={
-                  instructions.length > ONE_PAGE_CHARS
-                    ? 'font-mono text-[10px] text-status-warn'
-                    : 'font-mono text-[10px] text-muted-foreground'
-                }
-                data-testid="edit-skill-size"
-              >
-                {instructions.length} chars
-                {instructions.length > ONE_PAGE_CHARS
-                  ? ' · longer than one page, move detail into Files'
-                  : ''}
-              </span>
-            </div>
-            <Textarea
-              id="edit-skill-instructions"
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value)}
-              className="min-h-64 resize-y font-mono text-xs leading-relaxed"
-              data-testid="edit-skill-instructions"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="edit-skill-note" className="font-medium text-xs">
-              Change note (optional)
-            </label>
-            <Input
-              id="edit-skill-note"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="Why this version changed"
-              data-testid="edit-skill-note"
-            />
-          </div>
+          <SkillEditorFields
+            isCreate={isCreate}
+            isPersonal={isPersonal}
+            skillName={skillName}
+            onSkillNameChange={setSkillName}
+            description={description}
+            onDescriptionChange={setDescription}
+            whenToUse={whenToUse}
+            onWhenToUseChange={setWhenToUse}
+            instructions={instructions}
+            onInstructionsChange={setInstructions}
+            showNote={!isCreate && !isPersonal}
+            note={note}
+            onNoteChange={setNote}
+          />
         </TabsContent>
         <TabsContent value="files" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-          {files.length === 0 ? (
-            <p className="text-muted-foreground text-xs">
-              No supporting files. Keep long references next to SKILL.md and load them with
-              load_skill.
-            </p>
-          ) : null}
-          {files.map((file, index) => (
-            <div
-              key={index}
-              className="flex flex-col gap-1 rounded-lg border p-2"
-              data-testid={`skill-file-${index}`}
-            >
-              <div className="flex items-center gap-2">
-                <Input
-                  value={file.path}
-                  className="font-mono text-xs"
-                  aria-label={`File ${index + 1} path`}
-                  onChange={(event) => updateFile(index, { path: event.target.value })}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove file ${index + 1}`}
-                  onClick={() => removeFile(index)}
-                >
-                  <Trash2Icon />
-                </Button>
-              </div>
-              <Textarea
-                value={file.content}
-                aria-label={`File ${index + 1} content`}
-                className="min-h-24 resize-y font-mono text-xs"
-                onChange={(event) => updateFile(index, { content: event.target.value })}
-              />
-            </div>
-          ))}
-          <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addFile}>
-            <FilePlus2Icon data-icon="inline-start" />
-            Add file
-          </Button>
+          <SkillEditorFiles
+            files={files}
+            onAdd={addFile}
+            onUpdate={updateFile}
+            onRemove={removeFile}
+          />
         </TabsContent>
-        <TabsContent value="history" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-          <SkillProposalHistory proposals={proposals} />
-          {versions.length === 0 ? (
-            <p className="text-muted-foreground text-xs">No versions yet.</p>
-          ) : null}
-          <ul className="flex flex-col gap-1.5">
-            {[...versions].reverse().map((version) => (
-              <li
-                key={version.version}
-                className="flex items-center gap-2 rounded-lg border px-2.5 py-2"
-              >
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-xs">
-                    v{version.version} · {version.source}
-                    {version.note ? ` · ${version.note}` : ''}
-                  </span>
-                  <span className="truncate font-mono text-[10px] text-muted-foreground">
-                    {version.author} · {relativeTimeText(version.createdAt)} ·{' '}
-                    {version.instructionsChars} chars
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => setSelectedVersion(version.version)}
-                  data-testid={`skill-version-view-${version.version}`}
-                >
-                  View
-                </Button>
-                {version.version !== detail.version ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
-                    onClick={() => restore(version.version)}
-                    data-testid={`skill-version-restore-${version.version}`}
-                  >
-                    <RotateCcwIcon data-icon="inline-start" />
-                    Restore
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          {selectedVersion !== null ? (
-            <SkillVersionView orgId={orgId} name={name} version={selectedVersion} />
-          ) : null}
-        </TabsContent>
+        {!isCreate && !isPersonal ? (
+          <TabsContent value="history" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+            <SkillEditorHistory
+              orgId={orgId}
+              name={name}
+              currentVersion={detail?.version}
+              versions={versions}
+              proposals={proposals}
+              busy={busy}
+              selectedVersion={selectedVersion}
+              onSelectVersion={setSelectedVersion}
+              onRestore={restore}
+            />
+          </TabsContent>
+        ) : null}
       </Tabs>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onResolve?.(false)}>
-          Close
+          {isCreate ? 'Cancel' : 'Close'}
         </Button>
         <Button type="button" disabled={busy} onClick={submit} data-testid="skill-editor-save">
-          {save.isPending ? 'Saving…' : 'Save version'}
+          {saveLabel}
         </Button>
       </DialogFooter>
     </div>

@@ -1,4 +1,4 @@
-import type { CreateOrgSkillBody, OrgSkill } from '@harnesys/contracts';
+import type { OrgSkill } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   PackageOpenIcon,
@@ -9,9 +9,7 @@ import {
   UploadIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import { openCreateSkillDialog } from '@/features/manage-project-skills';
 import {
-  createOrgSkill,
   deleteOrgSkill,
   orgSettingsQuery,
   orgSettingsQueryKey,
@@ -29,7 +27,7 @@ import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
-import { openSkillEditorDialog } from './model/skill-editor-dialogs';
+import { openCreateSkillDialog, openSkillEditorDialog } from './model/skill-editor-dialogs';
 import { openInstallSkillDialog } from './ui/install-skill-dialog';
 import { PersonalSkillsSection } from './ui/personal-skills-section';
 import { SkillRow } from './ui/skill-row';
@@ -109,16 +107,6 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       toast.add({ title: error instanceof Error ? error.message : 'Could not save setting' }),
   });
 
-  const create = useMutation({
-    mutationFn: (body: CreateOrgSkillBody) => createOrgSkill(orgId, body),
-    onSuccess: async (result) => {
-      await invalidate();
-      toast.add({ title: 'Skill created', description: result.skill.name });
-    },
-    onError: (error) =>
-      toast.add({ title: error instanceof Error ? error.message : 'Create failed' }),
-  });
-
   const deleteSkill = (name: string) => {
     void alert
       .confirm({
@@ -170,9 +158,9 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
             <Button
               disabled={!orgId}
               onClick={() => {
-                void openCreateSkillDialog().then((draft) => {
-                  if (draft) {
-                    create.mutate(draft);
+                void openCreateSkillDialog(orgId, 'org').then((created) => {
+                  if (created) {
+                    void invalidate();
                   }
                 });
               }}

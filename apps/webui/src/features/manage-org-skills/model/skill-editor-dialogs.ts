@@ -1,7 +1,7 @@
 import { dialog } from '@/shared/services/overlay';
 import { ImproveSkillDialog } from '../ui/improve-skill-dialog';
 
-export { openSkillEditorDialog } from './open-skill-editor';
+export { openCreateSkillDialog, openSkillEditorDialog } from './open-skill-editor';
 
 export function openImproveSkillDialog(orgId: string) {
   return dialog.open(ImproveSkillDialog, {

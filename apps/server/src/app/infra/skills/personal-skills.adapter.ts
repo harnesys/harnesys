@@ -71,6 +71,7 @@ export class PersonalSkillsAdapter extends PersonalSkillsPort {
     _meta?: { actor?: string },
   ): OrgSkill {
     const lint = this.validateBody(body);
+    const files = body.files === undefined ? [] : validateFiles(body.files);
     const root = this.root(orgId, userId);
     mkdirSync(root, { recursive: true, mode: DIR_MODE });
     const skillDir = join(root, body.name);
@@ -83,6 +84,9 @@ export class PersonalSkillsAdapter extends PersonalSkillsPort {
       throw error;
     }
     writeFileSync(join(skillDir, 'SKILL.md'), formatSkillMarkdown(body), 'utf8');
+    if (files.length > 0) {
+      syncSupportingFiles(skillDir, files);
+    }
     const entry = this.readEntry(body.name, root);
     if (entry === null) {
       throw new SkillValidationException(`skill ${body.name} could not be loaded after create`);
@@ -145,7 +149,12 @@ export class PersonalSkillsAdapter extends PersonalSkillsPort {
     if (body.whenToUse.trim().length === 0) {
       throw new SkillValidationException('whenToUse is required');
     }
-    const lint = lintSkill({ ...body, whenToUse: body.whenToUse.trim() });
+    const lint = lintSkill({
+      name: body.name,
+      description: body.description,
+      whenToUse: body.whenToUse.trim(),
+      instructions: body.instructions,
+    });
     if (lint.errors.length > 0) {
       throw new SkillValidationException(`skill lint failed: ${lint.errors.join('; ')}`);
     }

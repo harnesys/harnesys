@@ -152,7 +152,6 @@
         "apps/webui/src/features/manage-vcs/**",
         "apps/webui/src/features/manage-project-settings/**",
         "apps/webui/src/features/manage-project-mcp/**",
-        "apps/webui/src/features/manage-project-skills/**",
         "apps/webui/src/features/lsp-bridge/**",
         "apps/webui/src/features/manage-editor-settings/**",
         "apps/webui/src/features/manage-org-lsp/**",
@@ -284,7 +283,6 @@
       ],
       "sources": [
         "apps/webui/src/features/manage-org-skills/**",
-        "apps/webui/src/features/manage-project-skills/**",
         "apps/server/src/app/api/rest/skills.controller.ts",
         "apps/server/src/app/api/rest/skills-search.controller.ts",
         "apps/server/src/app/api/rest/host-skills.controller.ts",

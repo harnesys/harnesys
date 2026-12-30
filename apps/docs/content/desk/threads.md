@@ -33,6 +33,7 @@ Controls on the composer:
 
 - **Attach** (plus button) offers **Image**, **Audio**, **Video**, and **File** when the model accepts those input modalities. Text-like files are always allowed; media kinds follow the model's input modalities. Files are uploaded when the message is sent.
 - **Prompts** (scroll button) opens the prompt picker for the organization and agent; selecting a prompt inserts its text. `/prompt` in the composer does the same, and prompts can be created or edited from the picker when you have permission.
+- **Skills** (zap button, next to Prompts) opens the skill picker and attaches the chosen skill to the message; `/skills` in the composer does the same. Organization skills in the picker show a pencil to edit them without leaving the chat.
 - **Mode** selector shows **Default** (agent permission base) plus the agent's modes. Changing the mode updates the thread's `runMode`, so the thread remembers it. The mode picker is hidden in the assistant chat.
 - **Model / prompt context** is reflected in the context ring; see [Transcript and run details](/desk/transcript/).
 - **Auto-read replies** toggles reading replies aloud for the current organization using the voice configured in Settings → Chat.
@@ -46,7 +47,7 @@ Keyboard hints below the composer show `Shift+Enter newline`, `/ commands`, and 
 | --- | --- |
 | `/compact` | Compacts this thread window now. Reports reasons if it cannot, such as a running/parked run, empty history, protected tail, hook block, output-reserve exhaustion, an open failure breaker or rapid-refill guard, or a compaction already in progress. |
 | `/prompt` | Opens the prompt picker to insert an editor prompt. |
-| `/skills` | Opens the skill picker to attach a skill to the message. Organization skills in the picker show a pencil to edit them without leaving the chat. |
+| `/skills` | Same as the **Skills** button: opens the skill picker to attach a skill to the message. Organization skills in the picker show a pencil to edit them without leaving the chat. |
 | `/improve-skill` | Opens the organization skill picker; picking a skill sends the same improve-skill request as **Improve skill…**, and the picker rows also offer a pencil to edit the skill inline. |
 | `/workflow` | Opens the workflow run picker and starts a workflow run with arguments; shows a toast with an **Open run** action. |
 

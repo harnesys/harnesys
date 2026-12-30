@@ -18,7 +18,6 @@ import type {
   SkillSidecar,
 } from '@harnesys/contracts';
 import { SkillSidecarSchema } from '@harnesys/contracts';
-import { lintSkill } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   type OrgSkillChangeMeta,
@@ -40,6 +39,7 @@ import {
   formatSkillMarkdown,
   hasFsCode,
   isSafeRelativePath,
+  lintSkillFields,
   readCurrentSkill,
   readOrgSkillEntry,
   SIDECAR_FILE,
@@ -88,10 +88,11 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
     if (body.whenToUse === undefined || body.whenToUse.trim().length === 0) {
       throw new SkillValidationException('whenToUse is required');
     }
-    const lint = lintSkill({ ...body, whenToUse: body.whenToUse });
+    const lint = lintSkillFields(body);
     if (lint.errors.length > 0) {
       throw new SkillValidationException(`skill lint failed: ${lint.errors.join('; ')}`);
     }
+    const files = body.files === undefined ? [] : validateFiles(body.files);
     const root = this.layout.ensureSkillsDir(orgId);
     const skillDir = join(root, body.name);
     try {
@@ -103,6 +104,9 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       throw error;
     }
     writeFileSync(join(skillDir, 'SKILL.md'), formatSkillMarkdown(body), 'utf8');
+    if (files.length > 0) {
+      syncSupportingFiles(skillDir, files);
+    }
     const current = readCurrentSkill(body.name, root);
     if (current !== null) {
       this.history.appendSnapshot(orgId, body.name, current, {
@@ -166,7 +170,7 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       whenToUse: nextWhenToUse,
       instructions: nextInstructions,
     };
-    const lint = lintSkill(nextBody);
+    const lint = lintSkillFields(nextBody);
     if (lint.errors.length > 0) {
       throw new SkillValidationException(`skill lint failed: ${lint.errors.join('; ')}`);
     }

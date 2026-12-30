@@ -1,16 +1,12 @@
 import type { OrgSkill } from '@harnesys/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, Trash2Icon } from 'lucide-react';
-import { openCreateSkillDialog } from '@/features/manage-project-skills';
-import {
-  createPersonalSkill,
-  deletePersonalSkill,
-  orgSkillsQueryKey,
-} from '@/shared/api/org-skills';
+import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { deletePersonalSkill, orgSkillsQueryKey } from '@/shared/api/org-skills';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { RowHeader, RowList } from '@/shared/ui/capability-rows';
 import { toast } from '@/shared/ui/toast';
+import { openCreateSkillDialog, openSkillEditorDialog } from '../model/open-skill-editor';
 import { SkillRow } from './skill-row';
 
 export function PersonalSkillsSection({
@@ -26,19 +22,6 @@ export function PersonalSkillsSection({
 }) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: orgSkillsQueryKey(orgId) });
-
-  const createPersonal = useMutation({
-    mutationFn: (body: Parameters<typeof createPersonalSkill>[1]) =>
-      createPersonalSkill(orgId, body),
-    onSuccess: async (result) => {
-      await invalidate();
-      toast.add({ title: 'Personal skill created', description: result.skill.name });
-    },
-    onError: (error) =>
-      toast.add({
-        title: error instanceof Error ? error.message : 'Could not create personal skill',
-      }),
-  });
 
   const removePersonal = useMutation({
     mutationFn: (name: string) => deletePersonalSkill(orgId, name),
@@ -80,13 +63,9 @@ export function PersonalSkillsSection({
           size="sm"
           disabled={!orgId}
           onClick={() => {
-            void openCreateSkillDialog({
-              title: 'New personal skill',
-              description:
-                'Writes a SKILL.md into your personal skills. Only you can see or use it.',
-            }).then((draft) => {
-              if (draft) {
-                createPersonal.mutate(draft);
+            void openCreateSkillDialog(orgId, 'personal').then((created) => {
+              if (created) {
+                void invalidate();
               }
             });
           }}
@@ -107,16 +86,34 @@ export function PersonalSkillsSection({
                 expanded={expandedId === id}
                 onToggle={() => onToggle(id)}
                 actions={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive"
-                    disabled={removePersonal.isPending}
-                    onClick={() => deletePersonal(skill.name)}
-                  >
-                    <Trash2Icon />
-                    Delete
-                  </Button>
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground"
+                      onClick={() => {
+                        void openSkillEditorDialog(orgId, skill.name, 'personal').then((saved) => {
+                          if (saved) {
+                            void invalidate();
+                          }
+                        });
+                      }}
+                      data-testid={`personal-skill-edit-${skill.name}`}
+                    >
+                      <PencilIcon />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      disabled={removePersonal.isPending}
+                      onClick={() => deletePersonal(skill.name)}
+                    >
+                      <Trash2Icon />
+                      Delete
+                    </Button>
+                  </>
                 }
               />
             );

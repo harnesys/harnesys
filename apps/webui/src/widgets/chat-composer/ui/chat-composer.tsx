@@ -305,6 +305,7 @@ function ChatComposerInner({
                 onModeChange={persistMode}
                 onPick={addFiles}
                 onOpenPrompts={openPromptPicker}
+                onOpenSkills={openSkillPicker}
                 assistant={assistant}
               />
             </div>
@@ -433,6 +434,9 @@ function ChatComposerInner({
   }
   function openPromptPicker(anchor: PickerAnchor) {
     editorRef.current?.openPromptPicker(anchor);
+  }
+  function openSkillPicker(anchor: PickerAnchor) {
+    editorRef.current?.openSkillPicker(anchor);
   }
 }
 function activeRunIdOf(selected: string | null, thread: Thread): string | null {

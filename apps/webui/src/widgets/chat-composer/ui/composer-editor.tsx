@@ -96,6 +96,7 @@ export interface ComposerEditorHandle {
   posAtPoint(x: number, y: number): number | null;
   insertFileLinks(links: FileChipInput[], at?: number | null): void;
   openPromptPicker(anchor?: PickerAnchor | null): void;
+  openSkillPicker(anchor?: PickerAnchor | null): void;
 }
 export interface ComposerEditorProps {
   draftKey: string;
@@ -418,6 +419,21 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       },
       [editor],
     );
+    const openSkillPicker = useCallback(
+      (anchor?: PickerAnchor | null) => {
+        if (latest.current.disabled) {
+          return;
+        }
+        pickerAt.current = editor.state.selection.from;
+        pickerToken.current = '';
+        editor.commands.focus();
+        setPicker({
+          mode: 'skill',
+          anchor: anchor ?? pickerAnchorAt(editor, pickerAt.current),
+        });
+      },
+      [editor],
+    );
     useImperativeHandle(
       ref,
       () => ({
@@ -438,6 +454,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         posAtPoint,
         insertFileLinks,
         openPromptPicker,
+        openSkillPicker,
       }),
       [
         editor,
@@ -449,6 +466,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         posAtPoint,
         insertFileLinks,
         openPromptPicker,
+        openSkillPicker,
       ],
     );
     return (
