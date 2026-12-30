@@ -12,6 +12,7 @@ import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import { IconRef } from '@/shared/ui/icon';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { threadAgentId } from '../model/all-threads-view';
@@ -275,6 +276,11 @@ function ConversationLeading({
   return (
     <span className="relative inline-flex shrink-0">
       {leading}
+      <ContentGuardShield
+        orgId={thread.orgId}
+        target={{ kind: 'thread', threadId: thread.id }}
+        className="absolute -top-1 -right-1 z-10"
+      />
       {showAgentBadge && badge ? (
         <span
           aria-hidden

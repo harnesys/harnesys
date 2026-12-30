@@ -1,6 +1,8 @@
 import { memo, type ReactNode } from 'react';
+import { useOrgId } from '@/shared/config/location';
 import { entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import {
   type Agent,
   type AgentAvatarEmoji,
@@ -25,6 +27,7 @@ const AVATAR_SIZES = {
 export type AgentAvatarSize = keyof typeof AVATAR_SIZES;
 
 interface AgentAvatarProps {
+  agentId?: string | null;
   initials: string;
   color: string | null;
   src?: string | null;
@@ -39,6 +42,7 @@ interface AgentAvatarProps {
 }
 
 export const AgentAvatar = memo(function AgentAvatar({
+  agentId,
   initials,
   color,
   src,
@@ -51,6 +55,7 @@ export const AgentAvatar = memo(function AgentAvatar({
   className,
   testId,
 }: AgentAvatarProps) {
+  const orgId = useOrgId();
   const resolved = resolvedAgentAvatarMode({ avatar: src, avatarMode: mode });
   const mascot = resolved === 'emoji';
   const emojiVariant = mascot ? configuredAgentAvatarEmoji(emoji) : undefined;
@@ -71,14 +76,24 @@ export const AgentAvatar = memo(function AgentAvatar({
       data-avatar-mode={resolved}
       data-avatar-emoji={emojiVariant}
       className={cn(
-        'flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium',
+        'relative flex shrink-0 items-center justify-center rounded-full font-medium',
         AVATAR_SIZES[size],
         mascot ? undefined : agentColorTintClass(color),
         className,
       )}
       style={mascot ? undefined : entityColorTintStyle(color)}
     >
-      {content}
+      <span className="flex size-full items-center justify-center overflow-hidden rounded-[inherit]">
+        {content}
+      </span>
+      {agentId ? (
+        <ContentGuardShield
+          orgId={orgId}
+          target={{ kind: 'agent', agentId }}
+          className="absolute -right-1 -bottom-1"
+          iconClassName={size === 'xs' || size === 'sm' ? 'size-2' : 'size-2.5'}
+        />
+      ) : null}
     </span>
   );
 });
@@ -102,6 +117,7 @@ export function AgentRecordAvatar({
 }) {
   return (
     <AgentAvatar
+      agentId={agent.id}
       initials={agent.initials}
       color={agent.color}
       src={agent.avatar}
@@ -171,6 +187,7 @@ export function AgentRefAvatar({
   }
   return (
     <AgentAvatar
+      agentId={agentId}
       initials={initialsFromName(name)}
       color={color ?? null}
       src={avatar ?? null}

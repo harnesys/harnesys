@@ -4,6 +4,7 @@ import { automationKindLabel } from '@/integrations/registry';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import { IconRef } from '@/shared/ui/icon';
 import { RowActivityTrailing } from '../model/row-status';
 import { SidebarCardAction } from './sidebar-card-action';
@@ -35,12 +36,17 @@ export function AutomationRow({
       leading={
         <span
           className={cn(
-            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+            'relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
             entityColorTintClass(color),
           )}
           style={entityColorTintStyle(color)}
         >
           <IconRef icon={icon} className="size-4" />
+          <ContentGuardShield
+            orgId={automation.projectId}
+            target={{ kind: 'trigger', triggerId: automation.id }}
+            className="absolute -right-1 -bottom-1"
+          />
         </span>
       }
       title={automation.label}

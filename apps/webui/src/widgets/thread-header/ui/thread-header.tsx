@@ -19,6 +19,7 @@ import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { Badge } from '@/shared/ui/badge';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import { ChannelIcon } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { toast } from '@/shared/ui/toast';
@@ -239,70 +240,95 @@ function ThreadHeaderIcon({
   avatarState: AgentStatus;
   onAgentAvatarClick: () => void;
 }) {
+  const shield = (
+    <ContentGuardShield
+      orgId={thread.orgId}
+      target={{ kind: 'thread', threadId: thread.id }}
+      className="absolute -top-1 -right-1 z-10"
+    />
+  );
   if (thread.kind === 'group') {
     return (
-      <PageHeaderIcon
-        className={entityColorTintClass(thread.color ?? null)}
-        style={entityColorTintStyle(thread.color ?? null)}
-      >
-        <ChannelIcon icon={thread.icon} color={thread.color ?? null} className="size-4" />
-      </PageHeaderIcon>
+      <span className="relative inline-flex shrink-0">
+        <PageHeaderIcon
+          className={entityColorTintClass(thread.color ?? null)}
+          style={entityColorTintStyle(thread.color ?? null)}
+        >
+          <ChannelIcon icon={thread.icon} color={thread.color ?? null} className="size-4" />
+        </PageHeaderIcon>
+        {shield}
+      </span>
     );
   }
   if (thread.kind === 'direct') {
     const other = otherPersonOf(thread, viewerActorId);
     if (other) {
       return (
-        <UserAvatar
-          name={other.actor.displayName}
-          seed={other.actor.id}
-          src={other.actor.avatar}
-          color={other.actor.color}
-          className="size-7 rounded-lg text-[11px]"
-          title={other.actor.displayName}
-        />
+        <span className="relative inline-flex shrink-0">
+          <UserAvatar
+            name={other.actor.displayName}
+            seed={other.actor.id}
+            src={other.actor.avatar}
+            color={other.actor.color}
+            className="size-7 rounded-lg text-[11px]"
+            title={other.actor.displayName}
+          />
+          {shield}
+        </span>
       );
     }
     return (
-      <PageHeaderIcon>
-        <UserRoundIcon className="size-4" />
-      </PageHeaderIcon>
+      <span className="relative inline-flex shrink-0">
+        <PageHeaderIcon>
+          <UserRoundIcon className="size-4" />
+        </PageHeaderIcon>
+        {shield}
+      </span>
     );
   }
   if (agent) {
     return (
-      <button
-        type="button"
-        className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`${agent.name} avatar`}
-        data-testid="thread-header-agent-avatar"
-        disabled={thread.kind === 'workflow'}
-        onClick={onAgentAvatarClick}
-      >
-        <AgentRecordAvatar
-          agent={agent}
-          title={agent.name}
-          state={avatarState}
-          animated
-          className="size-7 rounded-lg text-[11px]"
-        />
-      </button>
+      <span className="relative inline-flex shrink-0">
+        <button
+          type="button"
+          className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`${agent.name} avatar`}
+          data-testid="thread-header-agent-avatar"
+          disabled={thread.kind === 'workflow'}
+          onClick={onAgentAvatarClick}
+        >
+          <AgentRecordAvatar
+            agent={agent}
+            title={agent.name}
+            state={avatarState}
+            animated
+            className="size-7 rounded-lg text-[11px]"
+          />
+        </button>
+        {shield}
+      </span>
     );
   }
   if (thread.kind === 'workflow') {
     return (
-      <PageHeaderIcon>
-        <WorkflowIcon className="size-4" />
-      </PageHeaderIcon>
+      <span className="relative inline-flex shrink-0">
+        <PageHeaderIcon>
+          <WorkflowIcon className="size-4" />
+        </PageHeaderIcon>
+        {shield}
+      </span>
     );
   }
   return (
-    <PageHeaderIcon>
-      {thread.kind === 'issue' ? (
-        <SquareKanbanIcon className="size-4" />
-      ) : (
-        <MessagesSquareIcon className="size-4" />
-      )}
-    </PageHeaderIcon>
+    <span className="relative inline-flex shrink-0">
+      <PageHeaderIcon>
+        {thread.kind === 'issue' ? (
+          <SquareKanbanIcon className="size-4" />
+        ) : (
+          <MessagesSquareIcon className="size-4" />
+        )}
+      </PageHeaderIcon>
+      {shield}
+    </span>
   );
 }

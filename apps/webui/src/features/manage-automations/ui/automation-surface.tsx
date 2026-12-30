@@ -15,6 +15,7 @@ import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { IconRef } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
@@ -139,10 +140,15 @@ export function AutomationSurface({
       <PageHeader
         icon={
           <PageHeaderIcon
-            className={entityColorTintClass(kind?.color || null)}
+            className={cn('relative', entityColorTintClass(kind?.color || null))}
             style={entityColorTintStyle(kind?.color || null)}
           >
             <IconRef icon={kind?.icon ?? 'zap'} className="size-4" />
+            <ContentGuardShield
+              orgId={orgId}
+              target={{ kind: 'trigger', triggerId: automation.id }}
+              className="absolute -right-1 -bottom-1"
+            />
           </PageHeaderIcon>
         }
         title={automation.label}

@@ -4,6 +4,7 @@ import { useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import { RowActivityTrailing } from '../model/row-status';
 import { useThreadDisplayIcon } from '../model/use-thread-display-icon';
 import { SidebarCardAction } from './sidebar-card-action';
@@ -47,7 +48,7 @@ export function InboxThreadRow({
       leading={
         <span
           className={cn(
-            'mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg group-data-[collapsible=icon]:mt-0',
+            'relative mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg group-data-[collapsible=icon]:mt-0',
             threadKindTileClass(thread.kind, thread.origin, displayIcon.icon, displayIcon.color),
           )}
           style={threadKindTileStyle(thread.origin, displayIcon.icon, displayIcon.color)}
@@ -58,6 +59,11 @@ export function InboxThreadRow({
             className="size-4"
             icon={displayIcon.icon}
             color={displayIcon.color}
+          />
+          <ContentGuardShield
+            orgId={thread.orgId}
+            target={{ kind: 'thread', threadId: thread.id }}
+            className="absolute -top-1 -right-1 z-10"
           />
         </span>
       }

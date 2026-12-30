@@ -8,6 +8,7 @@ import { activateOrg } from '@/shared/api/orgs';
 import { studioPath } from '@/shared/config/routes';
 import { orgAvatarTint, orgDotTint } from '@/shared/lib/org-color';
 import { cn } from '@/shared/lib/utils';
+import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -88,7 +89,7 @@ export function OrgHeader({
           <span
             aria-hidden
             className={cn(
-              'flex size-6 shrink-0 items-center justify-center rounded-md font-semibold text-[11px] leading-none ring-1 ring-sidebar-foreground/10 ring-inset',
+              'relative flex size-6 shrink-0 items-center justify-center rounded-md font-semibold text-[11px] leading-none ring-1 ring-sidebar-foreground/10 ring-inset',
               avatarTint.className,
               topbar && 'size-7 text-xs',
               avatarClassName,
@@ -96,6 +97,11 @@ export function OrgHeader({
             style={avatarTint.style}
           >
             {(active.name.trim()[0] ?? '#').toUpperCase()}
+            <ContentGuardShield
+              orgId={active.orgId}
+              className="absolute -right-1 -bottom-1"
+              iconClassName="size-2.5"
+            />
           </span>
           <span
             className={cn(
