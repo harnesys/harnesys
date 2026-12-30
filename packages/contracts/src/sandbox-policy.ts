@@ -60,6 +60,14 @@ export function parseSandboxPolicy(value: unknown): SandboxPolicy {
   return parsed.success ? parsed.data : DEFAULT_SANDBOX_POLICY;
 }
 
+/** Missing config means inherit. Invalid values become unrestricted. */
+export function optionalSandboxPolicy(value: unknown): SandboxPolicy | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  return parseSandboxPolicy(value);
+}
+
 export function sandboxPolicyApplies(
   isolation: 'host' | 'container',
   policy: SandboxPolicy,

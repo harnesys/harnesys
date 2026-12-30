@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
 import type { AcceptedRunResponse, RunEnvironment, SendThreadRunBody } from '@harnesys/contracts';
+import { AGENT_SANDBOX_POLICY_CONFIG_KEY, optionalSandboxPolicy } from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -323,6 +324,7 @@ export class SendThreadRunUseCase {
       threadProfileId: thread.runProfileId,
       agentProfileId: agent.executionProfileId,
       issueRuleProfileId: request.issueRuleProfileId,
+      agentSandboxPolicy: optionalSandboxPolicy(agent.config[AGENT_SANDBOX_POLICY_CONFIG_KEY]),
       environment: preContainer,
       profiles: this.profiles,
       hub: this.hub,

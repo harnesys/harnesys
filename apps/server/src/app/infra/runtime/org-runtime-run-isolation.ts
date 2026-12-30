@@ -1,6 +1,6 @@
 import {
   AGENT_SANDBOX_POLICY_CONFIG_KEY,
-  parseSandboxPolicy,
+  optionalSandboxPolicy,
   type RunEnvironment,
   resolveSandboxPolicy,
   type SandboxPolicy,
@@ -31,6 +31,6 @@ export function osSandboxOf(input: {
   return resolveSandboxPolicy({
     isolation,
     profile,
-    agent: parseSandboxPolicy(input.agentConfig?.[AGENT_SANDBOX_POLICY_CONFIG_KEY]),
+    agent: optionalSandboxPolicy(input.agentConfig?.[AGENT_SANDBOX_POLICY_CONFIG_KEY]),
   });
 }

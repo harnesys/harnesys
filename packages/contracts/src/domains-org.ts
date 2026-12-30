@@ -39,6 +39,7 @@ export {
   type HostSandboxMode,
   HostSandboxModeSchema,
   LOCAL_EXECUTION_PROFILE_ID,
+  optionalSandboxPolicy,
   type PlacementQueueCandidate,
   PlacementQueueCandidateSchema,
   type PlacementQueueItem,

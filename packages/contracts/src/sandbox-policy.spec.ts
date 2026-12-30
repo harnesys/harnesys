@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
   DEFAULT_SANDBOX_POLICY,
+  optionalSandboxPolicy,
   parseSandboxPolicy,
   resolveSandboxPolicy,
   SandboxPolicySchema,
@@ -58,4 +59,17 @@ test('agent override wins over profile on host', () => {
       agent: { mode: 'os', network: 'allow' },
     }),
   ).toEqual({ mode: 'os', network: 'allow' });
+});
+
+test('missing agent policy inherits the profile', () => {
+  expect(
+    resolveSandboxPolicy({
+      isolation: 'host',
+      profile: { mode: 'os', network: 'deny' },
+      agent: null,
+    }),
+  ).toEqual({ mode: 'os', network: 'deny' });
+  expect(optionalSandboxPolicy(undefined)).toBeNull();
+  expect(optionalSandboxPolicy(null)).toBeNull();
+  expect(optionalSandboxPolicy({ mode: 'os' })).toEqual({ mode: 'os' });
 });

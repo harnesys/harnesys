@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@harnesys/brix';
-import type { RunEnvironment } from '@harnesys/contracts';
-import { RunEnvironmentSchema } from '@harnesys/contracts';
+import {
+  AGENT_SANDBOX_POLICY_CONFIG_KEY,
+  optionalSandboxPolicy,
+  type RunEnvironment,
+  RunEnvironmentSchema,
+} from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
@@ -192,6 +196,7 @@ export class ReschedulePlacementQueueUseCase {
       runId: row.runId,
       agentProfileId: agent.executionProfileId,
       issueRuleProfileId: row.payload.issueRuleProfileId,
+      agentSandboxPolicy: optionalSandboxPolicy(agent.config[AGENT_SANDBOX_POLICY_CONFIG_KEY]),
       ...(environment !== undefined ? { environment } : { worktreeHostId }),
       profiles: this.profiles,
       hub: this.hub,
