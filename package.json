@@ -21,6 +21,8 @@
     "build:client": "bun run --cwd apps/webui build",
     "build:desktop": "bun run scripts/build-desktop.ts",
     "release": "bun run scripts/release.ts",
+    "release:sdk": "bun run scripts/release-package.ts sdk",
+    "release:create-addon": "bun run scripts/release-package.ts create-addon",
     "icon:desktop": "bash scripts/icons-desktop.sh",
     "settings:search-index": "bun run scripts/generate-settings-search-index.ts",
     "dmg:background": "bash scripts/dmg-background.sh",

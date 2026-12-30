@@ -28,6 +28,10 @@ Add-on packages carry their own semantic `version` (`^\d+\.\d+\.\d+$`) and `plat
 3. Builds release notes in `.git/HARNESYS_TAG_EDITMSG` from `git log --no-merges` since the previous tag (`## What's Changed`, skipping `- release v…` commits, plus `Other improvements to the stability and security of the app.`).
 4. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>` with `HARNESYS_RELEASE_COMMIT=1` so the pre-commit hook does not rerun the full gate preflight it just passed, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. Any failure before the release commit restores and unstages the version files. `--dry-run` prints notes/plan and restores files.
 
+**Package releases (`bun run release:sdk <semver>`, `bun run release:create-addon <semver>`):**
+
+`bun run release:sdk 1.8.0` bumps `packages/sdk/package.json`, updates the version row in this page, commits `release(sdk): 1.8.0`, creates annotated tag `sdk-v1.8.0`, and pushes `HEAD` and the tag to trigger `sdk-publish.yml`; `bun run release:create-addon <semver>` does the same for `@harnesys/create-addon` with `create-addon-v*` tags (`create-addon-publish.yml`). Both accept `--message <text>` to append a description, `--dry-run` to print the plan and restore files, and `--no-push` to commit and tag locally without pushing.
+
 Run `bun run gates` without `--force` (or let `bun run release` run it as a preflight): it runs
 the same checks as CI (lint, typecheck, tests, docs freshness/build, tool/skill checks and build
 smoke), skips gates whose content fingerprint is fresh, and reruns only stale ones. Release-only
