@@ -106,10 +106,10 @@ export function PageHeader({
       {actions || hasActions || mobileChrome?.trailing ? (
         <div
           className={cn(
-            'scrollbar-none flex min-w-0 items-center gap-1.5 overflow-x-auto [&>*]:shrink-0',
+            'scrollbar-none flex min-w-0 items-center gap-1.5 [&>*]:shrink-0',
             inlineMenuOnly || nowrap || mobileChrome?.trailing
-              ? 'shrink-0'
-              : 'w-full shrink-0 md:w-auto md:overflow-visible',
+              ? 'shrink-0 overflow-visible'
+              : 'w-full shrink-0 overflow-x-auto md:w-auto md:overflow-visible',
           )}
         >
           {actions}
