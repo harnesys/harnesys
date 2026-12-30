@@ -797,6 +797,8 @@ export type {
   AutomationWorkspaceView,
 } from './src/packs/automations/workspace.ts';
 export { filesCapability, shellCapability } from './src/packs/base.ts';
+export type { ContentGuardCapabilityPorts } from './src/packs/content-guard/index.ts';
+export { contentGuardCapability } from './src/packs/content-guard/index.ts';
 export { coreCapability } from './src/packs/core/index.ts';
 export { type DashboardsPackPorts, dashboardsCapability } from './src/packs/dashboards/index.ts';
 export type {
@@ -1008,6 +1010,7 @@ export type {
   BoardWatchdogSetInput,
 } from './src/ports/board-watchdog.ts';
 export { ContentGuardPort, type GuardInspectRequest } from './src/ports/content-guard.ts';
+export { ContentGuardAdminPort } from './src/ports/content-guard-admin.ts';
 export type {
   AgentRosterEntry,
   AgentsResolve,

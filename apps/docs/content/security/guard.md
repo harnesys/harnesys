@@ -134,6 +134,10 @@ When several overrides match one screening context, they apply from least to mos
 
 Trigger instance ids carry the organization prefix (`<orgId>/<instanceId>`). A trigger override follows the run into `tool_output`, `memory_fact`, and `skill` seams because the trigger instance id is stored on the triggered run; queued trigger fires preserve it through the trigger fire client event id.
 
+## Agent access
+
+An agent can configure the guard with full parity to the settings page when the opt-in `content-guard` pack is assigned to it (or to its mode). The pack exposes one `content_guard` tool: `status` reads the policy, decision model, spend and checks; `update` saves a full policy or a partial patch (including `overrides`, seams, rules, rubric, tool scope, trusted paths and every other settings field); `scan`, `trust_path`, `findings`, `findings_clear` (requires `confirm: true`), `finding_release`, `finding_revoke`, `releases` and `release_revoke` cover the rest of the settings page. Read actions default to `allow`, writes default to `ask`, and `findings_clear` is destructive; per-tool or per-action permission policies can allow writes. `finding_release` records `releasedBy` as `agent:<agentId>`. Enable the pack only on the agent or mode that needs to configure the guard; disabling the pack removes the tool. The same pack is documented in [Tool packs](/tools/packs/#content-guard).
+
 ## Configuration
 
 Open **Settings → Content guard**. The page is available to signed-in members of the organization. Policy updates call `PUT /api/orgs/:orgId/content-guard` with the full policy (Zod strict schema); the editor tracks dirty state and validates before saving. `trustedPathsInitialized` becomes `true` on the first save; before that, the page seeds trusted paths from the paths of the organization's sources.

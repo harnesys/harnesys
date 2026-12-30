@@ -29,6 +29,7 @@ import {
 import { issuesRegistration, planRegistration } from './org-pack-registrations.issue-plan.ts';
 import {
   automationsRegistration,
+  contentGuardRegistration,
   dashboardsRegistration,
   directoryRegistration,
   feedsRegistration,
@@ -101,6 +102,8 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return orgAdminRegistration(ctx);
     case 'automations':
       return automationsRegistration(ctx);
+    case 'content-guard':
+      return contentGuardRegistration(ctx);
     case 'manager':
       return managerRegistration(ctx);
     case 'dashboards':

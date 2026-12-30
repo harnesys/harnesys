@@ -155,6 +155,7 @@ export function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> 
     ...(deps.terminalSessions !== undefined ? { terminalSessions: deps.terminalSessions } : {}),
     ...sshHostInputs(deps),
     ...triggerInputs(deps),
+    ...(deps.contentGuard === undefined ? {} : { contentGuard: deps.contentGuard }),
     ...(deps.deskEvents ? { deskEvents: deps.deskEvents } : {}),
     ...(deps.secrets ? { secrets: deps.secrets } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),

@@ -5,6 +5,8 @@ export { agentsCapability } from './agents/index.ts';
 export type { AutomationsCapabilityPorts } from './automations/index.ts';
 export { automationsCapability } from './automations/index.ts';
 export { filesCapability, shellCapability } from './base.ts';
+export type { ContentGuardCapabilityPorts } from './content-guard/index.ts';
+export { contentGuardCapability } from './content-guard/index.ts';
 export { coreCapability } from './core/index.ts';
 export type { DecisionCapabilityPorts } from './decision/index.ts';
 export { decisionCapability } from './decision/index.ts';

@@ -1,8 +1,14 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: local runtime composition root wires executor, harness and MCP bridge
-import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type ModuleDestroyHook,
+  type ModuleInitHook,
+} from '@harnesys/brix';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import type { SessionHandle } from 'harnesys';
-import { AutomationAdminPort, InboxToolPort } from 'harnesys';
+import { AutomationAdminPort, ContentGuardAdminPort, InboxToolPort } from 'harnesys';
 import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { AgentChangeRevertService } from '../../application/agents/agent-change-revert.service.ts';
 import { ListAgentChangesUseCase } from '../../application/agents/list-agent-changes.use-case.ts';
@@ -182,6 +188,8 @@ export class LocalExecutorAdapter
     private readonly orgAudit?: OrgAudit,
     private readonly recordLoginResult?: RecordBrowserLoginResultUseCase,
     private readonly fleetHub?: FleetHubPort,
+    @Inject(ContentGuardAdminPort)
+    private readonly contentGuard?: ContentGuardAdminPort,
   ) {
     super();
     this.capabilities = new CapabilityHosts({
@@ -326,6 +334,7 @@ export class LocalExecutorAdapter
       triggerInstances: this.triggerInstances,
       triggerScripts: this.triggerScripts,
       automations: this.automations,
+      ...(this.contentGuard === undefined ? {} : { contentGuard: this.contentGuard }),
       threadMembership: { add: this.addThreadAgent, remove: this.removeThreadAgent },
       threadAuthoring: threadAuthoringDeps(),
       knowledge: {

@@ -1,5 +1,6 @@
 import {
   automationsCapability,
+  contentGuardCapability,
   dashboardsCapability,
   directoryCapability,
   feedsCapability,
@@ -53,6 +54,17 @@ export function automationsRegistration(ctx: WireOrgPackContext) {
         ? {}
         : { workspace: ctx.deps.automationWorkspace }),
     },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function contentGuardRegistration(ctx: WireOrgPackContext) {
+  const contentGuard = ctx.deps.contentGuard;
+  if (contentGuard === undefined) {
+    return undefined;
+  }
+  return registerPack(contentGuardCapability, {
+    ports: { guard: contentGuard },
     resolveScope: ctx.liveScope,
   });
 }

@@ -3,6 +3,7 @@ import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
 import type {
   AutomationAdminPort,
+  ContentGuardAdminPort,
   DirectoryPort,
   McpManagePort,
   OrgAdminPort,
@@ -86,6 +87,7 @@ function fullDeps(): WireOrgPacksDeps {
     sourcesPack: {} as OrgSourcesDeps,
     mcpManage: {} as McpManagePort,
     automations: {} as AutomationAdminPort,
+    contentGuard: {} as ContentGuardAdminPort,
     lsp: {} as LspPort,
     secrets: {} as SecretStorePort,
     layout: {} as HostFsLayoutPort,

@@ -35,6 +35,7 @@ describe('org pack single source', () => {
     ).toEqual([
       'agents',
       'automations',
+      'content-guard',
       'core',
       'dashboards',
       'decision',

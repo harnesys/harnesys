@@ -411,6 +411,19 @@ function applyGuardPatch(base: GuardPolicy, patch: GuardPolicyPatch): GuardPolic
   return next;
 }
 
+export const GuardPolicyUpdatePatchSchema = GuardPolicyPatchSchema.extend({
+  overrides: z.array(GuardPolicyOverrideSchema).max(100).optional(),
+});
+export type GuardPolicyUpdatePatch = z.infer<typeof GuardPolicyUpdatePatchSchema>;
+
+export function applyGuardPolicyUpdatePatch(
+  base: GuardPolicy,
+  patch: GuardPolicyUpdatePatch,
+): GuardPolicy {
+  const next = applyGuardPatch(base, patch);
+  return patch.overrides === undefined ? next : { ...next, overrides: patch.overrides };
+}
+
 /**
  * Resolve the effective guard policy for one screening context:
  * organization defaults, then agent, trigger instance, and thread overrides.

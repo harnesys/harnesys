@@ -4,6 +4,7 @@ import type {
   Attachment,
   AutomationAdminPort,
   BoardWatchdogPort,
+  ContentGuardAdminPort,
   DirectoryPort,
   EvalLabToolsPort,
   HarnessRuntimePort,
@@ -236,6 +237,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   triggerInstances?: TriggerInstanceRepositoryPort;
   triggerScripts: { deliverDeferredPost(orgId: string, itemId: string, runId: string): void };
   automations?: AutomationAdminPort;
+  contentGuard?: ContentGuardAdminPort;
   threadMembership?: {
     add: AddThreadAgentUseCase;
     remove: RemoveThreadAgentUseCase;

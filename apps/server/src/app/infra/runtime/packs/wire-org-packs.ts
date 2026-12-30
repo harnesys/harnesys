@@ -4,6 +4,7 @@ import type {
   AutomationWorkspacePort,
   BoardWatchdogPort,
   CapabilityScope,
+  ContentGuardAdminPort,
   DirectoryPort,
   EvalLabToolsPort,
   HostEngineEntry,
@@ -99,6 +100,7 @@ export interface WireOrgPacksDeps {
   deskEvents?: DeskEventsPort;
   triggerInstances?: TriggerInstanceRepositoryPort;
   automations?: AutomationAdminPort;
+  contentGuard?: ContentGuardAdminPort;
   threadMembership?: {
     add: AddThreadAgentUseCase;
     remove: RemoveThreadAgentUseCase;
@@ -156,6 +158,7 @@ export interface WireOrgPackFilter {
   threadMembers?: ThreadMemberRepositoryPort;
   actors?: ActorDirectoryPort;
   automations?: AutomationAdminPort;
+  contentGuard?: ContentGuardAdminPort;
   lsp?: LspPort;
   deskEvents?: DeskEventsPort;
   issues?: OrgIssueDeps;

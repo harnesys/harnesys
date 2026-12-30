@@ -116,6 +116,25 @@ Memory math, budgets and relevance knobs are configured in the agent **Memory** 
 
 `name: "sources"` — `sources` with actions `list`, `attach`, `attach_git`, `update`. No settings or skills. Operations `read`/`write`, side effect `write`; `list` is read/`allowed` at runtime, writes ask; `attach` and `attach_git` have a call gate that forces approval with either the folder path as a file-subject ask or a generic ask. Returns summaries without ids. Attaching a source does not grant any agent access; sharing is through `sharedSourcePaths`/`sourceLevels` or project rules.
 
+## Content guard
+
+`name: "content-guard"` — privileged administration of the organization content guard, mirroring **Settings → Content guard** for an agent. One action-based tool, `content_guard`:
+
+| Action | Side effect / default | Purpose |
+| --- | --- | --- |
+| `status` | read / allow | Current policy (including scoped overrides), resolved Decision model, today spend, built-in checks (instructions, rules, criteria). |
+| `update` | write / ask | Save the policy: pass a full `policy` or a partial `patch` merged over the current policy. Covers every settings field: enabled, mode, seams, modelId, threshold, scan limits, heuristics, tool scope, trusted paths, signal floors, onHit, rules, rubric, retention/release days, timeouts, cache, excerpt size, and `overrides` (agent/trigger/thread scopes with their partial patches). |
+| `scan` | read / allow | Preview-scan text on the `tool_output` seam without writing a finding or changing files. |
+| `trust_path` | write / ask | Add a trusted folder or URL prefix. |
+| `findings` | read / allow | List findings and counts with optional `seam`, `findingAction`, `label`, `limit`. |
+| `findings_clear` | destructive / ask | Delete all findings while keeping releases; requires `confirm: true`. |
+| `finding_release` | write / ask | Release a quarantined finding; records `releasedBy: agent:<agentId>`. |
+| `finding_revoke` | write / ask | Revoke the release attached to a finding. |
+| `releases` | read / allow | List active releases. |
+| `release_revoke` | write / ask | Revoke an active release by content hash. |
+
+Default gate is `ask` for writes and destructive calls (per-action/tool permission overrides can allow them), `findings_clear` requires `confirm: true`, and the pack is opt-in: enable `content-guard` only on the agent or mode that needs to configure the guard, then disable it when done. The pack injects instructions to start with `status`, verify changes with `status`/`scan`, and treat the tool as privileged. Host/main runtime only; fleet placement does not register these tools.
+
 ## Issues
 
 `name: "issues"` — issue boards, dispatch, board automation. No settings or skills (the pack injects instructions pointing at the `issue-ops` skill when granted). Tools (23): `issue_board_list`, `source_list`, `board` (`create`, `update`, `archive`, `delete`, `unit_set`), `board_status` (`add`, `update`, `remove`, `reorder`), `board_rule_save`, `board_rule_delete`, `board_flow_get`, `board_watchdog_set`, `issue_create`, `issue_move`, `issue_update`, `issue_assign`, `issue_escalate`, `issue_archive`, `issue_nudge`, `issue_redispatch`, `issue_get`, `issue_list`, `issue_comment`, `issue_verdict`, `issue_dependency`, `issue_attachment_add`, `label` (`list`, `create`, `delete`).

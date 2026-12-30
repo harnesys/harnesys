@@ -31,6 +31,8 @@ function packDependencySatisfied(packName: string, deps: WireOrgPackFilter): boo
       return deps.sourcesPack !== undefined;
     case 'automations':
       return deps.automations !== undefined;
+    case 'content-guard':
+      return deps.contentGuard !== undefined;
     case 'mcp':
       return deps.mcpManage !== undefined;
     case 'lsp':
