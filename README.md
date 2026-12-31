@@ -51,7 +51,7 @@ First launch on macOS: right-click the app and choose **Open** — the build is 
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-Host and web UI in two containers over one volume; an optional SearXNG profile keeps `web_search` on your own infrastructure. Updates: `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d` — the desk shows a toast and a Settings → Updates entry when a newer release exists. Served over HTTPS, the same UI installs on phones and tablets as an app — see [`docs/PWA.md`](docs/PWA.md).
+Host and web UI in two containers over one volume; an optional SearXNG profile keeps `web_search` on your own infrastructure. Updates: `docker compose -f deploy/docker-compose.yml pull && docker compose -f deploy/docker-compose.yml up -d` — the desk shows a toast and a Settings → Updates entry when a newer release exists. Served over HTTPS, the same UI installs on phones and tablets as an app — see [`apps/docs/content/install/pwa.md`](apps/docs/content/install/pwa.md).
 
 ### Server binaries and CLI
 
@@ -88,12 +88,11 @@ harnesys update               # self-update host/web binaries from the latest re
 | **Extend everything** | Skills agents can author themselves, plugins from git/npm, `mcp.json` per org or project, hooks on 19 lifecycle events. |
 
 <p align="center">
-  <img src="landing/assets/automations.png" alt="A scheduled run stops and asks the owner for a decision" width="49%">
-  <img src="landing/assets/chat-confirm.png" alt="Issue board with label dispatch rules" width="49%">
+  <img src="landing/assets/approval-thread.png" alt="A Support Agent run parked on an approval card, asking the owner for a decision" width="49%">
+  <img src="landing/assets/board-flow.png" alt="Issue board automation flow with label dispatch rules" width="49%">
 </p>
 <p align="center">
-  <img src="landing/assets/agent-graph.png" alt="Visual agent graph editor" width="49%">
-  <img src="landing/assets/agent-config.png" alt="Agent configuration: memory, models, compaction" width="49%">
+  <img src="landing/assets/workflow-editor.png" alt="Visual agent graph editor" width="70%">
 </p>
 
 ## How it fits together
@@ -112,9 +111,9 @@ harnesys update               # self-update host/web binaries from the latest re
 | [`apps/webui`](apps/webui) | Desk SPA: layout, realtime, theming |
 | [`apps/cli`](apps/cli) | CLI: commands, session files |
 | [`apps/desktop`](apps/desktop) | Tauri shell: sidecar, updater, builds |
-| [`docs/PWA.md`](docs/PWA.md) | Installable web app: manifest, service worker, HTTPS and proxy rules |
+| [`apps/docs/content/install/pwa.md`](apps/docs/content/install/pwa.md) | Installable web app: manifest, service worker, HTTPS and proxy rules |
 | [`deploy/`](deploy) | Docker compose, Dockerfiles, SearXNG |
-| [`docs/external-addons`](docs/external-addons) | Build and install an add-on without the monorepo |
+| [`apps/docs/content/integrations/addons/authoring.md`](apps/docs/content/integrations/addons/authoring.md) | Build and install an add-on without the monorepo |
 
 ## Development
 
