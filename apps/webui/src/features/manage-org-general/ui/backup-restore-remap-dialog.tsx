@@ -4,6 +4,7 @@ import { browseDirs } from '@/shared/api/host-fs';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -108,7 +109,7 @@ export function BackupRemapDialog({
             archive stays staged until the restore succeeds.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <DialogBody>
           <label htmlFor="remap-parent" className="flex flex-col gap-1.5 text-sm">
             <span className="font-medium">Parent folder for all paths</span>
             <Input
@@ -148,7 +149,7 @@ export function BackupRemapDialog({
             ))}
           </div>
           {error !== null ? <p className="text-destructive text-sm">{error}</p> : null}
-        </div>
+        </DialogBody>
         <DialogFooter showCloseButton>
           <Button
             type="button"

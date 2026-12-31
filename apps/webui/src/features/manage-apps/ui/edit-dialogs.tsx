@@ -12,7 +12,14 @@ import { appsQueryKey, updateAccount, updateApp } from '@/shared/api/apps';
 import { ApiError } from '@/shared/api/client';
 import { FieldRenderer, initialFieldValues } from '@/shared/descriptor-forms';
 import { Button } from '@/shared/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
 
 export function EditAppDialog({
   orgId,
@@ -56,36 +63,38 @@ export function EditAppDialog({
         <DialogHeader>
           <DialogTitle>Edit {app.label}</DialogTitle>
         </DialogHeader>
-        {error ? <p className="text-destructive text-sm">{error}</p> : null}
-        <label className="flex flex-col gap-1.5">
-          <span className="font-medium text-sm">Name</span>
-          <input
-            className="h-7 rounded-md border border-input bg-transparent px-2 text-sm"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-          />
-        </label>
-        {editable.map((field) => (
-          <FieldRenderer
-            key={field.key}
-            field={field}
-            value={values[field.key]}
-            onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
-          />
-        ))}
-        {secretFields.map((field) => (
-          <FieldRenderer
-            key={field.key}
-            field={field}
-            value={undefined}
-            secretValue={secrets[field.key]}
-            existingSecret={app.secretFields.includes(field.key)}
-            onChange={() => undefined}
-            onSecretChange={(value) =>
-              setSecrets((current) => ({ ...current, [field.key]: value }))
-            }
-          />
-        ))}
+        <DialogBody>
+          {error ? <p className="text-destructive text-sm">{error}</p> : null}
+          <label className="flex flex-col gap-1.5">
+            <span className="font-medium text-sm">Name</span>
+            <input
+              className="h-7 rounded-md border border-input bg-transparent px-2 text-sm"
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </label>
+          {editable.map((field) => (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              value={values[field.key]}
+              onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
+            />
+          ))}
+          {secretFields.map((field) => (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              value={undefined}
+              secretValue={secrets[field.key]}
+              existingSecret={app.secretFields.includes(field.key)}
+              onChange={() => undefined}
+              onSecretChange={(value) =>
+                setSecrets((current) => ({ ...current, [field.key]: value }))
+              }
+            />
+          ))}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Cancel
@@ -137,26 +146,28 @@ export function EditAccountDialog({
         <DialogHeader>
           <DialogTitle>Edit {account.label}</DialogTitle>
         </DialogHeader>
-        {error ? <p className="text-destructive text-sm">{error}</p> : null}
-        <label className="flex flex-col gap-1.5">
-          <span className="font-medium text-sm">Name</span>
-          <input
-            className="h-7 rounded-md border border-input bg-transparent px-2 text-sm"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-          />
-        </label>
-        {editable.length === 0 ? (
-          <p className="text-muted-foreground text-xs">This kind has no editable fields.</p>
-        ) : null}
-        {editable.map((field: FieldSpec) => (
-          <FieldRenderer
-            key={field.key}
-            field={field}
-            value={config[field.key]}
-            onChange={(value) => setConfig((current) => ({ ...current, [field.key]: value }))}
-          />
-        ))}
+        <DialogBody>
+          {error ? <p className="text-destructive text-sm">{error}</p> : null}
+          <label className="flex flex-col gap-1.5">
+            <span className="font-medium text-sm">Name</span>
+            <input
+              className="h-7 rounded-md border border-input bg-transparent px-2 text-sm"
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </label>
+          {editable.length === 0 ? (
+            <p className="text-muted-foreground text-xs">This kind has no editable fields.</p>
+          ) : null}
+          {editable.map((field: FieldSpec) => (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              value={config[field.key]}
+              onChange={(value) => setConfig((current) => ({ ...current, [field.key]: value }))}
+            />
+          ))}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Cancel

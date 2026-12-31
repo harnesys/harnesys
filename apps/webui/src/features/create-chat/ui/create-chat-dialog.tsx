@@ -88,10 +88,7 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
   }
 
   return (
-    <DialogContent
-      layoutKey="create-chat"
-      className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md"
-    >
+    <DialogContent layoutKey="create-chat" className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>New chat</DialogTitle>
         <DialogDescription>
@@ -99,7 +96,7 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
           agent to reopen your latest chat with it.
         </DialogDescription>
       </DialogHeader>
-      <div className="min-h-0 space-y-4 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
         <ActorPickerMenu
           groups={actorPickerGroups(candidates)}
           selection="multi"

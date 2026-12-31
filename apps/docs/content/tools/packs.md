@@ -124,7 +124,7 @@ Memory math, budgets and relevance knobs are configured in the agent **Memory** 
 | --- | --- | --- |
 | `status` | read / allow | Current policy (including scoped overrides), resolved Decision model, today spend, built-in checks (instructions, rules, criteria). |
 | `update` | write / ask | Save the policy: pass a full `policy` or a partial `patch` merged over the current policy. Covers every settings field: enabled, mode, seams, modelId, threshold, scan limits, heuristics, tool scope, trusted paths, signal floors, onHit, rules, rubric, retention/release days, timeouts, cache, excerpt size, and `overrides` (agent/trigger/thread scopes with their partial patches). |
-| `scan` | read / allow | Preview-scan text on the `tool_output` seam without writing a finding or changing files. |
+| `scan` | read / allow | Preview-scan text on the `tool_output` seam without writing a finding or changing files; optional `scope` selects a matching scoped override, otherwise the caller's agent/thread/trigger scope is used. |
 | `trust_path` | write / ask | Add a trusted folder or URL prefix. |
 | `findings` | read / allow | List findings and counts with optional `seam`, `findingAction`, `label`, `limit`. |
 | `findings_clear` | destructive / ask | Delete all findings while keeping releases; requires `confirm: true`. |

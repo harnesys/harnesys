@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -79,7 +80,7 @@ export function ConsentDialog({
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
-        <div className="flex max-h-[55vh] min-w-0 flex-col gap-1 overflow-y-auto pr-1">
+        <DialogBody className="min-w-0 gap-1">
           {permissions.length === 0 ? (
             <p className="text-muted-foreground text-sm">No new rights are requested.</p>
           ) : null}
@@ -108,7 +109,7 @@ export function ConsentDialog({
               <p className="font-mono text-[11px]">{removed.join(', ')}</p>
             </div>
           ) : null}
-        </div>
+        </DialogBody>
         <DialogFooter>
           {optional.length > 0 ? (
             <p

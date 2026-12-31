@@ -15,6 +15,7 @@ import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -127,21 +128,13 @@ function PromotionConfirm({
   variantName,
   confirmed,
   error,
-  pending,
-  canSubmit,
   onConfirmedChange,
-  onSubmit,
-  onClose,
 }: {
   targetKind: 'existing' | 'new';
   variantName: string;
   confirmed: boolean;
   error: string | null;
-  pending: boolean;
-  canSubmit: boolean;
   onConfirmedChange: (value: boolean) => void;
-  onSubmit: () => void;
-  onClose: () => void;
 }) {
   const confirmId = useId();
   const action =
@@ -166,14 +159,6 @@ function PromotionConfirm({
           {error}
         </p>
       ) : null}
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="button" disabled={!canSubmit} onClick={onSubmit}>
-          {pending ? 'Promoting…' : 'Confirm promotion'}
-        </Button>
-      </DialogFooter>
     </>
   );
 }
@@ -257,10 +242,7 @@ export function EvalPromoteDialog({
         }
       }}
     >
-      <DialogContent
-        className="max-h-[88vh] overflow-y-auto sm:max-w-2xl"
-        data-testid="eval-promote-dialog"
-      >
+      <DialogContent className="sm:max-w-2xl" data-testid="eval-promote-dialog">
         <DialogHeader>
           <DialogTitle>Promote participant settings: {variant.name}</DialogTitle>
           <DialogDescription>
@@ -268,53 +250,63 @@ export function EvalPromoteDialog({
             Nothing changes until you confirm.
           </DialogDescription>
         </DialogHeader>
-        {result ? (
-          <PromotionResult orgId={orgId} result={result} onClose={onClose} />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <TargetKindSwitcher targetKind={targetKind} onSelect={selectTargetKind} />
-            {targetKind === 'existing' ? (
-              <div className="flex flex-col gap-2">
-                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                  Target agent
-                </span>
-                <EvalPromoteExistingPicker
-                  pending={agentsQuery.isPending}
-                  errorMessage={agentsQuery.isError ? agentsQuery.error.message : null}
-                  agentItems={agentItems}
-                  value={targetAgentId}
-                  onChange={(next) => {
-                    setTargetAgentId(next);
+        <DialogBody>
+          {result ? (
+            <PromotionResult orgId={orgId} result={result} onClose={onClose} />
+          ) : (
+            <div className="flex flex-col gap-3">
+              <TargetKindSwitcher targetKind={targetKind} onSelect={selectTargetKind} />
+              {targetKind === 'existing' ? (
+                <div className="flex flex-col gap-2">
+                  <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+                    Target agent
+                  </span>
+                  <EvalPromoteExistingPicker
+                    pending={agentsQuery.isPending}
+                    errorMessage={agentsQuery.isError ? agentsQuery.error.message : null}
+                    agentItems={agentItems}
+                    value={targetAgentId}
+                    onChange={(next) => {
+                      setTargetAgentId(next);
+                      setConfirmed(false);
+                    }}
+                  />
+                  {selectedAgent ? (
+                    <EvalPromoteExistingPreview agent={selectedAgent} variant={variant} />
+                  ) : null}
+                </div>
+              ) : (
+                <EvalPromoteNewFields
+                  values={newAgent}
+                  departmentItems={departmentItems}
+                  departmentsError={
+                    departmentsQuery.isError ? departmentsQuery.error.message : null
+                  }
+                  onChange={(patch) => {
+                    setNewAgent((current) => ({ ...current, ...patch }));
                     setConfirmed(false);
                   }}
                 />
-                {selectedAgent ? (
-                  <EvalPromoteExistingPreview agent={selectedAgent} variant={variant} />
-                ) : null}
-              </div>
-            ) : (
-              <EvalPromoteNewFields
-                values={newAgent}
-                departmentItems={departmentItems}
-                departmentsError={departmentsQuery.isError ? departmentsQuery.error.message : null}
-                onChange={(patch) => {
-                  setNewAgent((current) => ({ ...current, ...patch }));
-                  setConfirmed(false);
-                }}
+              )}
+              <PromotionConfirm
+                targetKind={targetKind}
+                variantName={variant.name}
+                confirmed={confirmed}
+                error={error}
+                onConfirmedChange={setConfirmed}
               />
-            )}
-            <PromotionConfirm
-              targetKind={targetKind}
-              variantName={variant.name}
-              confirmed={confirmed}
-              error={error}
-              pending={promote.isPending}
-              canSubmit={canSubmit}
-              onConfirmedChange={setConfirmed}
-              onSubmit={submit}
-              onClose={onClose}
-            />
-          </div>
+            </div>
+          )}
+        </DialogBody>
+        {result ? null : (
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={promote.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={!canSubmit} onClick={submit}>
+              {promote.isPending ? 'Promoting…' : 'Confirm promotion'}
+            </Button>
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

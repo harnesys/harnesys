@@ -58,7 +58,7 @@ export function ToolInputDialog({ open, onOpenChange, toolName, rawInput }: Tool
           </Button>
         </DialogHeader>
 
-        <div className="mt-2 flex-1 overflow-hidden">
+        <div className="mt-2 min-h-0 flex-1 overflow-hidden">
           <ToolCodeView
             lines={lines}
             language={json ? 'json' : undefined}

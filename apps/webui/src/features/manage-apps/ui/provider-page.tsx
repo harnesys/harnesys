@@ -21,7 +21,14 @@ import {
 import { ApiError } from '@/shared/api/client';
 import { studioPath } from '@/shared/config/routes';
 import { Button, buttonVariants } from '@/shared/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
 import { SettingsEmpty, SettingsErrorBanner, SettingsSection } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { buildKindIndex } from '../model/catalog.ts';
@@ -303,10 +310,12 @@ function ConfirmDeleteDialog({
             {kind === 'app' ? 'Delete application?' : 'Disconnect account?'}
           </DialogTitle>
         </DialogHeader>
-        <p className="text-muted-foreground text-sm">
-          This removes the saved record. Provider-side access is revoked when the provider supports
-          it.
-        </p>
+        <DialogBody>
+          <p className="text-muted-foreground text-sm">
+            This removes the saved record. Provider-side access is revoked when the provider
+            supports it.
+          </p>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             Cancel

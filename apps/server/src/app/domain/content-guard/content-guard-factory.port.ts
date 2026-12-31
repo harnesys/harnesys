@@ -1,3 +1,4 @@
+import type { GuardScopeContext } from '@harnesys/contracts';
 import type { ContentGuardPort } from 'harnesys';
 
 export abstract class ContentGuardFactoryPort {
@@ -7,5 +8,8 @@ export abstract class ContentGuardFactoryPort {
     agentId?: string;
     triggerId?: string;
   }): Promise<ContentGuardPort | undefined>;
-  abstract forInspection(input: { orgId: string }): Promise<ContentGuardPort | undefined>;
+  abstract forInspection(input: {
+    orgId: string;
+    scope?: GuardScopeContext;
+  }): Promise<ContentGuardPort | undefined>;
 }

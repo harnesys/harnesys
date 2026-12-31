@@ -4,6 +4,7 @@ import type { EvalTrialScoresView } from '@/shared/api/eval-lab';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -119,7 +120,7 @@ export function EvalScoreEditor({
             the server.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <DialogBody className="gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5 text-sm">
               <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
@@ -205,7 +206,7 @@ export function EvalScoreEditor({
               {error}
             </p>
           ) : null}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={mutation.isPending} onClick={onClose}>
             Cancel

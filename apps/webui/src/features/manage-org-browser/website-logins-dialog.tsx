@@ -5,6 +5,7 @@ import { randomUUID } from '@/shared/lib/random-uuid';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -169,12 +170,14 @@ export function WebsiteLoginsDialog({
             replaced, not shown.
           </DialogDescription>
         </DialogHeader>
-        <CredentialFormFields form={form} isEdit={isEdit} onSet={set} />
-        {validationError !== null && (
-          <p className="text-destructive text-xs" data-testid="website-credential-error">
-            {validationError}
-          </p>
-        )}
+        <DialogBody>
+          <CredentialFormFields form={form} isEdit={isEdit} onSet={set} />
+          {validationError !== null && (
+            <p className="text-destructive text-xs" data-testid="website-credential-error">
+              {validationError}
+            </p>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button
             type="button"

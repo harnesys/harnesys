@@ -6,6 +6,7 @@ import type {
   GuardInspection,
   GuardPolicy,
   GuardScanBody,
+  GuardScopeContext,
   ListGuardFindingsResponse,
   ListGuardReleasesResponse,
   ReleaseGuardFindingResponse,
@@ -76,8 +77,8 @@ export class ContentGuardAdminAdapter extends ContentGuardAdminPort {
     return this.trustPathUseCase.execute(orgId, path);
   }
 
-  scan(orgId: string, body: GuardScanBody): Promise<GuardInspection> {
-    return this.inspectUseCase.execute(orgId, body);
+  scan(orgId: string, body: GuardScanBody, scope?: GuardScopeContext): Promise<GuardInspection> {
+    return this.inspectUseCase.execute(orgId, body, scope);
   }
 
   listFindings(orgId: string, query: GuardFindingsQuery): Promise<ListGuardFindingsResponse> {

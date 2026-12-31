@@ -168,7 +168,9 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
         <TabsContent value="findings" className="flex flex-col gap-6">
           <GuardFindingsPanel
             orgId={orgId}
-            enabled={policy.enabled}
+            enabled={
+              policy.enabled || policy.overrides.some((override) => override.patch.enabled === true)
+            }
             hasDecisionModel={status.data !== undefined && status.data.decisionModel !== null}
           />
           <GuardReleasesPanel orgId={orgId} />

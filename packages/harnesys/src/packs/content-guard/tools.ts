@@ -6,6 +6,7 @@ import {
   GuardFindingsQuerySchema,
   GuardPolicyUpdatePatchSchema,
   GuardScanBodySchema,
+  GuardScopeContextSchema,
   UpdateContentGuardBodySchema,
 } from '@harnesys/contracts';
 import type { JsonSchema } from '../../domain/json-schema.ts';
@@ -79,6 +80,17 @@ const INPUT: JsonSchema = {
       minLength: 1,
       maxLength: 2000,
       description: 'Optional target path or URL for action scan (trusted paths).',
+    },
+    scope: {
+      type: 'object',
+      description:
+        'Optional scope for action scan: { agentId?, triggerId?, threadId? } selects matching scoped overrides when the organization policy is off. Omit to use the caller agent/thread/trigger scope.',
+      properties: {
+        agentId: { type: 'string', minLength: 1 },
+        triggerId: { type: 'string', minLength: 1 },
+        threadId: { type: 'string', minLength: 1 },
+      },
+      additionalProperties: false,
     },
     seam: {
       type: 'string',
@@ -229,7 +241,20 @@ export function createContentGuardTools(deps: ContentGuardToolsDeps): ToolDefini
               if (!parsed.success) {
                 return { error: `invalid scan input: ${issuesOf(parsed.error)}` };
               }
-              return await deps.guard.scan(orgId, parsed.data);
+              const explicitScope = fieldOf(input, 'scope');
+              let scanScope = {
+                ...(scope.agentId && scope.agentId !== '_' ? { agentId: scope.agentId } : {}),
+                ...(scope.threadId && scope.threadId !== '_' ? { threadId: scope.threadId } : {}),
+                ...(scope.triggerId ? { triggerId: scope.triggerId } : {}),
+              };
+              if (explicitScope !== undefined) {
+                const scopeParsed = GuardScopeContextSchema.safeParse(explicitScope);
+                if (!scopeParsed.success) {
+                  return { error: `invalid scan scope: ${issuesOf(scopeParsed.error)}` };
+                }
+                scanScope = scopeParsed.data;
+              }
+              return await deps.guard.scan(orgId, parsed.data, scanScope);
             }
             case 'trust_path':
               return await deps.guard.trustPath(orgId, stringField(input, 'path', action));

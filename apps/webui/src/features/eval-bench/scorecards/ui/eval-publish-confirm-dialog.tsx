@@ -2,6 +2,7 @@ import type { EvalExperimentReport } from '@harnesys/contracts';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -43,7 +44,7 @@ export function EvalPublishConfirmDialog({
             Published scorecards cannot be edited or removed, even after suite or agent changes.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-2 text-xs">
+        <DialogBody className="gap-2 text-xs">
           <p className="rounded-lg border bg-muted/20 px-2.5 py-2">
             <span className="font-medium">{selected.label}</span>
             {report.suite ? (
@@ -74,7 +75,7 @@ export function EvalPublishConfirmDialog({
               Could not publish scorecard: {errorMessage}
             </p>
           ) : null}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
             Cancel

@@ -11,6 +11,7 @@ import { useIssueStore } from '@/entities/issue';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -170,65 +171,67 @@ function DependencyForm({
   const [depType, setDepType] = useState<IssueDependencyType>('blocks');
   const [pending, setPending] = useState(false);
   return (
-    <div className="space-y-4 py-2">
-      <div className="space-y-1">
-        <Label className="text-muted-foreground text-xs">Dependency Type</Label>
-        <Select
-          items={ISSUE_DEPENDENCY_TYPES.map((item) => ({ value: item, label: item }))}
-          value={depType}
-          onValueChange={(value) => setDepType((value ?? 'blocks') as IssueDependencyType)}
-        >
-          <SelectTrigger className="h-8 w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {ISSUE_DEPENDENCY_TYPES.map((item) => (
-              <SelectItem key={item} value={item}>
-                <span className="flex items-center gap-2">
-                  {dependencyTypeIcon(item)}
-                  {item}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1">
-        <Label className="text-muted-foreground text-xs">Select Target Issue</Label>
-        <Select
-          items={[
-            ...(available.length === 0
-              ? [{ value: NONE, label: 'No other issues available' }]
-              : []),
-            ...available.map((item) => ({ value: item.id, label: item.title })),
-          ]}
-          value={targetId || (available.length === 0 ? NONE : '')}
-          onValueChange={(value) => setTargetId(String(value ?? ''))}
-        >
-          <SelectTrigger className="h-8 w-full">
-            <SelectValue placeholder="Choose issue..." />
-          </SelectTrigger>
-          <SelectContent>
-            {available.length === 0 ? (
-              <SelectItem value={NONE} disabled>
-                No other issues available
-              </SelectItem>
-            ) : (
-              available.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  <span className="flex min-w-0 items-center gap-2 text-left">
-                    {issueTypeIcon(item.type)}
-                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                      [{issueCode(item.id)}]
-                    </span>
-                    <span className="truncate">{item.title}</span>
+    <>
+      <DialogBody className="py-2">
+        <div className="space-y-1">
+          <Label className="text-muted-foreground text-xs">Dependency Type</Label>
+          <Select
+            items={ISSUE_DEPENDENCY_TYPES.map((item) => ({ value: item, label: item }))}
+            value={depType}
+            onValueChange={(value) => setDepType((value ?? 'blocks') as IssueDependencyType)}
+          >
+            <SelectTrigger className="h-8 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ISSUE_DEPENDENCY_TYPES.map((item) => (
+                <SelectItem key={item} value={item}>
+                  <span className="flex items-center gap-2">
+                    {dependencyTypeIcon(item)}
+                    {item}
                   </span>
                 </SelectItem>
-              ))
-            )}
-          </SelectContent>
-        </Select>
-      </div>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-muted-foreground text-xs">Select Target Issue</Label>
+          <Select
+            items={[
+              ...(available.length === 0
+                ? [{ value: NONE, label: 'No other issues available' }]
+                : []),
+              ...available.map((item) => ({ value: item.id, label: item.title })),
+            ]}
+            value={targetId || (available.length === 0 ? NONE : '')}
+            onValueChange={(value) => setTargetId(String(value ?? ''))}
+          >
+            <SelectTrigger className="h-8 w-full">
+              <SelectValue placeholder="Choose issue..." />
+            </SelectTrigger>
+            <SelectContent>
+              {available.length === 0 ? (
+                <SelectItem value={NONE} disabled>
+                  No other issues available
+                </SelectItem>
+              ) : (
+                available.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    <span className="flex min-w-0 items-center gap-2 text-left">
+                      {issueTypeIcon(item.type)}
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                        [{issueCode(item.id)}]
+                      </span>
+                      <span className="truncate">{item.title}</span>
+                    </span>
+                  </SelectItem>
+                ))
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onAdded}>
           Cancel
@@ -252,6 +255,6 @@ function DependencyForm({
           {pending ? 'Adding...' : 'Add Dependency'}
         </Button>
       </DialogFooter>
-    </div>
+    </>
   );
 }

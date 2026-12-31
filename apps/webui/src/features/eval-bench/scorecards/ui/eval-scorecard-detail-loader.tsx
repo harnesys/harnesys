@@ -3,6 +3,7 @@ import { evalScorecardQuery } from '@/shared/api/eval-lab-scorecards';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -50,20 +51,22 @@ export function EvalScorecardDetailLoader({
             Loading the immutable scorecard snapshot linked from this URL.
           </DialogDescription>
         </DialogHeader>
-        {query.isPending ? (
-          <div className="flex items-center justify-center py-8 text-muted-foreground">
-            <Spinner className="size-5" />
-          </div>
-        ) : (
-          <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-            <p className="text-destructive text-sm" role="alert">
-              Could not load scorecard: {query.error?.message ?? 'Request failed'}
-            </p>
-            <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          </div>
-        )}
+        <DialogBody>
+          {query.isPending ? (
+            <div className="flex items-center justify-center py-8 text-muted-foreground">
+              <Spinner className="size-5" />
+            </div>
+          ) : (
+            <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+              <p className="text-destructive text-sm" role="alert">
+                Could not load scorecard: {query.error?.message ?? 'Request failed'}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+                Retry
+              </Button>
+            </div>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Close

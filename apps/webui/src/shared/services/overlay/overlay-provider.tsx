@@ -47,7 +47,10 @@ function DialogHost() {
         data-testid={options.testId}
         layoutKey={options.layoutKey}
         focusPopup={options.focusPopup}
-        className={cn('flex max-h-[90vh] min-h-0 flex-col', options.className ?? 'sm:max-w-md')}
+        className={cn(
+          'flex max-h-[90vh] min-h-0 flex-col overflow-y-auto',
+          options.className ?? 'sm:max-w-md',
+        )}
       >
         {(options.title || options.description) && (
           <DialogHeader>

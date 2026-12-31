@@ -8,6 +8,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -43,7 +44,7 @@ function ScorecardDetailBody({
   const { aggregate } = data;
   const hasPayload = scorecard.scorecard !== null;
   return (
-    <div className="flex max-h-[70dvh] flex-col gap-3 overflow-y-auto pr-1">
+    <DialogBody className="gap-3">
       <dl className="grid gap-2 sm:grid-cols-2">
         <DetailRow label="Suite">
           {scorecardSuiteLabel(scorecard)}
@@ -198,7 +199,7 @@ function ScorecardDetailBody({
           This scorecard has no snapshot payload attached.
         </p>
       )}
-    </div>
+    </DialogBody>
   );
 }
 

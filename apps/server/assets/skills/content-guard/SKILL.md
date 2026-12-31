@@ -35,8 +35,13 @@ released content hashes never override those blocks.
    `trustedPaths`, `signalFloors` and `overrides` replace when present. Prefer `patch`;
    never drop unrelated fields such as `rules`, `rubric` or existing overrides.
 4. Verify with `content_guard { action: "status" }`. Preview detection with
-   `content_guard { action: "scan", text, tool?, target? }`; a preview writes no finding
-   and does not change files. Report the saved values, not just "done".
+   `content_guard { action: "scan", text, tool?, target?, scope? }`; a preview writes no finding
+   and does not change files. `scope` is an optional `{ agentId?, triggerId?, threadId? }`
+   context for evaluating scoped overrides; omitting it uses the caller's agent/thread/trigger
+   scope. When the organization policy is off but a scoped override enables the guard, pass
+   the matching scope (or rely on the caller scope) so the preview resolves that override;
+   without a matching scope the preview still reports `Content guard is disabled for this
+   organization and scope`. Report the saved values and skip reasons, not just "done".
 5. For findings and releases use the actions below; release a specific finding only
    after review, and never clear findings without explicit operator confirmation.
 
@@ -147,6 +152,6 @@ scopes are preserved.
 | Policy read | `status` returns the expected `enabled`, `mode`, `seams`, `threshold`, `onHit`, `tools`, `trustedPaths`, `rules`, `rubric` and `overrides`. |
 | Change saved | A fresh `status` shows the patched values; unrelated fields and other overrides are unchanged. |
 | Scoped override | `status.policy.overrides` contains the target with its exact id/kind and intended patch; precedence matches org → agent → trigger → thread. |
-| Preview scan | `scan` returns `flagged`/`verdict` without writing a finding; `seam_off` or skip reasons are reported honestly. |
+| Preview scan | `scan` (with `scope` when testing a scoped override while the org policy is off) returns `flagged`/`verdict` without writing a finding; `seam_off` or skip reasons are reported honestly. |
 | Finding action | `findings` or `releases` shows the released/revoked state; clear requires explicit confirmation and reports `deleted`. |
 | Active screening | `decisionModel` is not null and budgets are nonzero, otherwise report that scans are skipped (`no_model`/`budget`). |

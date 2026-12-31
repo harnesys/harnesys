@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { ContentGuardStatus } from '@harnesys/contracts';
 import { DEFAULT_GUARD_POLICY, type GuardPolicy } from '@harnesys/contracts';
+import { ContentGuardFactoryPort } from '../../domain/content-guard/content-guard-factory.port.ts';
 import { ContentGuardPolicyStorePort } from '../../domain/content-guard/content-guard-policy-store.port.ts';
 import {
   GetContentGuardStatusUseCase,
+  InspectContentGuardUseCase,
   TrustGuardPathUseCase,
   UpdateContentGuardUseCase,
 } from './content-guard.use-cases.ts';
@@ -70,5 +72,25 @@ describe('content guard policy writes', () => {
     await useCase.execute('org-1', '/repo/');
     await useCase.execute('org-1', '/repo');
     expect(store.policyValue.trustedPaths).toEqual(['/repo']);
+  });
+});
+
+describe('scoped preview scan', () => {
+  test('passes the scope context to the guard factory', async () => {
+    const factory = Object.create(ContentGuardFactoryPort.prototype) as ContentGuardFactoryPort;
+    const seen: unknown[] = [];
+    factory.forInspection = async (input) => {
+      seen.push(input);
+      return {
+        screen: async () => ({ action: 'pass', text: '' }),
+        inspect: async () => ({ hits: [], threshold: 0.75, flagged: false }),
+      };
+    };
+    factory.forInbound = async () => undefined;
+    const useCase = new InspectContentGuardUseCase(factory);
+    await expect(
+      useCase.execute('org-1', { text: 'hello' }, { triggerId: 'org-1/trigger-1' }),
+    ).resolves.toEqual({ hits: [], threshold: 0.75, flagged: false });
+    expect(seen).toEqual([{ orgId: 'org-1', scope: { triggerId: 'org-1/trigger-1' } }]);
   });
 });

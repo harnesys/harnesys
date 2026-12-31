@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -80,101 +81,103 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
             Allow or deny one file path, shell command, or network host.
           </DialogDescription>
         </DialogHeader>
-        <Field>
-          <FieldLabel>Kind</FieldLabel>
-          <ToggleGroup
-            variant="segment"
-            value={[kind]}
-            onValueChange={(next) => {
-              const picked = next[0];
-              if (picked === 'fs-path' || picked === 'shell-cmd' || picked === 'net-host') {
-                setKind(picked);
-              }
-            }}
-          >
-            <ToggleGroupItem value="fs-path">File path</ToggleGroupItem>
-            <ToggleGroupItem value="shell-cmd">Shell command</ToggleGroupItem>
-            <ToggleGroupItem value="net-host">Network host</ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="rule-add-pattern">{patternLabelOf(kind)}</FieldLabel>
-          <Input
-            id="rule-add-pattern"
-            value={pattern}
-            onChange={(event) => setPattern(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                submit();
-              }
-            }}
-            placeholder={PATTERN_PLACEHOLDERS[kind]}
-            className="font-mono text-xs"
-            autoFocus
-          />
-        </Field>
-        {kind === 'fs-path' ? (
+        <DialogBody>
           <Field>
-            <FieldLabel>Action</FieldLabel>
+            <FieldLabel>Kind</FieldLabel>
             <ToggleGroup
               variant="segment"
-              value={[action]}
+              value={[kind]}
               onValueChange={(next) => {
                 const picked = next[0];
-                if (picked === 'read' || picked === 'edit') {
-                  setAction(picked);
+                if (picked === 'fs-path' || picked === 'shell-cmd' || picked === 'net-host') {
+                  setKind(picked);
                 }
               }}
             >
-              <ToggleGroupItem value="read">Read</ToggleGroupItem>
-              <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
+              <ToggleGroupItem value="fs-path">File path</ToggleGroupItem>
+              <ToggleGroupItem value="shell-cmd">Shell command</ToggleGroupItem>
+              <ToggleGroupItem value="net-host">Network host</ToggleGroupItem>
             </ToggleGroup>
           </Field>
-        ) : null}
-        <Field>
-          <FieldLabel>Scope</FieldLabel>
-          <ToggleGroup
-            variant="segment"
-            value={[scope]}
-            onValueChange={(next) => {
-              const picked = next[0];
-              if (picked === 'agent' || picked === 'org') {
-                setScope(picked);
-              }
-            }}
+          <Field>
+            <FieldLabel htmlFor="rule-add-pattern">{patternLabelOf(kind)}</FieldLabel>
+            <Input
+              id="rule-add-pattern"
+              value={pattern}
+              onChange={(event) => setPattern(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  submit();
+                }
+              }}
+              placeholder={PATTERN_PLACEHOLDERS[kind]}
+              className="font-mono text-xs"
+              autoFocus
+            />
+          </Field>
+          {kind === 'fs-path' ? (
+            <Field>
+              <FieldLabel>Action</FieldLabel>
+              <ToggleGroup
+                variant="segment"
+                value={[action]}
+                onValueChange={(next) => {
+                  const picked = next[0];
+                  if (picked === 'read' || picked === 'edit') {
+                    setAction(picked);
+                  }
+                }}
+              >
+                <ToggleGroupItem value="read">Read</ToggleGroupItem>
+                <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+          ) : null}
+          <Field>
+            <FieldLabel>Scope</FieldLabel>
+            <ToggleGroup
+              variant="segment"
+              value={[scope]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                if (picked === 'agent' || picked === 'org') {
+                  setScope(picked);
+                }
+              }}
+            >
+              <ToggleGroupItem value="agent" disabled={agentId === null}>
+                This agent
+              </ToggleGroupItem>
+              <ToggleGroupItem value="org">All agents in org</ToggleGroupItem>
+            </ToggleGroup>
+          </Field>
+          <Field>
+            <FieldLabel>Effect</FieldLabel>
+            <ToggleGroup
+              variant="segment"
+              value={[effect]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                if (picked === 'allow' || picked === 'deny') {
+                  setEffect(picked);
+                }
+              }}
+            >
+              <ToggleGroupItem value="allow">Allow</ToggleGroupItem>
+              <ToggleGroupItem value="deny">Deny</ToggleGroupItem>
+            </ToggleGroup>
+          </Field>
+          <p
+            className={
+              patternIssue === undefined
+                ? 'wrap-anywhere rounded-md bg-muted/50 px-2 py-1.5 font-mono text-muted-foreground text-xs'
+                : 'wrap-anywhere rounded-md bg-destructive/10 px-2 py-1.5 text-destructive text-xs'
+            }
+            data-testid="rule-add-preview"
           >
-            <ToggleGroupItem value="agent" disabled={agentId === null}>
-              This agent
-            </ToggleGroupItem>
-            <ToggleGroupItem value="org">All agents in org</ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-        <Field>
-          <FieldLabel>Effect</FieldLabel>
-          <ToggleGroup
-            variant="segment"
-            value={[effect]}
-            onValueChange={(next) => {
-              const picked = next[0];
-              if (picked === 'allow' || picked === 'deny') {
-                setEffect(picked);
-              }
-            }}
-          >
-            <ToggleGroupItem value="allow">Allow</ToggleGroupItem>
-            <ToggleGroupItem value="deny">Deny</ToggleGroupItem>
-          </ToggleGroup>
-        </Field>
-        <p
-          className={
-            patternIssue === undefined
-              ? 'wrap-anywhere rounded-md bg-muted/50 px-2 py-1.5 font-mono text-muted-foreground text-xs'
-              : 'wrap-anywhere rounded-md bg-destructive/10 px-2 py-1.5 text-destructive text-xs'
-          }
-          data-testid="rule-add-preview"
-        >
-          {patternIssue ?? preview}
-        </p>
+            {patternIssue ?? preview}
+          </p>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="ghost" disabled={isPending} onClick={onClose}>
             Cancel

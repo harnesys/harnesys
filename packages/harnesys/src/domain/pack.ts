@@ -10,6 +10,8 @@ export interface CapabilityScope {
   sourceIds: string[];
   threadId: string;
   runId?: string;
+  /** Trigger instance that started this run, when known. */
+  triggerId?: string;
   /** Signed-in user who started the run; gates that user's personal skills. */
   userId?: string;
 }

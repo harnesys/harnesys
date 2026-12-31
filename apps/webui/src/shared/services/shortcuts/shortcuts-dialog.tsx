@@ -44,7 +44,7 @@ function ShortcutsPanel() {
         />
       </div>
       <div
-        className="flex max-h-[55vh] min-h-0 flex-col gap-4 overflow-y-auto pr-1"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
         data-testid="shortcuts-list"
       >
         {groups.length === 0 ? (

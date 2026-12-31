@@ -18,6 +18,7 @@ import { Button } from '@/shared/ui/button';
 import { ROW_SECTION_DIVIDER } from '@/shared/ui/capability-rows';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -82,14 +83,11 @@ function ModalFormSection({
         >
           {title}
         </DialogTrigger>
-        <DialogContent
-          layoutKey="addon-form-section"
-          className="flex max-h-[85vh] flex-col sm:max-w-lg"
-        >
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{title}</DialogTitle>
-            </DialogHeader>
+        <DialogContent layoutKey="addon-form-section" className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
             <FormSectionBody
               orgId={orgId}
               addonId={addonId}
@@ -98,7 +96,7 @@ function ModalFormSection({
               onRefresh={onRefresh}
               onDone={() => setOpen(false)}
             />
-          </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </div>

@@ -5,6 +5,7 @@ import type {
   GuardInspection,
   GuardPolicy,
   GuardScanBody,
+  GuardScopeContext,
   ListGuardFindingsResponse,
   ListGuardReleasesResponse,
   ReleaseGuardFindingResponse,
@@ -18,7 +19,11 @@ export abstract class ContentGuardAdminPort {
 
   abstract trustPath(orgId: string, path: string): Promise<ContentGuardStatus>;
 
-  abstract scan(orgId: string, body: GuardScanBody): Promise<GuardInspection>;
+  abstract scan(
+    orgId: string,
+    body: GuardScanBody,
+    scope?: GuardScopeContext,
+  ): Promise<GuardInspection>;
 
   abstract listFindings(
     orgId: string,

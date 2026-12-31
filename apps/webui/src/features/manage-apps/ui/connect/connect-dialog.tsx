@@ -12,6 +12,7 @@ import { fieldErrorsFromBody, initialFieldValues } from '@/shared/descriptor-for
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -173,78 +174,82 @@ export function ConnectDialog({ orgId, catalog, kind, reconnect, onClose }: Conn
               : 'Values are checked by the server before anything is saved.'}
           </DialogDescription>
         </DialogHeader>
-        <ConnectBody
-          state={state}
-          step={step}
-          kind={kind}
-          reconnect={reconnect}
-          appKinds={appKinds}
-          selectedAppKind={selectedAppKind}
-          candidates={candidates}
-          appId={effectiveAppId}
-          selectedAppLabel={selectedApp?.label ?? null}
-          appName={appName}
-          values={values}
-          secrets={secrets}
-          appValues={appValues}
-          appSecrets={appSecrets}
-          errors={errors}
-          formError={formError}
-          appsError={appsResult.error?.message ?? null}
-          appPending={appPending}
-          scopes={scopes}
-          onField={(field, value) => setValues((current) => ({ ...current, [field.key]: value }))}
-          onSecret={(field, value) => setSecrets((current) => ({ ...current, [field.key]: value }))}
-          onAppField={(field, value) =>
-            setAppValues((current) => ({ ...current, [field.key]: value }))
-          }
-          onAppSecret={(field, value) =>
-            setAppSecrets((current) => ({ ...current, [field.key]: value }))
-          }
-          onAppKind={(next) => {
-            setAppKindId(next);
-            setAppName('');
-            setAppValues({});
-            setAppSecrets({});
-          }}
-          onAppId={setAppId}
-          onAppName={setAppName}
-          onScopes={setScopes}
-          onCreateManual={() => {
-            if (selectedAppKind) {
-              void createManualApp({
-                ...sessionDeps,
-                appKind: selectedAppKind,
-                label: appName,
-                values: appValues,
-                secrets: appSecrets,
-              });
+        <DialogBody>
+          <ConnectBody
+            state={state}
+            step={step}
+            kind={kind}
+            reconnect={reconnect}
+            appKinds={appKinds}
+            selectedAppKind={selectedAppKind}
+            candidates={candidates}
+            appId={effectiveAppId}
+            selectedAppLabel={selectedApp?.label ?? null}
+            appName={appName}
+            values={values}
+            secrets={secrets}
+            appValues={appValues}
+            appSecrets={appSecrets}
+            errors={errors}
+            formError={formError}
+            appsError={appsResult.error?.message ?? null}
+            appPending={appPending}
+            scopes={scopes}
+            onField={(field, value) => setValues((current) => ({ ...current, [field.key]: value }))}
+            onSecret={(field, value) =>
+              setSecrets((current) => ({ ...current, [field.key]: value }))
             }
-          }}
-          onFormResume={handleFormResume}
-          formPending={formPending}
-          onCreateAuto={() => {
-            if (selectedAppKind) {
-              void createSetupApp({
-                ...sessionDeps,
-                appKind: selectedAppKind,
-                values: appValues,
-                secrets: appSecrets,
-              });
+            onAppField={(field, value) =>
+              setAppValues((current) => ({ ...current, [field.key]: value }))
             }
-          }}
-          onConnect={() => {
-            void startAccountConnection({
-              ...sessionDeps,
-              kind,
-              appId: effectiveAppId,
-              accountId: reconnect?.id ?? null,
-              values,
-              secrets,
-              scopes,
-            });
-          }}
-        />
+            onAppSecret={(field, value) =>
+              setAppSecrets((current) => ({ ...current, [field.key]: value }))
+            }
+            onAppKind={(next) => {
+              setAppKindId(next);
+              setAppName('');
+              setAppValues({});
+              setAppSecrets({});
+            }}
+            onAppId={setAppId}
+            onAppName={setAppName}
+            onScopes={setScopes}
+            onCreateManual={() => {
+              if (selectedAppKind) {
+                void createManualApp({
+                  ...sessionDeps,
+                  appKind: selectedAppKind,
+                  label: appName,
+                  values: appValues,
+                  secrets: appSecrets,
+                });
+              }
+            }}
+            onFormResume={handleFormResume}
+            formPending={formPending}
+            onCreateAuto={() => {
+              if (selectedAppKind) {
+                void createSetupApp({
+                  ...sessionDeps,
+                  appKind: selectedAppKind,
+                  values: appValues,
+                  secrets: appSecrets,
+                });
+              }
+            }}
+            onConnect={() => {
+              void startAccountConnection({
+                ...sessionDeps,
+                kind,
+                appId: effectiveAppId,
+                accountId: reconnect?.id ?? null,
+                values,
+                secrets,
+                scopes,
+              });
+            }}
+          />
+        </DialogBody>
         <DialogFooter>
           {state.phase === 'failed' ? (
             <Button

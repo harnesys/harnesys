@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -54,12 +55,14 @@ export function EvalResetDialog({
           </DialogDescription>
         </DialogHeader>
         {error ? (
-          <p
-            className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-destructive text-sm"
-            role="alert"
-          >
-            {error}
-          </p>
+          <DialogBody>
+            <p
+              className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-destructive text-sm"
+              role="alert"
+            >
+              {error}
+            </p>
+          </DialogBody>
         ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" disabled={resetting} onClick={onClose}>

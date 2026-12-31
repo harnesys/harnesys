@@ -4,6 +4,7 @@ import {
   type GuardChecks,
   type GuardInspection,
   type GuardScanBody,
+  type GuardScopeContext,
   GuardVerdictLabelSchema,
   guardScopeTargetKey,
   type UpdateContentGuardBody,
@@ -105,10 +106,21 @@ export class UpdateContentGuardUseCase {
 export class InspectContentGuardUseCase {
   constructor(private readonly factory: ContentGuardFactoryPort) {}
 
-  async execute(orgId: string, body: GuardScanBody): Promise<GuardInspection> {
-    const guard = await this.factory.forInspection({ orgId });
+  async execute(
+    orgId: string,
+    body: GuardScanBody,
+    scope?: GuardScopeContext,
+  ): Promise<GuardInspection> {
+    const guard = await this.factory.forInspection({
+      orgId,
+      ...(scope === undefined ? {} : { scope }),
+    });
     if (guard === undefined) {
-      throw new ValidationException('Content guard is disabled for this organization');
+      throw new ValidationException(
+        scope === undefined
+          ? 'Content guard is disabled for this organization'
+          : 'Content guard is disabled for this organization and scope',
+      );
     }
     return await guard.inspect({
       text: body.text,

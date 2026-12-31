@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -113,23 +114,25 @@ export function EvalSuiteCopyDialog({
               : `Saves your current draft as a new custom suite. “${source.sourceName}” stays unchanged.`}
           </DialogDescription>
         </DialogHeader>
-        <label htmlFor={nameId} className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-            New suite name
-          </span>
-          <Input
-            id={nameId}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={120}
-            autoFocus
-          />
-        </label>
-        {error ? (
-          <p className="text-destructive text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <DialogBody>
+          <label htmlFor={nameId} className="flex flex-col gap-1.5 text-sm">
+            <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+              New suite name
+            </span>
+            <Input
+              id={nameId}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={120}
+              autoFocus
+            />
+          </label>
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             Cancel

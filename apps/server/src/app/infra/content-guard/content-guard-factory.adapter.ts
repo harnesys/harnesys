@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { GuardScopeContext } from '@harnesys/contracts';
 import type { ContentGuardPort } from 'harnesys';
 import { ContentGuardFactoryPort } from '../../domain/content-guard/content-guard-factory.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
@@ -45,7 +46,10 @@ export class ContentGuardFactoryAdapter extends ContentGuardFactoryPort {
     });
   }
 
-  forInspection(input: { orgId: string }): Promise<ContentGuardPort | undefined> {
-    return this.forInbound({ orgId: input.orgId });
+  forInspection(input: {
+    orgId: string;
+    scope?: GuardScopeContext;
+  }): Promise<ContentGuardPort | undefined> {
+    return this.forInbound({ orgId: input.orgId, ...(input.scope ?? {}) });
   }
 }

@@ -4,6 +4,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -124,7 +125,7 @@ export function EngineInstallDialog({
             recommended version is pinned and checksum-verified in the catalog.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <DialogBody className="gap-3">
           <Select
             value={chosen?.version}
             onValueChange={(value) => setSelected(value ?? undefined)}
@@ -166,7 +167,7 @@ export function EngineInstallDialog({
               </span>
             </div>
           )}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button
             type="button"

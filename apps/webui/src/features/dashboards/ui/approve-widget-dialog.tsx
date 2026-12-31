@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -74,7 +75,7 @@ export function ApproveWidgetDialog({
             This widget will run with your session. Review every effect before approving.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex max-h-[55vh] flex-col gap-3 overflow-y-auto">
+        <DialogBody className="gap-3">
           {groups.length === 0 ? (
             <p className="text-[12px] text-muted-foreground">
               No sources and no API calls; this widget runs on local state only.
@@ -112,16 +113,16 @@ export function ApproveWidgetDialog({
               {risky.length} effect{risky.length === 1 ? '' : 's'} touch sensitive org resources.
             </p>
           ) : null}
-        </div>
-        <div className="flex items-start gap-2 text-[12px]">
-          <Checkbox
-            className="mt-0.5"
-            checked={confirmed}
-            onCheckedChange={(next) => setConfirmed(Boolean(next))}
-            aria-label="I reviewed every call above and approve this widget"
-          />
-          <span>I reviewed every call above and approve this widget.</span>
-        </div>
+          <div className="flex items-start gap-2 text-[12px]">
+            <Checkbox
+              className="mt-0.5"
+              checked={confirmed}
+              onCheckedChange={(next) => setConfirmed(Boolean(next))}
+              aria-label="I reviewed every call above and approve this widget"
+            />
+            <span>I reviewed every call above and approve this widget.</span>
+          </div>
+        </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel

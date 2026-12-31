@@ -3,7 +3,14 @@ import { useState } from 'react';
 import { invalidateGitQueries, setGitRemote } from '@/shared/api/git';
 import { projectQueryKey } from '@/shared/api/projects';
 import { Button } from '@/shared/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
 
@@ -48,12 +55,14 @@ export function AddRemoteDialog({
         <DialogHeader>
           <DialogTitle>Add remote origin</DialogTitle>
         </DialogHeader>
-        <Input
-          data-testid="project-add-remote-url"
-          value={url}
-          placeholder="https://github.com/user/repo.git"
-          onChange={(event) => setUrl(event.target.value)}
-        />
+        <DialogBody>
+          <Input
+            data-testid="project-add-remote-url"
+            value={url}
+            placeholder="https://github.com/user/repo.git"
+            onChange={(event) => setUrl(event.target.value)}
+          />
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel

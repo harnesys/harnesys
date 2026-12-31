@@ -56,8 +56,8 @@ class FakeGuardPort extends ContentGuardAdminPort {
     return this.statusOf();
   }
 
-  async scan(_orgId: string, body: GuardScanBody): Promise<GuardInspection> {
-    this.calls.push({ method: 'scan', args: [body] });
+  async scan(_orgId: string, body: GuardScanBody, scope?: unknown): Promise<GuardInspection> {
+    this.calls.push({ method: 'scan', args: [body, scope] });
     return { hits: [], threshold: 0.75, flagged: false };
   }
 
@@ -129,6 +129,21 @@ describe('content_guard tool', () => {
     await expect(
       tool.execute({ action: 'scan', text: 'hello', tool: 'gmail_message', target: '/x' }, CTX),
     ).resolves.toEqual({ hits: [], threshold: 0.75, flagged: false });
+    expect(port.calls.find((call) => call.method === 'scan')?.args[1]).toEqual({
+      agentId: 'agent-1',
+      threadId: 'thread-1',
+    });
+    await tool.execute(
+      {
+        action: 'scan',
+        text: 'hello',
+        scope: { triggerId: 'org-1/trigger-1' },
+      },
+      CTX,
+    );
+    expect(port.calls.filter((call) => call.method === 'scan').at(-1)?.args[1]).toEqual({
+      triggerId: 'org-1/trigger-1',
+    });
     await expect(
       tool.execute({ action: 'findings', seam: 'trigger_event', findingAction: 'block' }, CTX),
     ).resolves.toMatchObject({ findings: [] });

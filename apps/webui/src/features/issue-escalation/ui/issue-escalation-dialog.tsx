@@ -16,6 +16,7 @@ import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -87,15 +88,17 @@ export function IssueEscalationDialog({
             Preview the next escalation step. Nothing fires until you confirm.
           </DialogDescription>
         </DialogHeader>
-        <DialogPreview
-          data={data}
-          isPending={preview.isPending}
-          error={preview.isError ? preview.error : null}
-          onRetry={() => void preview.refetch()}
-        />
-        {error ? (
-          <SettingsErrorBanner message={error} testId="issue-escalation-dialog-error" />
-        ) : null}
+        <DialogBody>
+          <DialogPreview
+            data={data}
+            isPending={preview.isPending}
+            error={preview.isError ? preview.error : null}
+            onRetry={() => void preview.refetch()}
+          />
+          {error ? (
+            <SettingsErrorBanner message={error} testId="issue-escalation-dialog-error" />
+          ) : null}
+        </DialogBody>
         <DialogFooter>
           {onReassign && data && data.step === null ? (
             <Button

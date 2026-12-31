@@ -14,6 +14,7 @@ import { validateWorkflow } from '@/shared/api/workflows';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -216,10 +217,7 @@ export function RunAmendmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[88vh] overflow-y-auto sm:max-w-4xl"
-        data-testid="run-amendment-dialog"
-      >
+      <DialogContent className="sm:max-w-4xl" data-testid="run-amendment-dialog">
         <DialogHeader>
           <DialogTitle>Amend unstarted steps</DialogTitle>
           <DialogDescription>
@@ -227,119 +225,123 @@ export function RunAmendmentDialog({
             amendment for the remaining parts of this run; future runs use a new version.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-3">
-            <RunAmendmentNodeList
-              entries={entries}
-              selectedKey={selectedKey}
-              lockedNodeIds={locks.lockedNodeIds}
-              lockedReasons={locks.lockedReasons}
-              onSelect={selectNode}
-            />
-            <div className="flex min-w-0 flex-col gap-1.5" data-testid="run-amendment-history">
-              <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-                Amendments ({amendments.length})
-              </span>
-              {amendments.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">No amendments yet.</p>
-              ) : (
-                <ul className="flex flex-col gap-1">
-                  {[...amendments]
-                    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
-                    .map((amendment) => (
-                      <AmendmentHistoryItem
-                        key={amendment.id}
-                        amendment={amendment}
-                        current={amendment.id === currentAmendment?.id}
-                      />
-                    ))}
-                </ul>
-              )}
-            </div>
-          </div>
-          <div className="flex min-w-0 flex-col gap-3">
-            {selectedEntry === null ? (
-              <p className="text-muted-foreground text-xs">Select a node to edit.</p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-sm">{selectedEntry.label}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {selectedEntry.nodeType}:{selectedEntry.node.id}
-                  </span>
-                  {selectedLocked ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                      <LockIcon aria-hidden="true" className="size-3" />
-                      {locks.lockedReasons[selectedEntry.node.id] ?? 'Locked'}
-                    </span>
-                  ) : null}
-                </div>
-                <Textarea
-                  rows={14}
-                  className="font-mono text-xs"
-                  value={editorText}
-                  aria-label="Node JSON"
-                  aria-invalid={editorError === null ? undefined : true}
-                  disabled={selectedLocked || saving}
-                  data-testid="run-amendment-node-editor"
-                  onChange={(event) => changeEditorText(event.target.value)}
-                />
-                {editorError === null ? null : (
-                  <ErrorNotice
-                    title="Invalid node"
-                    message={editorError}
-                    testId="run-amendment-node-error"
-                  />
-                )}
-              </>
-            )}
-            <AmendmentValidationIssues localIssues={localErrors} serverIssues={serverIssues} />
-            {!dirty && entries.length > 0 ? (
-              <p className="text-muted-foreground text-xs" data-testid="run-amendment-unchanged">
-                No changes yet.
-              </p>
-            ) : null}
-            <Field>
-              <FieldLabel htmlFor="run-amendment-reason">Reason (optional)</FieldLabel>
-              <Input
-                id="run-amendment-reason"
-                value={reason}
-                placeholder="Why is this part being changed?"
-                disabled={saving}
-                data-testid="run-amendment-reason"
-                onChange={(event) => setReason(event.target.value)}
+        <DialogBody>
+          <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-3">
+              <RunAmendmentNodeList
+                entries={entries}
+                selectedKey={selectedKey}
+                lockedNodeIds={locks.lockedNodeIds}
+                lockedReasons={locks.lockedReasons}
+                onSelect={selectNode}
               />
-            </Field>
-            <div className="flex min-w-0 flex-col gap-2 rounded-md border p-2.5">
-              <span className="font-medium text-xs">Save as new version</span>
-              <p className="text-[11px] text-muted-foreground">
-                Saves the current amendment as a new draft workflow version for future runs.
-                Existing amendments stay attached to this run.
-              </p>
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 flex-col gap-1.5" data-testid="run-amendment-history">
+                <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+                  Amendments ({amendments.length})
+                </span>
+                {amendments.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">No amendments yet.</p>
+                ) : (
+                  <ul className="flex flex-col gap-1">
+                    {[...amendments]
+                      .sort(
+                        (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt),
+                      )
+                      .map((amendment) => (
+                        <AmendmentHistoryItem
+                          key={amendment.id}
+                          amendment={amendment}
+                          current={amendment.id === currentAmendment?.id}
+                        />
+                      ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-col gap-3">
+              {selectedEntry === null ? (
+                <p className="text-muted-foreground text-xs">Select a node to edit.</p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-sm">{selectedEntry.label}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {selectedEntry.nodeType}:{selectedEntry.node.id}
+                    </span>
+                    {selectedLocked ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        <LockIcon aria-hidden="true" className="size-3" />
+                        {locks.lockedReasons[selectedEntry.node.id] ?? 'Locked'}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Textarea
+                    rows={14}
+                    className="font-mono text-xs"
+                    value={editorText}
+                    aria-label="Node JSON"
+                    aria-invalid={editorError === null ? undefined : true}
+                    disabled={selectedLocked || saving}
+                    data-testid="run-amendment-node-editor"
+                    onChange={(event) => changeEditorText(event.target.value)}
+                  />
+                  {editorError === null ? null : (
+                    <ErrorNotice
+                      title="Invalid node"
+                      message={editorError}
+                      testId="run-amendment-node-error"
+                    />
+                  )}
+                </>
+              )}
+              <AmendmentValidationIssues localIssues={localErrors} serverIssues={serverIssues} />
+              {!dirty && entries.length > 0 ? (
+                <p className="text-muted-foreground text-xs" data-testid="run-amendment-unchanged">
+                  No changes yet.
+                </p>
+              ) : null}
+              <Field>
+                <FieldLabel htmlFor="run-amendment-reason">Reason (optional)</FieldLabel>
                 <Input
-                  value={changeNote}
-                  placeholder="Change note (optional)"
-                  aria-label="Change note"
-                  disabled={publishing}
-                  data-testid="run-save-version-note"
-                  onChange={(event) => setChangeNote(event.target.value)}
+                  id="run-amendment-reason"
+                  value={reason}
+                  placeholder="Why is this part being changed?"
+                  disabled={saving}
+                  data-testid="run-amendment-reason"
+                  onChange={(event) => setReason(event.target.value)}
                 />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!canSaveAsVersion || publishing || saving}
-                  data-testid="run-save-version"
-                  onClick={() => void saveAsVersion()}
-                >
-                  {publishing ? <Spinner className="size-3.5" /> : null}
-                  Save as version
-                </Button>
+              </Field>
+              <div className="flex min-w-0 flex-col gap-2 rounded-md border p-2.5">
+                <span className="font-medium text-xs">Save as new version</span>
+                <p className="text-[11px] text-muted-foreground">
+                  Saves the current amendment as a new draft workflow version for future runs.
+                  Existing amendments stay attached to this run.
+                </p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Input
+                    value={changeNote}
+                    placeholder="Change note (optional)"
+                    aria-label="Change note"
+                    disabled={publishing}
+                    data-testid="run-save-version-note"
+                    onChange={(event) => setChangeNote(event.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!canSaveAsVersion || publishing || saving}
+                    data-testid="run-save-version"
+                    onClick={() => void saveAsVersion()}
+                  >
+                    {publishing ? <Spinner className="size-3.5" /> : null}
+                    Save as version
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button
             type="button"

@@ -13,7 +13,14 @@ import {
 import { flatFields } from '@/shared/descriptor-forms/model/field-value';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
 import { SettingsErrorBanner, SettingsField } from '@/shared/ui/settings-kit';
 import { handleSectionResult, resolveL10nText, routeParamsOf } from '../lib/route-call';
 import type { AddonFormDialogAction, AddonSectionAction } from '../lib/view-sections';
@@ -125,11 +132,11 @@ export function RowFormDialog({
 
   return (
     <Dialog open onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogContent layoutKey="addon-row-form" className="flex max-h-[85vh] flex-col sm:max-w-lg">
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
+      <DialogContent layoutKey="addon-row-form" className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
           {fields.map((field) => (
             <SettingsField
               key={field.key}
@@ -160,7 +167,7 @@ export function RowFormDialog({
             </SettingsField>
           ))}
           {error ? <SettingsErrorBanner message={error} testId="addon-row-form-error" /> : null}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             {(action.formActions ?? []).map((dialogAction) => (

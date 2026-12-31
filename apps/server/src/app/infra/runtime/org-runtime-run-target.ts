@@ -74,6 +74,10 @@ export interface RunTargetSelector {
   agentId?: string;
 }
 
+function withTriggerScope(scope: CapabilityScope, triggerId: string | undefined): CapabilityScope {
+  return triggerId === undefined ? scope : { ...scope, triggerId };
+}
+
 function runScopeWithSelection(
   scope: CapabilityScope,
   selector?: RunTargetSelector,
@@ -143,7 +147,12 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       events: ctx.events,
       discoverTool: makeDiscoverTool(plugin),
     });
-    const scope = runScopeWithSelection(prepared.scope, selector, runSkills.personalUserId);
+    const triggerId = await triggerInstanceIdOfRun(ctx.lifecycle, selector?.runId);
+    const scope = runScopeWithSelection(
+      withTriggerScope(prepared.scope, triggerId),
+      selector,
+      runSkills.personalUserId,
+    );
     const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
     const process = await resolveProcessTarget(
       deps,
@@ -163,7 +172,13 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       process,
       environment,
     });
-    const contentGuard = await resolveRunContentGuard(ctx, threadId, selector?.runId, agentDef.id);
+    const contentGuard = await resolveRunContentGuard(
+      ctx,
+      threadId,
+      selector?.runId,
+      agentDef.id,
+      triggerId,
+    );
     const target = {
       state,
       agent: agentDef,
@@ -376,8 +391,8 @@ async function resolveRunContentGuard(
   threadId: string,
   runId: string | undefined,
   agentId: string,
+  triggerId: string | undefined,
 ): Promise<{ contentGuard?: ContentGuardPort }> {
-  const triggerId = await triggerInstanceIdOfRun(ctx.lifecycle, runId);
   return await targetContentGuard({
     deps: ctx.deps,
     events: ctx.events,

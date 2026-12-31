@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -98,25 +99,27 @@ export function HostPolicyDialog({ onResolve }: HostPolicyDialogProps) {
             disabled until package signature verification ships.
           </DialogDescription>
         </DialogHeader>
-        {error ? <SettingsErrorBanner message={error} /> : null}
-        {loaded ? (
-          <div className="flex flex-col gap-3">
-            {SOURCE_ITEMS.map((item) => (
-              <div key={item.value} className="flex items-center gap-2">
-                <Checkbox
-                  id={`host-policy-${item.value}`}
-                  checked={allowed.has(item.value)}
-                  onCheckedChange={(checked) => toggle(item.value, checked === true)}
-                />
-                <FieldLabel htmlFor={`host-policy-${item.value}`}>{item.label}</FieldLabel>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            {error ? 'Could not load the policy.' : 'Loading policy...'}
-          </p>
-        )}
+        <DialogBody>
+          {error ? <SettingsErrorBanner message={error} /> : null}
+          {loaded ? (
+            <div className="flex flex-col gap-3">
+              {SOURCE_ITEMS.map((item) => (
+                <div key={item.value} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`host-policy-${item.value}`}
+                    checked={allowed.has(item.value)}
+                    onCheckedChange={(checked) => toggle(item.value, checked === true)}
+                  />
+                  <FieldLabel htmlFor={`host-policy-${item.value}`}>{item.label}</FieldLabel>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              {error ? 'Could not load the policy.' : 'Loading policy...'}
+            </p>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => onResolve?.()}>
             Cancel
