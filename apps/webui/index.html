@@ -20,152 +20,355 @@
     <link rel="manifest" href="/site.webmanifest" />
     <style>
       #app-splash {
+        --splash-bg: #0d0f12;
+        --splash-field-1: #14171b;
+        --splash-field-2: #0f1114;
+        --splash-field-3: #0a0b0d;
+        --splash-ink: #d7d5d0;
+        --splash-muted: #6f747c;
+        --splash-accent: #d4783a;
+        --splash-accent-soft: rgba(212, 120, 58, 0.16);
+        --splash-line: rgba(236, 237, 239, 0.09);
+        --splash-axis-v: rgba(236, 237, 239, 0.11);
+        --splash-vignette: rgba(0, 0, 0, 0.34);
+        --splash-ease: cubic-bezier(0.16, 1, 0.3, 1);
+        --splash-draw: cubic-bezier(0.65, 0, 0.35, 1);
+
         position: fixed;
         inset: 0;
-        transition: opacity 240ms ease;
         z-index: 9999;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        isolation: isolate;
+        background: var(--splash-bg);
+        transition: opacity 400ms ease;
       }
-      html.dark #app-splash {
-        background: #0f1114;
-        color: #8a9098;
+
+      #app-splash,
+      #app-splash * {
+        box-sizing: border-box;
       }
+
       html:not(.dark) #app-splash {
-        background: #f4f5f6;
-        color: #667078;
+        --splash-bg: #f4f5f6;
+        --splash-field-1: #fcfcfd;
+        --splash-field-2: #f4f5f6;
+        --splash-field-3: #e7e9ec;
+        --splash-ink: #2f343b;
+        --splash-muted: #737b84;
+        --splash-accent: #c4622d;
+        --splash-accent-soft: rgba(196, 98, 45, 0.14);
+        --splash-line: rgba(22, 24, 29, 0.1);
+        --splash-axis-v: rgba(22, 24, 29, 0.14);
+        --splash-vignette: rgba(20, 26, 34, 0.05);
       }
+
       #app-splash.is-done {
         opacity: 0;
+        pointer-events: none;
       }
-      #app-splash::before,
-      #app-splash svg {
+
+      #app-splash .app-splash-field {
         position: absolute;
-        left: 50%;
-        top: 50%;
-        translate: -50% -50%;
+        inset: 0;
+        z-index: 0;
+        background: radial-gradient(
+          ellipse 72% 64% at 50% 42%,
+          var(--splash-field-1) 0%,
+          var(--splash-field-2) 54%,
+          var(--splash-field-3) 100%
+        );
       }
-      #app-splash::before {
+
+      #app-splash .app-splash-field::after {
         content: "";
-        translate: -50% calc(-50%);
-        width: 680px;
-        height: 680px;
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          ellipse 80% 80% at 50% 50%,
+          transparent 52%,
+          var(--splash-vignette) 100%
+        );
+      }
+
+      #app-splash .app-splash-stage {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 24px;
+        text-align: center;
+        transform: translateY(-2vh);
+      }
+
+      #app-splash .app-splash-mono {
+        position: relative;
+        width: 128px;
+        height: 150px;
+      }
+
+      #app-splash .app-splash-axis {
+        position: absolute;
+        z-index: -1;
+        display: block;
+        pointer-events: none;
+      }
+
+      #app-splash .app-splash-axis-h {
+        top: 50%;
+        left: 50%;
+        width: 100vw;
+        height: 1px;
+        transform: translate(-50%, -50%);
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          var(--splash-line) 24%,
+          var(--splash-line) 76%,
+          transparent 100%
+        );
+      }
+
+      #app-splash .app-splash-axis-v {
+        bottom: 50%;
+        left: 50%;
+        width: 1px;
+        height: 100vh;
+        transform: translateX(-50%);
+        background: linear-gradient(
+          0deg,
+          var(--splash-axis-v) 0%,
+          var(--splash-line) 55%,
+          transparent 100%
+        );
+      }
+
+      #app-splash .app-splash-glyph {
+        display: block;
+        width: 128px;
+        height: 150px;
+        overflow: visible;
+      }
+
+      #app-splash .app-splash-bar {
+        stroke: var(--splash-ink);
+        stroke-width: 1.25;
+        stroke-linejoin: miter;
+        vector-effect: non-scaling-stroke;
+      }
+
+      #app-splash .app-splash-bridge {
+        stroke: var(--splash-accent);
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        vector-effect: non-scaling-stroke;
+      }
+
+      #app-splash .app-splash-word {
+        margin: 40px -0.44em 0 0;
+        font-family: "IBM Plex Sans Variable", "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1;
+        letter-spacing: 0.44em;
+        text-transform: uppercase;
+        color: var(--splash-ink);
+      }
+
+      #app-splash .app-splash-sub {
+        margin: 15px -0.32em 0 0;
+        font-family: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+        font-size: 9px;
+        font-weight: 400;
+        line-height: 1.4;
+        letter-spacing: 0.32em;
+        text-transform: uppercase;
+        color: var(--splash-muted);
+      }
+
+      #app-splash .app-splash-loader {
+        position: relative;
+        width: 88px;
+        height: 6px;
+        margin-top: 28px;
+        overflow: hidden;
+        animation: app-splash-loader-in 550ms 2120ms var(--splash-ease) both;
+      }
+
+      #app-splash .app-splash-loader-track {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: 1px;
+        transform: translateY(-50%);
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          var(--splash-line) 14%,
+          var(--splash-line) 86%,
+          transparent 100%
+        );
+      }
+
+      #app-splash .app-splash-loader-pulse {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 32px;
+        height: 1px;
+        transform: translateX(28px) translateY(-50%);
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          var(--splash-accent-soft) 30%,
+          var(--splash-accent) 100%
+        );
+        animation: app-splash-pulse 1900ms 2420ms cubic-bezier(0.45, 0.05, 0.35, 1) infinite both;
+      }
+
+      #app-splash .app-splash-loader-pulse::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        width: 4px;
+        height: 4px;
         border-radius: 50%;
-        background: radial-gradient(
-          circle closest-side,
-          rgba(196, 98, 45, 0.1),
-          rgba(196, 98, 45, 0.04) 45%,
-          transparent 100%
-        );
-        animation: app-logo-aura 3.6s ease-in-out infinite;
+        background: var(--splash-accent);
+        transform: translateY(-50%);
       }
-      html:not(.dark) #app-splash::before {
-        background: radial-gradient(
-          circle closest-side,
-          rgba(196, 98, 45, 0.07),
-          rgba(196, 98, 45, 0.025) 45%,
-          transparent 100%
-        );
+
+      #app-splash .app-splash-axis-h {
+        animation: app-splash-axis-h 1500ms var(--splash-ease) both;
       }
-      #app-splash svg {
-        animation:
-          app-logo-breathe 3.6s ease-in-out 1.2s infinite,
-          app-logo-grayscale 6s ease-in-out 1.6s forwards;
+
+      #app-splash .app-splash-axis-v {
+        animation: app-splash-axis-v 1400ms var(--splash-ease) both;
       }
-      @keyframes app-logo-grayscale {
+
+      #app-splash .app-splash-bar {
+        animation: app-splash-draw 950ms var(--splash-draw) both;
+      }
+
+      #app-splash .app-splash-bar-l {
+        animation-delay: 100ms;
+      }
+
+      #app-splash .app-splash-bar-r {
+        animation-delay: 220ms;
+      }
+
+      #app-splash .app-splash-bridge {
+        animation: app-splash-draw 950ms 680ms var(--splash-draw) both;
+      }
+
+      #app-splash .app-splash-word {
+        animation: app-splash-word-in 1200ms 900ms var(--splash-ease) both;
+      }
+
+      #app-splash .app-splash-sub {
+        animation: app-splash-sub-in 1000ms 1100ms var(--splash-ease) both;
+      }
+
+      @keyframes app-splash-axis-h {
         from {
-          filter: grayscale(0);
+          clip-path: inset(0 50% 0 50%);
         }
         to {
-          filter: grayscale(1);
+          clip-path: inset(0 0 0 0);
         }
       }
-      @keyframes app-logo-aura {
-        0%,
-        100% {
-          opacity: 0.6;
-          transform: scale(1);
+
+      @keyframes app-splash-axis-v {
+        from {
+          clip-path: inset(0 0 100% 0);
         }
-        50% {
+        to {
+          clip-path: inset(0 0 0 0);
+        }
+      }
+
+      @keyframes app-splash-draw {
+        from {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+        }
+        to {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes app-splash-word-in {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+          letter-spacing: 0.62em;
+          filter: blur(3px);
+        }
+        to {
           opacity: 1;
-          transform: scale(1.06);
+          transform: translateY(0);
+          letter-spacing: 0.44em;
+          filter: blur(0);
         }
       }
-      @keyframes app-logo-breathe {
-        0%,
-        100% {
-          transform: scale(1);
+
+      @keyframes app-splash-sub-in {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
         }
-        50% {
-          transform: scale(1.05);
+        to {
+          opacity: 1;
+          transform: translateY(0);
         }
       }
-      @keyframes app-splash-bracket-left {
+
+      @keyframes app-splash-loader-in {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes app-splash-pulse {
         0% {
-          transform: translateX(0);
-          animation-timing-function: ease-in-out;
+          opacity: 0;
+          transform: translateX(-32px) translateY(-50%);
         }
-        45% {
-          transform: translateX(-58px);
-          animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
+        14% {
+          opacity: 1;
         }
-        60% {
-          transform: translateX(12px);
+        80% {
+          opacity: 1;
         }
-        74% {
-          transform: translateX(-5px);
-        }
-        84% {
-          transform: translateX(0);
-        }
-      }
-      @keyframes app-splash-bracket-right {
-        0% {
-          transform: translateX(0);
-          animation-timing-function: ease-in-out;
-        }
-        45% {
-          transform: translateX(58px);
-          animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
-        }
-        60% {
-          transform: translateX(-12px);
-        }
-        74% {
-          transform: translateX(5px);
-        }
-        84% {
-          transform: translateX(0);
-        }
-      }
-      #app-splash .bracket-left {
-        animation: app-splash-bracket-left 1.2s 400ms;
-      }
-      #app-splash .bracket-right {
-        animation: app-splash-bracket-right 1.2s 400ms;
-      }
-      @keyframes app-splash-core-pulse {
-        0%,
-        45% {
-          transform: scale(1);
-        }
-        58% {
-          transform: scale(1.4);
-        }
-        84%,
         100% {
-          transform: scale(1);
+          opacity: 0;
+          transform: translateX(88px) translateY(-50%);
         }
       }
-      #app-splash .core {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: app-splash-core-pulse 1.2s 400ms;
-      }
+
       @media (prefers-reduced-motion: reduce) {
-        #app-splash::before,
-        #app-splash svg,
-        #app-splash .bracket-left,
-        #app-splash .bracket-right,
-        #app-splash .core {
+        #app-splash {
+          transition: none;
+        }
+
+        #app-splash .app-splash-axis-h,
+        #app-splash .app-splash-axis-v,
+        #app-splash .app-splash-bar,
+        #app-splash .app-splash-bridge,
+        #app-splash .app-splash-word,
+        #app-splash .app-splash-sub,
+        #app-splash .app-splash-loader,
+        #app-splash .app-splash-loader-pulse {
           animation: none;
         }
       }
@@ -174,20 +377,32 @@
   </head>
   <body>
     <div id="app-splash" aria-hidden="true">
-      <svg viewBox="0 0 512 512" fill="none" width="64" height="64" style="opacity: 0.9;">
-        <defs>
-          <linearGradient id="splash-bg" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#d4763c"/>
-            <stop offset="1" stop-color="#a9521f"/>
-          </linearGradient>
-        </defs>
-        <rect width="512" height="512" rx="115" fill="url(#splash-bg)"/>
-        <g fill="#f6f7f8">
-          <path class="bracket-left" d="M 122 96 H 190 V 390 L 122 428 Z"/>
-          <path class="bracket-right" d="M 322 96 H 390 V 428 L 322 390 Z"/>
-          <rect class="core" x="122" y="224" width="268" height="64" rx="32"/>
-        </g>
-      </svg>
+      <div class="app-splash-field"></div>
+      <div class="app-splash-stage">
+        <div class="app-splash-mono">
+          <span class="app-splash-axis app-splash-axis-v"></span>
+          <span class="app-splash-axis app-splash-axis-h"></span>
+          <svg class="app-splash-glyph" viewBox="0 0 128 150" fill="none" focusable="false">
+            <path
+              class="app-splash-bar app-splash-bar-l"
+              pathLength="1"
+              d="M14 6h20v117l-20 16z"
+            />
+            <path
+              class="app-splash-bar app-splash-bar-r"
+              pathLength="1"
+              d="M114 6H94v117l20 16z"
+            />
+            <path class="app-splash-bridge" pathLength="1" d="M34 75h60" />
+          </svg>
+        </div>
+        <div class="app-splash-word">Harnesys</div>
+        <div class="app-splash-sub">Agent control plane</div>
+        <div class="app-splash-loader">
+          <span class="app-splash-loader-track"></span>
+          <span class="app-splash-loader-pulse"></span>
+        </div>
+      </div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
