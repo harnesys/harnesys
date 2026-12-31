@@ -148,7 +148,7 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
         {direct?.kind === 'agent' ? (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={pending}
             data-testid="create-chat-new"
             onClick={() => void createNewAgentChat()}
