@@ -6,9 +6,9 @@ import { useThreadStore } from '@/entities/thread';
 import { cn } from '@/shared/lib/utils';
 import { RowChip } from '@/shared/ui/capability-rows';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/ui/input-group';
-import { actorPrimaryUnit, actorStatusLabel, actorUnitRoleLabel } from '../model/actor';
+import { actorPrimaryUnit, actorUnitRoleLabel } from '../model/actor';
 import { ActorAvatar } from './actor-avatar';
-import { ActorKindBadge, ActorStatusBadge } from './actor-badges';
+import { ActorStatusBadge } from './actor-badges';
 import {
   type ActorPickerEntry,
   type ActorPickerGroup,
@@ -81,7 +81,7 @@ export function ActorPickerMenu({
           {showClear && clear ? (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-accent"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent"
               onClick={clear.onClear}
             >
               <span className="min-w-0 flex-1 truncate">{clear.label}</span>
@@ -89,8 +89,8 @@ export function ActorPickerMenu({
             </button>
           ) : null}
           {visibleGroups.map((group) => (
-            <div key={group.id} className="flex flex-col gap-0.5">
-              <p className="px-1.5 font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+            <div key={group.id} className="flex flex-col">
+              <p className="px-2 pb-1 font-medium text-[11px] text-muted-foreground">
                 {group.label}
               </p>
               {group.entries.map((entry) => (
@@ -130,37 +130,39 @@ function ActorPickerRow({
         type="button"
         disabled={Boolean(entry.disabledReason)}
         title={entry.disabledReason}
-        className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-accent disabled:opacity-50"
+        className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent disabled:opacity-50"
         onClick={onPick}
       >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Building2Icon className="size-3.5" />
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Building2Icon className="size-4" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm">{entry.name}</span>
-          <span className="truncate text-[11px] text-muted-foreground">
-            {departmentKindLabel(entry.departmentKind)} ·{' '}
-            {entry.leadName ? `lead: ${entry.leadName}` : 'routes to its lead'}
-          </span>
+          {entry.leadName ? (
+            <span className="truncate text-muted-foreground text-xs">
+              {departmentKindLabel(entry.departmentKind)} · Led by {entry.leadName}
+            </span>
+          ) : null}
         </span>
         {checked ? <CheckIcon className="size-3.5 shrink-0 text-primary" /> : null}
-        <RowChip tone="neutral">Unit</RowChip>
       </button>
     );
   }
   const { actor } = entry;
   const primary = actorPrimaryUnit(actor);
   const activeRun = actor.agentId !== null && activeAgentIds.has(actor.agentId);
-  const secondary = [
-    actorStatusLabel(actor.status),
-    primary ? `${primary.name} · ${actorUnitRoleLabel(primary)}` : 'No primary unit',
-    actor.kind === 'agent' && actor.owner ? `owner: ${actor.owner.displayName}` : null,
-    actor.openAssignments !== null
-      ? `${actor.openAssignments} open assignment${actor.openAssignments === 1 ? '' : 's'}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const details: string[] = [];
+  if (primary) {
+    details.push(`${primary.name} · ${actorUnitRoleLabel(primary)}`);
+  } else if (actor.kind === 'user' && actor.handle) {
+    details.push(`@${actor.handle}`);
+  }
+  if (actor.openAssignments) {
+    details.push(
+      `${actor.openAssignments} open assignment${actor.openAssignments === 1 ? '' : 's'}`,
+    );
+  }
+  const secondary = entry.disabledReason ?? details.join(' · ');
   return (
     <button
       type="button"
@@ -168,7 +170,7 @@ function ActorPickerRow({
       title={entry.disabledReason}
       aria-pressed={selection === 'multi' ? checked : undefined}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-accent',
+        'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-accent',
         entry.disabledReason && 'opacity-50',
         selection === 'multi' && checked && 'bg-accent/60',
       )}
@@ -178,12 +180,11 @@ function ActorPickerRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm">{actor.displayName}</span>
-          <ActorKindBadge kind={actor.kind} />
           {activeRun ? <RowChip tone="ok">Running</RowChip> : null}
         </span>
-        <span className="truncate text-[11px] text-muted-foreground">
-          {entry.disabledReason ?? secondary}
-        </span>
+        {secondary ? (
+          <span className="truncate text-muted-foreground text-xs">{secondary}</span>
+        ) : null}
       </span>
       {checked ? <CheckIcon className="size-3.5 shrink-0 text-primary" /> : null}
       {actor.status !== 'active' ? <ActorStatusBadge status={actor.status} /> : null}

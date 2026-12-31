@@ -6,7 +6,7 @@ description: "Creating threads, using the chat composer and attachments, queuein
 
 ## Creating a thread
 
-Open the **New chat** dialog from the desk home card **New thread** or the Threads section menu **New chat**. A thread's **New prompt** action opens the prompt editor instead. The dialog's description says: "Pick one person for a private direct message, several people or agents for a group, or one agent to reopen your latest chat with it."
+Open the **New chat** dialog from the desk home card **New thread** or the Threads section menu **New chat**. A thread's **New prompt** action opens the prompt editor instead. The dialog's description says: "Choose a person or agent, or select several to start a group."
 
 - **One person** — creates or opens a direct message. Direct messages are private to the two of you and keep their two members; membership cannot change.
 - **One agent** — **Open chat** reopens your latest chat with that agent. **Start new chat** creates a fresh chat thread with that agent.

@@ -92,11 +92,25 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
       <DialogHeader>
         <DialogTitle>New chat</DialogTitle>
         <DialogDescription>
-          Pick one person for a private direct message, several people or agents for a group, or one
-          agent to reopen your latest chat with it.
+          Choose a person or agent, or select several to start a group.
         </DialogDescription>
       </DialogHeader>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+      {isGroup ? (
+        <div className="space-y-1.5">
+          <label htmlFor="chat-group-title" className="font-medium text-muted-foreground text-xs">
+            Group name
+          </label>
+          <Input
+            id="chat-group-title"
+            type="text"
+            value={groupTitle}
+            maxLength={120}
+            placeholder="Optional"
+            onChange={(event) => setGroupTitle(event.target.value)}
+          />
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
         <ActorPickerMenu
           groups={actorPickerGroups(candidates)}
           selection="multi"
@@ -111,35 +125,19 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
             }
           }}
         />
-        {isGroup ? (
-          <div className="space-y-1">
-            <label htmlFor="chat-group-title" className="font-medium text-muted-foreground text-xs">
-              Group name
-            </label>
-            <Input
-              id="chat-group-title"
-              type="text"
-              value={groupTitle}
-              maxLength={120}
-              placeholder="New chat"
-              onChange={(event) => setGroupTitle(event.target.value)}
-            />
-          </div>
-        ) : null}
         {direct?.kind === 'user' ? (
-          <p className="text-muted-foreground text-xs">
-            Direct messages are private to the two of you.
+          <p className="px-1 text-muted-foreground text-xs">
+            Only the two of you can see this conversation.
           </p>
         ) : null}
         {direct?.kind === 'agent' ? (
-          <p className="text-muted-foreground text-xs">
-            Opens your latest chat with {direct.displayName}. To start a fresh one, use Start new
-            chat.
+          <p className="px-1 text-muted-foreground text-xs">
+            Opens your latest chat with {direct.displayName}, or start a new one.
           </p>
         ) : null}
         {isGroup ? (
-          <p className="text-muted-foreground text-xs">
-            Groups are shared with the org by default. The owner can make the group private later.
+          <p className="px-1 text-muted-foreground text-xs">
+            Visible to the organization for now. You can make it private later.
           </p>
         ) : null}
       </div>
@@ -160,6 +158,7 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
         ) : null}
         <Button
           type="button"
+          variant="secondary"
           disabled={!canCreate}
           data-testid="create-chat-submit"
           onClick={() => void create()}
