@@ -37,8 +37,10 @@ the same checks as CI (lint, typecheck, tests, docs freshness/build, tool/skill 
 smoke), skips gates whose content fingerprint is fresh, and reruns only stale ones. Release-only
 version fields in `package.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock` are normalized
 out of fingerprints so committing a version bump does not invalidate every gate on the next run.
-Enable the pre-commit docs/catalog guard once per clone with `bun run docs:site:hooks`; it is not
-installed automatically by `bun install`.
+While editing, use scoped gates (`bun run gates --affected`, `--since <ref>`, `--scope <path>`,
+`--only <selectors>`, or `plan --affected`) instead of the full suite; full gates are for the
+operator before pushing/releasing and for CI. The pre-commit docs/catalog guard is installed
+automatically by `bun install` (`postinstall`); `bun run docs:site:hooks` reinstalls it manually.
 
 Pushing a `v*` tag triggers two workflows:
 

@@ -22,13 +22,23 @@ export interface WorkingTreeChanges {
   /** Every tracked-diff and untracked path, including non-code files. */
   readonly paths: readonly string[];
   readonly deletedPaths: readonly string[];
+  /** Resolved base ref when comparing against a commit instead of HEAD. */
+  readonly baseRef?: string;
 }
 
 export interface WorkingTreeImpact {
   readonly changedPaths: readonly string[];
   readonly impactedPaths: readonly string[];
   readonly impactedSpecs: readonly string[];
+  readonly deletedPaths: readonly string[];
   readonly behaviorChanging: number;
+}
+
+export interface WorkingTreeChangeOptions {
+  /** Compare against this ref (merge-base when given) instead of HEAD. */
+  readonly baseRef?: string;
+  /** Only consider changed paths under these repo-relative prefixes. */
+  readonly scopes?: readonly string[];
 }
 
 const isCode = (path: string) => /\.tsx?$/.test(path) && !path.endsWith('.d.ts');
@@ -43,8 +53,38 @@ const git = (root: string, args: readonly string[]) => {
   };
 };
 
-export const readWorkingTreeChanges = (root: string): WorkingTreeChanges => {
-  const diff = git(root, ['diff', '--name-status', '-M', 'HEAD']);
+const normalizeScope = (scope: string) => scope.replace(/^\.\//, '').replace(/\/+$/, '');
+
+export const pathInScopes = (path: string, scopes: readonly string[]): boolean => {
+  if (scopes.length === 0) {
+    return true;
+  }
+  return scopes.some((scope) => path === scope || path.startsWith(`${scope}/`));
+};
+
+/**
+ * Resolve a user-supplied base ref to a merge base with HEAD so changes
+ * committed on main after a branch forked are not treated as branch changes.
+ */
+export const resolveWorkingTreeBase = (root: string, ref: string): string => {
+  const verify = git(root, ['rev-parse', '--verify', `${ref}^{commit}`]);
+  if (!verify.ok) {
+    throw new Error(`unknown git ref "${ref}"`);
+  }
+  const mergeBase = git(root, ['merge-base', ref, 'HEAD']);
+  return mergeBase.ok ? mergeBase.stdout.trim() : ref;
+};
+
+export const readWorkingTreeChanges = (
+  root: string,
+  options: WorkingTreeChangeOptions = {},
+): WorkingTreeChanges => {
+  const baseRef =
+    options.baseRef !== undefined && options.baseRef.trim().length > 0
+      ? resolveWorkingTreeBase(root, options.baseRef.trim())
+      : 'HEAD';
+  const scopes = (options.scopes ?? []).map(normalizeScope).filter((scope) => scope.length > 0);
+  const diff = git(root, ['diff', '--name-status', '-M', baseRef]);
   if (!diff.ok) {
     throw new Error(`git diff failed: ${diff.stderr.trim()}`);
   }
@@ -67,19 +107,33 @@ export const readWorkingTreeChanges = (root: string): WorkingTreeChanges => {
   const untracked = untrackedResult.ok
     ? untrackedResult.stdout.split('\n').filter((path) => path.length > 0)
     : [];
+  const scopedChanged = changed.filter(
+    (entry) =>
+      pathInScopes(entry.path, scopes) ||
+      (entry.oldPath !== undefined && pathInScopes(entry.oldPath, scopes)),
+  );
+  const scopedUntracked = untracked.filter((path) => pathInScopes(path, scopes));
   const paths = [
     ...new Set([
-      ...changed.map((entry) => entry.path),
-      ...changed.flatMap((entry) => (entry.oldPath === undefined ? [] : [entry.oldPath])),
-      ...untracked,
+      ...scopedChanged.map((entry) => entry.path),
+      ...scopedChanged.flatMap((entry) => (entry.oldPath === undefined ? [] : [entry.oldPath])),
+      ...scopedUntracked,
     ]),
   ].sort();
-  const deletedPaths = changed.filter((entry) => entry.status === 'D').map((entry) => entry.path);
-  return { changed, untracked, paths, deletedPaths };
+  const deletedPaths = scopedChanged
+    .filter((entry) => entry.status === 'D')
+    .map((entry) => entry.path);
+  return {
+    changed: scopedChanged,
+    untracked: scopedUntracked,
+    paths,
+    deletedPaths,
+    ...(baseRef === 'HEAD' ? {} : { baseRef }),
+  };
 };
 
-const readAtHead = (root: string, path: string): string | null => {
-  const result = git(root, ['show', `HEAD:${path}`]);
+const readAtRef = (root: string, ref: string, path: string): string | null => {
+  const result = git(root, ['show', `${ref}:${path}`]);
   return result.ok ? result.stdout : null;
 };
 
@@ -112,19 +166,31 @@ export const computeWorkingTreeImpact = (input: {
   root: string;
   files: readonly string[];
   changes?: WorkingTreeChanges;
+  options?: WorkingTreeChangeOptions;
 }): WorkingTreeImpact => {
   const { root } = input;
-  const changes = input.changes ?? readWorkingTreeChanges(root);
+  const changes = input.changes ?? readWorkingTreeChanges(root, input.options);
+  const scopes = (input.options?.scopes ?? [])
+    .map(normalizeScope)
+    .filter((scope) => scope.length > 0);
+  const baseRef =
+    input.options?.baseRef !== undefined && input.options.baseRef.trim().length > 0
+      ? resolveWorkingTreeBase(root, input.options.baseRef.trim())
+      : (changes.baseRef ?? 'HEAD');
   const edited = changes.changed.filter(
-    (entry) => entry.status !== 'D' && isCode(entry.path) && !isSpecPath(entry.path),
+    (entry) =>
+      entry.status !== 'D' &&
+      pathInScopes(entry.path, scopes) &&
+      isCode(entry.path) &&
+      !isSpecPath(entry.path),
   );
   const untracked = changes.untracked.filter(
-    (path) => isCode(path) && !isSpecPath(path),
+    (path) => pathInScopes(path, scopes) && isCode(path) && !isSpecPath(path),
   );
   const classifiable = [
     ...edited.map((entry) => ({
       path: entry.path,
-      oldText: entry.status === 'A' ? null : readAtHead(root, entry.oldPath ?? entry.path),
+      oldText: entry.status === 'A' ? null : readAtRef(root, baseRef, entry.oldPath ?? entry.path),
       newText: readWorktree(root, entry.path),
     })),
     ...untracked.map((path) => ({
@@ -141,11 +207,14 @@ export const computeWorkingTreeImpact = (input: {
     }
   }
   const behaviorChanging = changesByFile.filter((entry) => entry.change.weight > 0);
+  const scopedChangedPaths = changes.paths.filter((path) => pathInScopes(path, scopes));
+  const scopedDeletedPaths = changes.deletedPaths.filter((path) => pathInScopes(path, scopes));
   if (behaviorChanging.length === 0) {
     return {
-      changedPaths: changes.paths,
+      changedPaths: scopedChangedPaths,
       impactedPaths: [],
       impactedSpecs: [],
+      deletedPaths: scopedDeletedPaths,
       behaviorChanging: 0,
     };
   }
@@ -177,9 +246,10 @@ export const computeWorkingTreeImpact = (input: {
   const impactedPaths = [...global.keys()].filter((file) => isCode(file)).sort();
   const impactedSpecs = impactedPaths.filter(isSpecPath);
   return {
-    changedPaths: changes.paths,
+    changedPaths: scopedChangedPaths,
     impactedPaths,
     impactedSpecs,
+    deletedPaths: scopedDeletedPaths,
     behaviorChanging: behaviorChanging.length,
   };
 };

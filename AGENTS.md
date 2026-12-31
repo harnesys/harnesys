@@ -31,7 +31,26 @@ against the product, tools, APIs and tests first.
   (including docs freshness/build and build smoke) and grouped tests. Fresh passed gates are
   skipped by content fingerprint; failed gates always rerun. Do not pass `--force` routinely:
   when inputs are unchanged the gate is already fresh, and when inputs change it reruns by itself.
-- Use `bun run gates --affected` while iterating; run plain `bun run gates` before pushing/releasing.
+- **Agents: use scoped gates only while working.** Do not run plain `bun run gates`, `--force`,
+  `--no-cache`, `check:build` or `test:e2e` on every edit/step; the operator runs the full gate
+  suite before pushing/releasing and CI runs it on every change. Other agents share the machine:
+  unnecessary parallel heavy runs are a stop-the-world failure, and a full rerun after one
+  failure wastes everyone's time.
+  - `bun run gates --affected` — gates in the impact radius of uncommitted changes (heavy
+    `check:build`/e2e gates are skipped unless `--include-heavy` or explicit `--only`).
+  - `bun run gates --since <ref>` — branch/commit changes since a merge-base plus working tree
+    (implies `--affected`); use `bun run gates --since origin/main` for a branch.
+  - `bun run gates --scope <path>` — limit changed paths to your own repo-relative scope
+    (implies `--affected`, repeatable); combine with `--only <ids/groups>` to narrow gates.
+  - `bun run gates plan --affected` (or `--dry-run`) — inspect selected gates and fresh/run
+    status without executing anything.
+  - On failure fix the reported gate and rerun only the printed `bun run gates --only <gate-id>`
+    command (or a tight `--scope`/`--only` selection). Passed gates stay fresh in
+    `.cache/gates/state.json`; never delete the cache to "force" progress, and never pass
+    `--force`/`--no-cache` unless the operator asks.
+  - Concurrent gate processes share a global slot limit (`HARNESYS_GATE_SLOTS`, default
+    `min(4, cpus)`), reuse a fresh concurrent pass for the same gate, serialize heavy gates, and
+    merge state updates under a lock. Do not bypass or disable these locks.
 - Local hooks are installed automatically by `bun install` (reinstall with
   `bun run docs:site:hooks`): pre-commit runs only fast docs gates
   (`check-doc-freshness --no-review`, `docs:check`, `skills:check`); commit-msg validates the

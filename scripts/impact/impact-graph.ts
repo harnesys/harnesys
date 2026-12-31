@@ -123,7 +123,7 @@ export const createSpecifierResolver = (
       }
       if (spec.startsWith(`${pkg.name}/`)) {
         const rest = spec.slice(pkg.name.length + 1);
-        const found = firstExisting(resolve(repoRoot, pkg.dir, rest), fileSet);
+        const found = firstExisting(resolve(root, pkg.dir, rest), fileSet, root);
         if (found) {
           return found;
         }

@@ -107,6 +107,15 @@ so the review check covers exactly the changes being integrated. CI runs `bun ru
 tool/skill catalog checks, lint, typecheck, tests, and the build smoke (`check:build`, which
 compiles host/web/cli, smoke-tests the compiled host, and builds the SDK and WebUI client).
 
+While implementing, use scoped gates only: `bun run gates --affected`, `--since <ref>` for
+committed branch changes, `--scope <path>` for your own changed paths, `--only <selectors>` for a
+specific gate, and `plan --affected` to inspect selection without running. Heavy `check:build` and
+e2e gates are skipped by `--affected` unless selected explicitly; full `bun run gates` is for the
+operator before pushing/releasing and for CI. Concurrent gate processes share a global slot limit
+(`HARNESYS_GATE_SLOTS`, default `min(4, cpus)`), reuse a fresh concurrent pass for the same gate,
+serialize heavy gates, and merge state updates under a lock; failed gates are rerun individually
+with the printed `bun run gates --only <gate-id>` command while passed gates stay fresh.
+
 `bun install` installs the repository hooks automatically via `postinstall` (outside a git
 checkout the installer is a no-op, so Docker builds that copy only package manifests keep
 working); reinstall manually with `bun run docs:site:hooks`. The `.githooks/pre-commit` hook runs
@@ -120,10 +129,9 @@ There is no pre-push hook: `bun run release` runs `docs:site` and `bun run gates
 preflights before rewriting anything, so a failed check leaves version files and tags untouched.
 It then syncs literal previous-version references under `apps/docs/content` to the new version,
 runs structural docs validation (version bump is mechanical), and commits the docs changes with
-the version bump, setting `HARNESYS_RELEASE_COMMIT=1` so the pre-commit hook skips the
-already-run gate pass; any failure before the release commit restores the rewritten files.
-Release-version fields are normalized out of gate fingerprints so the next gate run stays fresh
-across a version bump.
+the version bump; the docs-only pre-commit hook runs as usual and any failure before the release
+commit restores the rewritten files. Release-version fields are normalized out of gate
+fingerprints so the next gate run stays fresh across a version bump.
 
 Recommended workflow after changing behavior or contracts:
 

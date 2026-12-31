@@ -10,13 +10,15 @@ import {
   resolveInputFiles,
   type RepoIndex,
 } from './gate-files.ts';
+import { acquireGateLock, acquireGateSlot } from './gate-locks.ts';
 import {
   buildPassedEntry,
   evaluateFreshness,
-  saveGateState,
+  loadGateState,
+  updateGateStateEntry,
   type FingerprintContext,
 } from './gate-state.ts';
-import type { GateDefinition, GateStateFile } from './gate-types.ts';
+import type { GateDefinition, GateStateEntry, GateStateFile } from './gate-types.ts';
 import {
   renderLiveFrame,
   type FrameTone,
@@ -420,101 +422,170 @@ export const runSelectedGates = async (options: RunCommandOptions): Promise<RunC
     process.once('SIGTERM', onSignal);
   }
 
+  const shouldAbort = () => stopRequested;
+
   const runOne = async (gate: GateDefinition): Promise<void> => {
     const liveGate = liveById.get(gate.id);
-    if (useLive && liveGate) {
-      liveGate.status = 'running';
-      liveGate.startedAt = performance.now();
-      drawLive();
+    let gateLock: (() => void) | undefined;
+
+    // Serialize concurrent runs of the same gate and reuse the first pass.
+    if (!noCache && !force) {
+      const acquired = await acquireGateLock(
+        root,
+        `gate-${safeLogName(gate.id)}`,
+        'local',
+        { shouldAbort },
+      );
+      if (acquired === null) {
+        return;
+      }
+      gateLock = acquired;
+      const latest = loadGateState(root);
+      const freshness = evaluateFreshness(gate, latest.gates[gate.id], ctx);
+      if (freshness.fresh) {
+        gateLock();
+        gateLock = undefined;
+        outcomes.set(gate.id, 'fresh');
+        const entry = latest.gates[gate.id];
+        if (useLive && liveGate) {
+          liveGate.status = 'fresh';
+          liveGate.durationMs = entry?.durationMs;
+          liveGate.finishedAt = 0;
+          drawLive();
+        } else if (!useLive) {
+          write(
+            `${label('SKIP', 'SKIP')}  ${gate.id.padEnd(idWidth)}  ${color(
+              '2',
+              `fresh (concurrent pass${entry ? `, ${formatDuration(entry.durationMs)}` : ''})`,
+            )}`,
+          );
+        }
+        return;
+      }
     }
 
-    const result = await executeGate(root, gate, activeProcesses);
-    if (killedGateIds.has(gate.id) || outcomes.get(gate.id) === 'cancelled') {
-      outcomes.set(gate.id, 'cancelled');
+    let releaseHeavy: (() => void) | undefined;
+    let releaseSlot: (() => void) | undefined;
+    try {
+      if (gate.heavy) {
+        const acquiredHeavy = await acquireGateLock(root, 'heavy', 'shared', { shouldAbort });
+        if (acquiredHeavy === null) {
+          return;
+        }
+        releaseHeavy = acquiredHeavy;
+      }
+      const acquiredSlot = await acquireGateSlot(root, { shouldAbort });
+      if (acquiredSlot === null) {
+        return;
+      }
+      releaseSlot = acquiredSlot;
+
       if (useLive && liveGate) {
-        liveGate.status = 'cancelled';
-        liveGate.durationMs = result.durationMs;
-        liveGate.finishedAt = Date.now();
+        liveGate.status = 'running';
+        liveGate.startedAt = performance.now();
         drawLive();
-      } else if (!useLive) {
-        write(`${color('2', 'STOP')}  ${gate.id.padEnd(idWidth)}  interrupted`);
       }
-      return;
-    }
 
-    const passed = result.exitCode === 0;
-    if (!passed && !keepGoing && !stopRequested) {
-      stopRequested = true;
-      abortRunningGates();
-    }
+      const result = await executeGate(root, gate, activeProcesses);
+      if (killedGateIds.has(gate.id) || outcomes.get(gate.id) === 'cancelled') {
+        outcomes.set(gate.id, 'cancelled');
+        if (useLive && liveGate) {
+          liveGate.status = 'cancelled';
+          liveGate.durationMs = result.durationMs;
+          liveGate.finishedAt = Date.now();
+          drawLive();
+        } else if (!useLive) {
+          write(`${color('2', 'STOP')}  ${gate.id.padEnd(idWidth)}  interrupted`);
+        }
+        return;
+      }
 
-    if (!noCache && state) {
-      const previous = state.gates[gate.id];
-      if (passed) {
-        state.gates[gate.id] = buildPassedEntry(
-          gate,
-          ctx,
-          gate.dependencyRoots ? getDependencyResolver() : undefined,
-          result.durationMs,
+      const passed = result.exitCode === 0;
+      if (!passed && !keepGoing && !stopRequested) {
+        stopRequested = true;
+        abortRunningGates();
+      }
+
+      if (!noCache && state) {
+        const passedEntry: GateStateEntry | undefined = passed
+          ? buildPassedEntry(
+              gate,
+              ctx,
+              gate.dependencyRoots ? getDependencyResolver() : undefined,
+              result.durationMs,
+            )
+          : undefined;
+        await updateGateStateEntry(
+          root,
+          gate.id,
+          (previous) =>
+            passedEntry ?? {
+              status: 'failed',
+              fingerprint: previous?.fingerprint ?? '',
+              ...(previous?.dependencyFiles
+                ? { dependencyFiles: previous.dependencyFiles }
+                : {}),
+              durationMs: result.durationMs,
+              finishedAt: new Date().toISOString(),
+            },
+          state,
         );
-      } else {
-        state.gates[gate.id] = {
-          status: 'failed',
-          fingerprint: previous?.fingerprint ?? '',
-          ...(previous?.dependencyFiles ? { dependencyFiles: previous.dependencyFiles } : {}),
-          durationMs: result.durationMs,
-          finishedAt: new Date().toISOString(),
-        };
       }
-      saveGateState(root, state);
-    }
 
-    outcomes.set(gate.id, passed ? 'passed' : 'failed');
-    const duration = formatDuration(result.durationMs);
-    const logRel = `.cache/gates/logs/${safeLogName(gate.id)}.log`;
-    if (!passed) {
-      try {
-        mkdirSync(dirname(join(root, logRel)), { recursive: true });
-        writeFileSync(join(root, logRel), `$ ${gate.command.join(' ')}\n\n${result.output}`);
-      } catch {
-        // A log write failure must not hide the gate failure itself.
+      outcomes.set(gate.id, passed ? 'passed' : 'failed');
+      const duration = formatDuration(result.durationMs);
+      const logRel = `.cache/gates/logs/${safeLogName(gate.id)}.log`;
+      if (!passed) {
+        try {
+          mkdirSync(dirname(join(root, logRel)), { recursive: true });
+          writeFileSync(join(root, logRel), `$ ${gate.command.join(' ')}\n\n${result.output}`);
+        } catch {
+          // A log write failure must not hide the gate failure itself.
+        }
       }
-    }
 
-    if (!passed) {
-      failureRecords.set(gate.id, { gate, result, logRel });
-    }
-
-    if (useLive) {
-      if (liveGate) {
-        liveGate.status = passed ? 'passed' : 'failed';
-        liveGate.durationMs = result.durationMs;
-        liveGate.finishedAt = Date.now();
-        drawLive();
+      if (!passed) {
+        failureRecords.set(gate.id, { gate, result, logRel });
       }
-      if (verbose && passed && result.output.length > 0) {
-        verboseRecords.set(gate.id, result.output);
-      }
-      return;
-    }
 
-    if (passed) {
-      write(`${label('PASS', 'PASS')}  ${gate.id.padEnd(idWidth)}  ${duration}`);
-      if (verbose && result.output.length > 0) {
+      if (useLive) {
+        if (liveGate) {
+          liveGate.status = passed ? 'passed' : 'failed';
+          liveGate.durationMs = result.durationMs;
+          liveGate.finishedAt = Date.now();
+          drawLive();
+        }
+        if (verbose && passed && result.output.length > 0) {
+          verboseRecords.set(gate.id, result.output);
+        }
+        return;
+      }
+
+      if (passed) {
+        write(`${label('PASS', 'PASS')}  ${gate.id.padEnd(idWidth)}  ${duration}`);
+        if (verbose && result.output.length > 0) {
+          write(result.output.trimEnd());
+        }
+        return;
+      }
+
+      write(`${label('FAIL', 'FAIL')}  ${gate.id.padEnd(idWidth)}  ${duration}`);
+      if (result.output.trim().length > 0) {
         write(result.output.trimEnd());
       }
-      return;
+      write(color('2', `rerun: bun run gates --only ${gate.id}`));
+      write(color('2', `log: ${logRel}`));
+    } finally {
+      releaseHeavy?.();
+      releaseSlot?.();
+      gateLock?.();
     }
-
-    write(`${label('FAIL', 'FAIL')}  ${gate.id.padEnd(idWidth)}  ${duration}`);
-    if (result.output.trim().length > 0) {
-      write(result.output.trimEnd());
-    }
-    write(color('2', `rerun: bun run gates --only ${gate.id}`));
-    write(color('2', `log: ${logRel}`));
   };
 
-  const workerCount = Math.max(1, Math.min(jobs, toRun.length));
+  const orderedToRun = [...toRun].sort(
+    (left, right) => Number(left.heavy ?? false) - Number(right.heavy ?? false),
+  );
+  const workerCount = Math.max(1, Math.min(jobs, orderedToRun.length));
   let nextIndex = 0;
   const workers = Array.from({ length: workerCount }, async () => {
     while (true) {
@@ -523,7 +594,7 @@ export const runSelectedGates = async (options: RunCommandOptions): Promise<RunC
       }
       const indexInQueue = nextIndex;
       nextIndex += 1;
-      const gate = toRun[indexInQueue];
+      const gate = orderedToRun[indexInQueue];
       if (gate === undefined) {
         return;
       }

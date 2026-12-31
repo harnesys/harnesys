@@ -24,6 +24,7 @@ import {
   evaluateFreshness,
   loadGateState,
   saveGateState,
+  updateGateStateEntry,
   type FingerprintContext,
 } from './gate-state.ts';
 import type { GateDefinition, GateStateFile } from './gate-types.ts';
@@ -69,6 +70,7 @@ describe('cli argument parsing', () => {
       '--force',
       '--no-cache',
       '--include-optional',
+      '--include-heavy',
       '--affected',
       '--verbose',
       '--plain',
@@ -82,6 +84,7 @@ describe('cli argument parsing', () => {
     expect(options.force).toBe(true);
     expect(options.noCache).toBe(true);
     expect(options.includeOptional).toBe(true);
+    expect(options.includeHeavy).toBe(true);
     expect(options.affected).toBe(true);
     expect(options.verbose).toBe(true);
     expect(options.plain).toBe(true);
@@ -98,6 +101,19 @@ describe('cli argument parsing', () => {
     expect(() => parseCliArgs(['--only'])).toThrow(GateUsageError);
     expect(() => parseCliArgs(['--jobs', '0'])).toThrow(GateUsageError);
     expect(() => parseCliArgs(['--unknown'])).toThrow(GateUsageError);
+  });
+
+  test('parses plan, since and scope as affected selection', () => {
+    const plan = parseCliArgs(['plan', '--since', 'origin/main', '--scope', 'apps/server']);
+    expect(plan.command).toBe('plan');
+    expect(plan.affected).toBe(true);
+    expect(plan.since).toBe('origin/main');
+    expect(plan.scopes).toEqual(['apps/server']);
+
+    const dryRun = parseCliArgs(['--dry-run', '--scope=apps/webui']);
+    expect(dryRun.command).toBe('plan');
+    expect(dryRun.affected).toBe(true);
+    expect(dryRun.scopes).toEqual(['apps/webui']);
   });
 });
 
@@ -232,6 +248,14 @@ describe('affected gate selection', () => {
     expect(full?.command).toEqual(['bun', 'test', loginSpec, chatSpec]);
     expect(full?.dependencyRoots).toEqual([loginSpec, chatSpec]);
     expect(nonCode.selected.some((gate) => gate.id === 'lint:apps/webui')).toBe(false);
+
+    const deleted = selectAffectedGates(gates, {
+      changedPaths: ['apps/server/src/auth/login.ts'],
+      deletedPaths: ['apps/server/src/auth/login.ts'],
+      impactedPaths: [],
+      impactedSpecs: [],
+    });
+    expect(deleted.selected.some((gate) => gate.id === 'test:server/application/_misc')).toBe(true);
   });
 
   test('narrowTestGate leaves full or unrelated groups unchanged', () => {
@@ -280,6 +304,53 @@ describe('affected gate selection', () => {
     expect(impact.behaviorChanging).toBeGreaterThan(0);
     expect(impact.impactedSpecs).toContain('apps/server/src/auth/login.spec.ts');
     expect(impact.impactedSpecs).not.toContain('apps/server/src/chat/settings.spec.ts');
+  });
+
+  test('since reads committed branch changes and scope filters changed paths', () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.' } }),
+      'apps/server/src/auth/login.ts': "export function login() { return 'one'; }\n",
+      'apps/server/src/auth/login.spec.ts':
+        "import { login } from './login';\nexport const v = login();\n",
+      'apps/webui/src/app.ts': 'export const app = 1;\n',
+    });
+    const gitRun = (args: string[]) => {
+      const result = Bun.spawnSync(['git', ...args], { cwd: root });
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.toString());
+      }
+    };
+    gitRun(['init', '-q']);
+    gitRun(['config', 'user.email', 'test@example.com']);
+    gitRun(['config', 'user.name', 'test']);
+    gitRun(['add', '.']);
+    gitRun(['commit', '-q', '-m', 'init']);
+    writeFileSync(
+      join(root, 'apps/server/src/auth/login.ts'),
+      "export function login() { return 'two'; }\n",
+    );
+    writeFileSync(join(root, 'apps/webui/src/app.ts'), 'export const app = 2;\n');
+    gitRun(['add', '.']);
+    gitRun(['commit', '-q', '-m', 'change']);
+
+    const changes = readWorkingTreeChanges(root, { baseRef: 'HEAD~1' });
+    expect(changes.paths).toEqual(['apps/server/src/auth/login.ts', 'apps/webui/src/app.ts']);
+    const scoped = readWorkingTreeChanges(root, {
+      baseRef: 'HEAD~1',
+      scopes: ['apps/server'],
+    });
+    expect(scoped.paths).toEqual(['apps/server/src/auth/login.ts']);
+    const impact = computeWorkingTreeImpact({
+      root,
+      files: [
+        'apps/server/src/auth/login.ts',
+        'apps/server/src/auth/login.spec.ts',
+        'apps/webui/src/app.ts',
+      ],
+      changes: scoped,
+    });
+    expect(impact.impactedSpecs).toEqual(['apps/server/src/auth/login.spec.ts']);
   });
 });
 
@@ -506,6 +577,23 @@ describe('state freshness', () => {
     saveGateState(root, state);
     expect(loadGateState(root)).toEqual(state);
     expect(loadGateState(makeTempRepo({}))).toEqual({ version: 1, gates: {} });
+  });
+
+  test('concurrent state updates merge instead of clobbering each other', async () => {
+    const root = makeTempRepo({});
+    const entry = (fingerprint: string) => ({
+      status: 'passed' as const,
+      fingerprint,
+      durationMs: 1,
+      finishedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await Promise.all([
+      updateGateStateEntry(root, 'test:a', () => entry('a')),
+      updateGateStateEntry(root, 'test:b', () => entry('b')),
+    ]);
+    const merged = loadGateState(root);
+    expect(merged.gates['test:a']?.fingerprint).toBe('a');
+    expect(merged.gates['test:b']?.fingerprint).toBe('b');
   });
 });
 

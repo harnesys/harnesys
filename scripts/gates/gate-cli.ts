@@ -28,7 +28,7 @@ import {
 } from './gate-state.ts';
 import type { GateDefinition, GateStateFile } from './gate-types.ts';
 
-type Command = 'run' | 'status' | 'list' | 'reset' | 'help';
+type Command = 'run' | 'plan' | 'status' | 'list' | 'reset' | 'help';
 
 interface CliOptions {
   readonly command: Command;
@@ -37,7 +37,10 @@ interface CliOptions {
   readonly force: boolean;
   readonly noCache: boolean;
   readonly includeOptional: boolean;
+  readonly includeHeavy: boolean;
   readonly affected: boolean;
+  readonly since: string | undefined;
+  readonly scopes: string[];
   readonly verbose: boolean;
   readonly plain: boolean;
   readonly keepGoing: boolean;
@@ -46,15 +49,22 @@ interface CliOptions {
 
 const HELP = `usage:
   bun run gates [options]          run gates; reuse fresh passed results
+  bun run gates plan [options]     show which gates would run, without running them
   bun run gates status [options]   show fresh / stale / failed / never per gate
   bun run gates list               list gate ids, groups and commands
   bun run gates reset [--only ...] clear cached results (all or selected gates)
 
-selection:
+scope-aware selection (use this while working; full gates are for before push):
+  --affected, --impact  only gates reachable from uncommitted changes via impact radius
+  --since <ref>         changes since branch/commit ref plus working tree (implies --affected)
+  --scope <path>        limit changed paths to a repo-relative prefix (implies --affected), repeatable
   --only <selectors>    run only matching gates (id, group, or glob), repeatable/comma-separated
   --skip <selectors>    skip matching gates for this run, repeatable/comma-separated
   --include-optional    also select optional gates (e2e, extra checkers)
-  --affected, --impact  only gates reachable from uncommitted changes via impact radius
+  --include-heavy       with --affected, also run heavy gates (build/e2e); skipped by default
+  --plan, --dry-run     alias for the plan command
+
+execution:
   --force, --all        rerun selected gates even when cached as fresh
   --no-cache, --fresh   neither read nor write cached results (runs all selected)
   --jobs <n>, -j <n>    parallel gate processes (default ${Math.max(1, Math.min(4, cpus().length))})
@@ -65,11 +75,11 @@ selection:
   -h, --help            show this help
 
 examples:
-  bun run gates
+  bun run gates --affected
+  bun run gates --since origin/main --plan
+  bun run gates --scope apps/server/src/features/foo
   bun run gates --only typecheck:apps/server,test:server/application/issues
   bun run gates --skip lint:apps/webui
-  bun run gates --affected
-  bun run gates --force
   bun run gates status
   bun run gates reset
 
@@ -81,8 +91,12 @@ behavior:
   and the failing gate's error output plus the exact rerun command are shown.
   With --affected, git diff HEAD + untracked files drive scripts/impact:
   only gates whose inputs or impacted specs are in the change radius run,
-  and test groups are narrowed to the affected spec files (their cached
-  fingerprint is narrowed too, so a later full run still executes all specs).
+  test groups are narrowed to the affected spec files (their cached
+  fingerprint is narrowed too, so a later full run still executes all specs),
+  and heavy build/e2e gates are skipped unless explicitly selected.
+  Concurrent gate processes share a global slot limit (default min(4, cpus);
+  override with HARNESYS_GATE_SLOTS), reuse a fresh pass for the same gate,
+  and merge state updates under a lock. Heavy gates run last and exclusively.
   State is stored in .cache/gates/state.json (gitignored).`;
 
 const defaultJobs = (): number => Math.max(1, Math.min(4, cpus().length));
@@ -94,7 +108,10 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
   let force = false;
   let noCache = false;
   let includeOptional = false;
+  let includeHeavy = false;
   let affected = false;
+  let since: string | undefined;
+  const scopes: string[] = [];
   let verbose = false;
   let plain = false;
   let keepGoing = false;
@@ -118,11 +135,20 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
     }
     if (!arg.startsWith('-')) {
       if (command === undefined) {
-        if (arg === 'run' || arg === 'status' || arg === 'list' || arg === 'reset' || arg === 'help') {
+        if (
+          arg === 'run' ||
+          arg === 'plan' ||
+          arg === 'status' ||
+          arg === 'list' ||
+          arg === 'reset' ||
+          arg === 'help'
+        ) {
           command = arg;
           continue;
         }
-        throw new GateUsageError(`unknown command "${arg}" (expected run, status, list, reset or help)`);
+        throw new GateUsageError(
+          `unknown command "${arg}" (expected run, plan, status, list, reset or help)`,
+        );
       }
       throw new GateUsageError(`unexpected argument "${arg}"`);
     }
@@ -142,8 +168,40 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
       includeOptional = true;
       continue;
     }
+    if (arg === '--include-heavy') {
+      includeHeavy = true;
+      continue;
+    }
     if (arg === '--affected' || arg === '--impact') {
       affected = true;
+      continue;
+    }
+    if (arg === '--plan' || arg === '--dry-run') {
+      command = 'plan';
+      continue;
+    }
+    if (arg.startsWith('--since=')) {
+      since = arg.slice('--since='.length);
+      affected = true;
+      continue;
+    }
+    if (arg === '--since' || arg === '--base') {
+      const parsed = readValue(index, arg, undefined);
+      since = parsed.value;
+      affected = true;
+      index = parsed.next;
+      continue;
+    }
+    if (arg.startsWith('--scope=')) {
+      scopes.push(arg.slice('--scope='.length));
+      affected = true;
+      continue;
+    }
+    if (arg === '--scope') {
+      const parsed = readValue(index, '--scope', undefined);
+      scopes.push(parsed.value);
+      affected = true;
+      index = parsed.next;
       continue;
     }
     if (arg === '--verbose' || arg === '-v') {
@@ -203,7 +261,10 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
     force,
     noCache,
     includeOptional,
+    includeHeavy,
     affected,
+    since,
+    scopes,
     verbose,
     plain,
     keepGoing,
@@ -322,8 +383,8 @@ export const runCli = async (
       writeLine(HELP);
       return 0;
     }
-    if (options.affected && options.command !== 'run') {
-      throw new GateUsageError('--affected is only valid when running gates');
+    if (options.affected && options.command !== 'run' && options.command !== 'plan') {
+      throw new GateUsageError('--affected/--since/--scope are only valid when running or planning gates');
     }
 
     const root = context?.root ?? repoRoot;
@@ -403,32 +464,85 @@ export const runCli = async (
     if (options.affected) {
       let changes: WorkingTreeChanges;
       try {
-        changes = readWorkingTreeChanges(root);
+        changes = readWorkingTreeChanges(root, {
+          baseRef: options.since,
+          scopes: options.scopes,
+        });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new GateUsageError(`--affected needs a git repository: ${message}`);
       }
+      const scopeNote =
+        options.scopes.length > 0 ? ` in scope ${options.scopes.join(', ')}` : '';
+      const sinceNote = options.since !== undefined ? ` since ${options.since}` : '';
       if (changes.paths.length === 0) {
-        writeLine('gates: --affected: no uncommitted changes; no gates selected');
+        writeLine(`gates: --affected${sinceNote}${scopeNote}: no changes; no gates selected`);
         return 0;
       }
-      const impact = computeWorkingTreeImpact({ root, files: index.files, changes });
+      const impact = computeWorkingTreeImpact({
+        root,
+        files: index.files,
+        changes,
+        options: { baseRef: options.since, scopes: options.scopes },
+      });
       const affected = selectAffectedGates(selection.selected, {
         changedPaths: changes.paths,
         impactedPaths: impact.impactedPaths,
         impactedSpecs: impact.impactedSpecs,
+        deletedPaths: impact.deletedPaths,
       });
-      selected = affected.selected;
-      skippedByAffected = affected.skipped.length;
+      const explicitSelection = splitSelectors(options.only).length > 0;
+      const heavySkipped =
+        !options.includeHeavy && !explicitSelection
+          ? affected.selected.filter((gate) => gate.heavy === true)
+          : [];
+      const heavySkippedIds = new Set(heavySkipped.map((gate) => gate.id));
+      const scoped = affected.selected.filter((gate) => !heavySkippedIds.has(gate.id));
+      selected = scoped;
+      skippedByAffected = affected.skipped.length + heavySkipped.length;
       writeLine(
-        `gates: --affected: ${changes.paths.length} changed file(s), ` +
+        `gates: --affected${sinceNote}${scopeNote}: ${changes.paths.length} changed file(s), ` +
           `${impact.impactedSpecs.length} impacted spec(s), ` +
           `${selected.length}/${selection.selected.length} gate(s) selected` +
-          (skippedByAffected > 0 ? `, ${skippedByAffected} unaffected skipped` : ''),
+          (skippedByAffected > 0 ? `, ${skippedByAffected} skipped` : ''),
       );
+      if (heavySkipped.length > 0) {
+        writeLine(
+          `gates: heavy gate(s) skipped by --affected: ${heavySkipped.map((gate) => gate.id).join(', ')} ` +
+            '(use --include-heavy or --only to run them)',
+        );
+      }
     }
     if (selected.length === 0) {
       writeLine('gates: no gates affected by the current changes');
+      return 0;
+    }
+    if (options.command === 'plan') {
+      const state = options.noCache ? undefined : loadGateState(root);
+      const hasher = createFileHasher(root);
+      const ctx: FingerprintContext = {
+        resolve: (gate) => resolveInputFiles(gate.inputs, index),
+        hash: (path) => hasher.hash(path),
+      };
+      const fresh: GateDefinition[] = [];
+      const run: GateDefinition[] = [];
+      for (const gate of selected) {
+        const isFresh =
+          state !== undefined &&
+          !options.force &&
+          evaluateFreshness(gate, state.gates[gate.id], ctx).fresh;
+        (isFresh ? fresh : run).push(gate);
+      }
+      writeLine(
+        `gates plan: ${selected.length} selected, ${run.length} would run, ${fresh.length} fresh`,
+      );
+      for (const gate of run) {
+        const marker = gate.heavy ? 'RUN[heavy]' : 'RUN';
+        writeLine(`  ${marker.padEnd(10)} ${gate.id}  ${gate.title}`);
+      }
+      for (const gate of fresh) {
+        writeLine(`  ${'FRESH'.padEnd(10)} ${gate.id}`);
+      }
       return 0;
     }
     const state = options.noCache ? undefined : loadGateState(root);

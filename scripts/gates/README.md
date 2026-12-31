@@ -10,12 +10,16 @@ passed blocks stay skipped until one of their inputs actually changes.
 ## Commands
 
 ```sh
-bun run gates                          # run all default gates, reuse fresh passes
+bun run gates                          # run all default gates (operator/CI; reuse fresh passes)
+bun run gates plan --affected          # show selected gates without running them
+bun run gates --affected               # only gates/specs in the impact radius of uncommitted changes
+bun run gates --since origin/main      # branch changes since merge-base + working tree (implies --affected)
+bun run gates --scope apps/server/src  # limit changed paths to your own scope (implies --affected)
+bun run gates --only test:scripts      # run one gate/group/glob
 bun run gates --force                  # run every selected gate even if cached
 bun run gates --no-cache               # ignore cache, do not write state
 bun run gates --keep-going             # run all gates even after a failure
 bun run gates --plain                  # plain line output (no live progress UI)
-bun run gates --affected               # only gates/specs in the impact radius of uncommitted changes
 bun run gates status                   # fresh / stale / failed / never per gate
 bun run gates list                     # gate ids, groups and commands
 bun run gates reset                    # clear cached results
@@ -24,6 +28,14 @@ bun run gates reset --only typecheck   # clear selected cached results
 
 `bun run check` is now an alias for `bun run gates`. Gates never modify files;
 run `bun run lint:fix:safe` separately when you want Biome's safe fixes.
+
+**Agents during implementation:** use only scoped gates — `--affected`, `--since <ref>`,
+`--scope <path>`, `--only <selectors>`, and `plan` to inspect them. Heavy `check:build`/e2e gates
+are skipped by `--affected` unless explicitly selected (`--include-heavy` or `--only`). Do not run
+plain `bun run gates`, `--force`, `--no-cache`, `check:build` or `test:e2e` on each step; the
+operator runs the full gate suite before pushing/releasing and CI runs it on every change. After a
+failure, fix the gate and rerun only the printed `bun run gates --only <gate-id>` command; passed
+gates stay fresh. Never delete `.cache/gates/state.json` to force progress.
 
 ## Selecting and skipping blocks
 
@@ -57,14 +69,15 @@ structure/ownership, `docs:check`, `skills:check`); heavy lint, typecheck, check
 run in `bun run gates` and CI, not on commit. The hook unsets Git's repository-local `GIT_*`
 variables so test repositories and source operations spawned inside a hook resolve their own
 repository. Commit-msg validates changed-area docs review. `bun run release` runs
-`bun run gates --plain` as a preflight before rewriting version files sets
-`HARNESYS_RELEASE_COMMIT=1` on its mechanical version commit (the hook no longer runs gates). There is deliberately no pre-push gate hook because `bun run release`
-creates the commit and tag before pushing; a failure before the release commit restores the
-rewritten version files. Use `--force` only when you deliberately distrust the cache, not as a
-normal pre-release step. Test gates pass `--timeout=30000` to Bun so CPU contention from parallel
-gates does not turn slow SQLite setup into flaky hook timeouts. Release-version fields in the
-five versioned JSON files, `Cargo.toml` and `Cargo.lock` are normalized out of gate fingerprints,
-so a version bump does not invalidate every gate on the next run.
+`bun run gates --plain` as a preflight before rewriting version files; the release commit uses
+the docs-only pre-commit hook like any other commit (there is no heavy gate work in the hook).
+There is deliberately no pre-push gate hook because `bun run release` creates the commit and tag
+before pushing; a failure before the release commit restores the rewritten version files. Use
+`--force` only when you deliberately distrust the cache, not as a normal pre-release step. Test
+gates pass `--timeout=30000` to Bun so CPU contention from parallel gates does not turn slow
+SQLite setup into flaky timeouts. Release-version fields in the five versioned JSON files,
+`Cargo.toml` and `Cargo.lock` are normalized out of gate fingerprints, so a version bump does not
+invalidate every gate on the next run.
 
 ## Affected-only run (`--affected`)
 
@@ -73,6 +86,18 @@ changes (`git diff HEAD` plus untracked files), builds the same weighted
 dependency radius as `impact:diff`, and selects only the gates whose inputs or
 impacted specs can be affected. Editing a login flow therefore runs login specs
 and the affected workspace checks, not chat-settings tests.
+
+`--since <ref>` changes the comparison base to the merge-base of `<ref>` and
+`HEAD`, so committed branch work plus the working tree is covered (without
+including commits that landed on `<ref>` after the branch forked). `--scope
+<path>` restricts the changed paths to a repo-relative prefix; both imply
+`--affected`. Heavy gates (`check:build`, optional e2e) are skipped by
+`--affected` unless explicitly named with `--only` or `--include-heavy`, so a
+small code edit does not compile and smoke-test every binary. `plan` (or
+`--dry-run`) prints the selected gates and fresh/run status without executing
+them. Deleted code files select test groups in the affected workspace in
+addition to lint/typecheck, since importers cannot be resolved from a deleted
+file.
 
 - **lint** gates are selected from directly changed files only (unaffected
   workspaces are not linted just because a consumer file is in the radius).
@@ -104,6 +129,27 @@ progress bar with `done/total` and percent, elapsed time, counters
 `done / run / left / fail` columns, and the active/recent gate list (or the full
 gate checklist when it fits on screen). `--plain` or `CI=1` switches to plain
 line output.
+
+## Multi-agent coordination and heavy gates
+
+Several agents may run gates at once. Three mechanisms keep that from
+overloading the machine and losing work:
+
+- **Global slots.** Every gate process acquires a slot from a shared directory
+  in the git common dir (`.git/harnesys-gates/slots`). The limit defaults to
+  `min(4, cpus)` across all worktrees and is configurable with
+  `HARNESYS_GATE_SLOTS=<n>`.
+- **Same-gate reuse.** A per-gate lock serializes identical gate ids in one
+  worktree; a waiting run reloads state after the lock and reuses the first
+  pass if its inputs are fresh instead of executing the same command twice.
+- **Merged state writes.** `.cache/gates/state.json` is updated under a lock by
+  reloading and merging the latest entries, so concurrent runs do not clobber
+  each other's fresh passes. Stale locks from dead processes are reclaimed via
+  PID checks and atomic rename/removal.
+
+Gates marked `heavy` (`check:build` and optional `test:e2e`) are queued after
+fast gates, run one at a time across processes via the shared `heavy` lock, and
+are skipped by `--affected` unless explicitly selected.
 
 The default is **fail-fast**. On the first failing gate:
 

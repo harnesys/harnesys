@@ -8,9 +8,6 @@ const COMMON_INPUTS: readonly InputSpec[] = [
   { path: 'bun.lock' },
   { path: 'bunfig.toml' },
   { path: 'tsconfig.json' },
-  { path: 'scripts/gates.ts' },
-  { path: 'scripts/gates' },
-  { path: 'scripts/impact' },
 ];
 
 const DISCOVERED_TEST_IGNORE = ['templates/', 'packages/create-addon/template/'];
@@ -415,6 +412,7 @@ const createCheckGates = (index: RepoIndex, root: string): GateDefinition[] => [
     group: 'check',
     title: 'compile host/web/cli, smoke compiled host, and build sdk + webui client',
     command: ['bun', 'run', 'check:build'],
+    heavy: true,
     inputs: withCommonInputs([
       { path: 'scripts/check-build.ts' },
       { path: 'scripts/check-compiled-host.ts' },
@@ -548,6 +546,7 @@ const createOptionalGates = (): GateDefinition[] => [
     title: 'Playwright e2e suite',
     command: ['bun', 'run', 'test:e2e'],
     optional: true,
+    heavy: true,
     inputs: withCommonInputs([
       { path: 'apps/server' },
       { path: 'apps/webui' },

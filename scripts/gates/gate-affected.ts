@@ -4,6 +4,7 @@ export interface AffectedInput {
   readonly changedPaths: readonly string[];
   readonly impactedPaths: readonly string[];
   readonly impactedSpecs: readonly string[];
+  readonly deletedPaths?: readonly string[];
 }
 
 export interface AffectedSelection {
@@ -72,8 +73,13 @@ export const selectAffectedGates = (
   gates: readonly GateDefinition[],
   affected: AffectedInput,
 ): AffectedSelection => {
-  const directAll = coverageOf(affected.changedPaths);
-  const directNonCode = coverageOf(affected.changedPaths.filter((path) => !isCodeFile(path)));
+  const deletedPaths = affected.deletedPaths ?? [];
+  const directAll = coverageOf([...affected.changedPaths, ...deletedPaths]);
+  const directNonCode = coverageOf([
+    ...affected.changedPaths.filter((path) => !isCodeFile(path)),
+    ...deletedPaths,
+  ]);
+  const deletedCoverage = coverageOf(deletedPaths);
   const combinedPaths = [
     ...new Set([
       ...affected.changedPaths,
@@ -98,7 +104,10 @@ export const selectAffectedGates = (
     for (const input of gate.inputs) {
       const hit = isLint
         ? inputCovers(input, directAll, directNonCode)
-        : inputCovers(input, combinedAll, combinedNonCode);
+        : input.kind === 'non-code' && deletedPaths.length > 0
+          ? inputCovers(input, combinedAll, combinedNonCode) ||
+            covers(deletedCoverage, normalizePath(input.path))
+          : inputCovers(input, combinedAll, combinedNonCode);
       if (!hit) {
         continue;
       }

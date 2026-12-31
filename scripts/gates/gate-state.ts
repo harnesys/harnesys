@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DependencyResolver } from './gate-deps.ts';
+import { withStateLock } from './gate-locks.ts';
 import {
   computeFingerprint,
   gateSignature,
@@ -39,6 +40,29 @@ export const saveGateState = (root: string, state: GateStateFile): void => {
 
 export const clearGateState = (root: string): void => {
   rmSync(stateFilePath(root), { force: true });
+};
+
+/**
+ * Update one gate entry under a lock, merging with the latest on-disk state
+ * so concurrent runs do not clobber each other's fresh results.
+ */
+export const updateGateStateEntry = async (
+  root: string,
+  gateId: string,
+  entry: (current: GateStateEntry | undefined) => GateStateEntry,
+  memoryState?: GateStateFile,
+): Promise<GateStateEntry> => {
+  return withStateLock(root, () => {
+    const current = loadGateState(root);
+    const previous = current.gates[gateId];
+    const next = entry(previous);
+    current.gates[gateId] = next;
+    saveGateState(root, current);
+    if (memoryState !== undefined) {
+      memoryState.gates[gateId] = next;
+    }
+    return next;
+  });
 };
 
 export interface FingerprintContext {

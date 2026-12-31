@@ -14,6 +14,11 @@ export interface GateDefinition {
   readonly inputs: readonly InputSpec[];
   readonly optional?: boolean;
   /**
+   * Heavy gates (compile/build/e2e) are queued after fast gates and run
+   * exclusively across concurrent gate processes.
+   */
+  readonly heavy?: boolean;
+  /**
    * Files whose static import closure is part of the fingerprint.
    * Used by test groups so a test group is invalidated when any module it
    * reaches changes, but not when an unrelated module changes.
