@@ -45,6 +45,8 @@ export interface WorkflowNodeInspectorProps {
   drillTargets?: readonly WorkflowDrillTarget[];
   orgId?: string;
   readOnly?: boolean;
+  readOnlyNotice?: ReactNode;
+  deleteTitle?: string;
   onChange: (node: WorkflowNode) => void;
   onDelete: () => void;
   onDrill?: (step: WorkflowDrillStep) => void;
@@ -61,6 +63,8 @@ export function WorkflowNodeInspector({
   drillTargets,
   orgId,
   readOnly = false,
+  readOnlyNotice,
+  deleteTitle,
   onChange,
   onDelete,
   onDrill,
@@ -118,6 +122,19 @@ export function WorkflowNodeInspector({
     );
   }
   const nestedTargets = drillTargets ?? [];
+  let readOnlyBox: ReactNode = null;
+  if (readOnlyNotice !== undefined) {
+    readOnlyBox = readOnlyNotice;
+  } else if (readOnly) {
+    readOnlyBox = (
+      <p
+        className="mx-3 mt-2 shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 leading-snug dark:text-amber-300"
+        data-testid="workflow-node-readonly-notice"
+      >
+        This workflow is archived and read-only. Restore it before editing nodes.
+      </p>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-node-inspector">
       <header className="flex shrink-0 items-start gap-2 border-border border-b px-3 py-2.5">
@@ -157,7 +174,7 @@ export function WorkflowNodeInspector({
           variant="ghost"
           size="icon-xs"
           aria-label="Delete node"
-          title={readOnly ? 'Restore this workflow to edit' : 'Delete node'}
+          title={deleteTitle ?? (readOnly ? 'Restore this workflow to edit' : 'Delete node')}
           className="text-muted-foreground hover:text-destructive"
           disabled={readOnly}
           onClick={onDelete}
@@ -193,14 +210,7 @@ export function WorkflowNodeInspector({
           </div>
         </div>
       ) : null}
-      {readOnly ? (
-        <p
-          className="mx-3 mt-2 shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 leading-snug dark:text-amber-300"
-          data-testid="workflow-node-readonly-notice"
-        >
-          This workflow is archived and read-only. Restore it before editing nodes.
-        </p>
-      ) : null}
+      {readOnlyBox}
       {issues.map((issue, index) => (
         <p
           key={`${index}-${issue.message}`}

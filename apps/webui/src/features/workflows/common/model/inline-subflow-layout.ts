@@ -50,6 +50,8 @@ export interface WorkflowInlineGraphPlan {
 interface PlanContext {
   catalog: WorkflowSubflowCatalog | undefined;
   collapsed: ReadonlySet<string>;
+  expanded: ReadonlySet<string>;
+  expandByDefault: boolean;
   maxDepth: number;
   rankdir: WorkflowRankdir;
   spacing: WorkflowLayoutSpacing | undefined;
@@ -175,6 +177,16 @@ function expandedResolution(
   };
 }
 
+function isInlinePathExpanded(context: PlanContext, inlineId: string): boolean {
+  if (context.collapsed.has(inlineId)) {
+    return false;
+  }
+  if (context.expanded.has(inlineId)) {
+    return true;
+  }
+  return context.expandByDefault;
+}
+
 function resolveSubflowNode(
   node: SubflowNode,
   path: readonly string[],
@@ -222,7 +234,7 @@ function resolveSubflowNode(
     );
   }
   const inlineId = workflowInlineNodeId(path, node.id);
-  if (context.collapsed.has(inlineId)) {
+  if (!isInlinePathExpanded(context, inlineId)) {
     return {
       info: {
         workflowId: node.workflowId,
@@ -300,6 +312,8 @@ export function prepareWorkflowInlinePlan(input: WorkflowInlineInput): WorkflowI
   const context: PlanContext = {
     catalog: input.catalog,
     collapsed: new Set(input.collapsed ?? []),
+    expanded: new Set(input.expanded ?? []),
+    expandByDefault: input.expandByDefault !== false,
     maxDepth: input.maxDepth ?? WORKFLOW_INLINE_MAX_DEPTH,
     rankdir: input.rankdir ?? 'LR',
     spacing: input.spacing,

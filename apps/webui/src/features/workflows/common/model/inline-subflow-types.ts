@@ -113,8 +113,12 @@ export interface WorkflowInlineInput {
   /** Live drag overrides for direct root nodes (action-handle coordinates). */
   positions?: Readonly<Record<string, WorkflowPoint>>;
   catalog?: WorkflowSubflowCatalog;
-  /** Subflow node keys collapsed by the user (default: expanded when available). */
+  /** Subflow node keys collapsed by the user (explicit collapse beats expansion). */
   collapsed?: readonly string[];
+  /** Subflow node keys expanded by the user. */
+  expanded?: readonly string[];
+  /** Expand available subflows that are not in `collapsed` (default: true). */
+  expandByDefault?: boolean;
   maxDepth?: number;
   /** Current workflow id, used to detect recursive subflows at the root. */
   rootWorkflowId?: string;

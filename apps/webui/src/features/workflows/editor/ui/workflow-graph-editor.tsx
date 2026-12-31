@@ -15,7 +15,9 @@ import {
   RUN_GRAPH_MIN_ZOOM,
 } from '@/features/workflows/runs/model/run-viewport';
 import type { WorkflowGraphEditorLiveInput } from '../model/use-workflow-editor-live-view';
+import { availableWorkflowVariables } from '../model/workflow-editor-model';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
+import { resolveWorkflowInlineSpec } from '../model/workflow-inline-spec';
 import { useWorkflowGraphEditor } from './use-workflow-graph-editor';
 import { WorkflowGraphEditorStage } from './workflow-graph-editor-stage';
 import { WorkflowGraphSidePanel } from './workflow-graph-side-panel';
@@ -218,11 +220,27 @@ function WorkflowGraphEditorInner({
     lastFocusedRef.current = focusActiveNode(liveActiveNodeId) ? liveFocusKey : null;
   }, [focusActiveNode, liveActiveNodeId, liveFocusKey]);
   const subflowsAvailable = currentGraph.nodes.some((node) => node.type === 'subflow');
+  const inlineNodeSpec =
+    inlineNodeSelection === undefined
+      ? null
+      : resolveWorkflowInlineSpec({
+          spec,
+          graph: currentGraph,
+          ...(subflowCatalog === undefined ? {} : { catalog: subflowCatalog }),
+          path: inlineNodeSelection.node.path,
+        });
+  const inlineVariables =
+    inlineNodeSpec === null ? [] : availableWorkflowVariables(inlineNodeSpec, []);
   const inlineInspector =
     inlineNodeSelection === undefined && inlineEdgeSelection === undefined ? undefined : (
       <WorkflowInlineInspector
         {...(inlineNodeSelection === undefined ? {} : { selection: inlineNodeSelection })}
         {...(inlineEdgeSelection === undefined ? {} : { edgeSelection: inlineEdgeSelection })}
+        {...(inlineNodeSpec === null ? {} : { nodeSpec: inlineNodeSpec })}
+        variables={inlineVariables}
+        agents={agents}
+        workflowOptions={workflowOptions}
+        orgId={orgId}
         {...(onOpenWorkflow === undefined ? {} : { onOpenSubflow: onOpenWorkflow })}
         onClose={editor.clearSelection}
       />

@@ -39,6 +39,7 @@ import {
   resolveWorkflowValidationIssueLocation,
   scopeWorkflowIssuesToGraph,
 } from '../model/workflow-validation';
+import { useWorkflowInlinePreview } from './use-workflow-inline-preview';
 import { WORKFLOW_GRAPH_DND_TYPE } from './workflow-graph-node-toolbar';
 export interface UseWorkflowGraphEditorInput {
   workflowId?: string;
@@ -69,7 +70,6 @@ export function useWorkflowGraphEditor({
   const [mode, setModeState] = useState<'canvas' | 'json'>('canvas');
   const [rankdir, setRankdir] = useState<WorkflowRankdir>('LR');
   const [dragPositions, setDragPositions] = useState<Record<string, WorkflowPoint>>({});
-  const [collapsedByGraph, setCollapsedByGraph] = useState<Record<string, string[]>>({});
   useEffect(() => {
     if (workflowGraphAtPath(spec, drillPath) === null) {
       setDrillPath([]);
@@ -80,6 +80,8 @@ export function useWorkflowGraphEditor({
   const drillKey = drillPathKey(drillPath);
   const currentGraph = workflowGraphAtPath(spec, drillPath) ?? spec.graph;
   const currentIssues = scopeWorkflowIssuesToGraph(spec, issues, drillPath, currentGraph);
+  const { preview, toggleInlineSubflow, expandAllSubflows, collapseAllSubflows } =
+    useWorkflowInlinePreview(drillKey);
   const liveView = useWorkflowEditorLiveView({
     spec,
     drillPath,
@@ -92,7 +94,9 @@ export function useWorkflowGraphEditor({
     useSavedPositions: true,
     ...(subflowCatalog === undefined ? {} : { catalog: subflowCatalog }),
     ...(workflowId === undefined ? {} : { rootWorkflowId: workflowId }),
-    collapsed: collapsedByGraph[drillKey] ?? [],
+    collapsed: preview.collapsed,
+    expanded: preview.expanded,
+    expandByDefault: preview.expandAll,
     issues: currentIssues,
     selectedNodeId,
     overlays: liveView.overlays,
@@ -132,28 +136,6 @@ export function useWorkflowGraphEditor({
   const selectEdge = (edgeId: string | null) => {
     setSelectedEdgeId(edgeId);
     setSelectedNodeId(null);
-  };
-  const setGraphCollapsed = (update: (current: string[]) => string[]) => {
-    setCollapsedByGraph((previous) => ({
-      ...previous,
-      [drillKey]: update(previous[drillKey] ?? []),
-    }));
-  };
-  const toggleInlineSubflow = (path: string) => {
-    setGraphCollapsed((current) =>
-      current.includes(path) ? current.filter((key) => key !== path) : [...current, path],
-    );
-  };
-  const expandAllSubflows = () => {
-    setGraphCollapsed(() => []);
-  };
-  const collapseAllSubflows = () => {
-    const ids = canvas.model.nodes
-      .filter(
-        (entry) => entry.node.type === 'subflow' && entry.subflow?.availability === 'available',
-      )
-      .map((entry) => entry.id);
-    setGraphCollapsed((current) => [...new Set([...current, ...ids])]);
   };
   useEffect(() => {
     if (canvas.focus.focusGroupId === null) {

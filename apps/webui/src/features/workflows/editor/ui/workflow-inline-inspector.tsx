@@ -1,4 +1,4 @@
-import type { WorkflowNode } from '@harnesys/contracts';
+import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import { ArrowLeftIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
 import {
   type WorkflowInlineEdgeSelection,
@@ -6,10 +6,17 @@ import {
   workflowNodeAppearance,
 } from '@/features/workflows/common';
 import { Button } from '@/shared/ui/button';
+import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
+import { WorkflowNodeInspector } from './workflow-node-inspector';
 
 export interface WorkflowInlineInspectorProps {
   selection?: WorkflowInlineSelection;
   edgeSelection?: WorkflowInlineEdgeSelection;
+  nodeSpec?: WorkflowSpec | null;
+  variables?: readonly string[];
+  agents?: readonly WorkflowAgentOption[];
+  workflowOptions?: readonly WorkflowOption[];
+  orgId?: string;
   onOpenSubflow?: (workflowId: string, versionId?: string) => void;
   onClose: () => void;
 }
@@ -27,15 +34,68 @@ function openDisabled(
 export function WorkflowInlineInspector({
   selection,
   edgeSelection,
+  nodeSpec,
+  variables,
+  agents,
+  workflowOptions,
+  orgId,
   onOpenSubflow,
   onClose,
 }: WorkflowInlineInspectorProps) {
-  const node = selection?.node;
-  const edge = edgeSelection?.edge;
   const openWorkflowId = edgeSelection?.openWorkflowId ?? selection?.openWorkflowId ?? null;
   const openVersionId = edgeSelection?.openVersionId ?? selection?.openVersionId;
   const subflowName =
     edgeSelection?.subflowName ?? selection?.subflowName ?? selection?.subflowId ?? 'subflow';
+  const canOpen =
+    openWorkflowId !== null &&
+    onOpenSubflow !== undefined &&
+    !openDisabled(openWorkflowId, selection);
+  if (selection !== undefined && nodeSpec !== undefined && nodeSpec !== null) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-inline-inspector">
+        <WorkflowNodeInspector
+          node={selection.node.node}
+          spec={nodeSpec}
+          variables={variables ?? []}
+          agents={agents ?? []}
+          workflowOptions={workflowOptions ?? []}
+          issues={[]}
+          {...(orgId === undefined ? {} : { orgId })}
+          readOnly
+          deleteTitle="Read-only preview"
+          readOnlyNotice={
+            <div
+              className="mx-3 mt-2 flex shrink-0 items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 leading-snug dark:text-amber-300"
+              data-testid="workflow-inline-readonly-notice"
+            >
+              <span className="min-w-0 flex-1">
+                Preview of <span className="font-medium">{subflowName}</span>. Open it to edit this
+                step.
+              </span>
+              {canOpen ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="h-6 shrink-0 gap-1 px-1.5 text-[10px]"
+                  data-testid="workflow-inline-open-subflow"
+                  onClick={() => onOpenSubflow?.(openWorkflowId, openVersionId)}
+                >
+                  <ExternalLinkIcon className="size-3" />
+                  Open
+                </Button>
+              ) : null}
+            </div>
+          }
+          onChange={() => {}}
+          onDelete={() => {}}
+          onClose={onClose}
+        />
+      </div>
+    );
+  }
+  const node = selection?.node;
+  const edge = edgeSelection?.edge;
   const appearance = node === undefined ? null : workflowNodeAppearance(node.node.type);
   const title = node === undefined ? 'Subflow edge' : (node.node.label ?? node.node.id);
   return (
@@ -64,8 +124,8 @@ export function WorkflowInlineInspector({
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-xs">
         <div className="rounded-lg border border-border/70 bg-muted/30 p-2.5 text-[11px] text-muted-foreground leading-relaxed">
           This {node === undefined ? 'edge' : 'node'} belongs to the inline preview of{' '}
-          <span className="font-medium text-foreground">{subflowName}</span>. Editing the parent
-          definition is disabled; open the subflow to change its steps.
+          <span className="font-medium text-foreground">{subflowName}</span>. Open the subflow to
+          inspect or change its steps.
         </div>
         <dl className="flex flex-col gap-1.5">
           {node === undefined ? (
@@ -81,18 +141,6 @@ export function WorkflowInlineInspector({
               <InlineFact label="Node" value={node.node.id} mono />
               <InlineFact label="Type" value={appearance?.label ?? node.node.type} />
               <InlineFact label="Path" value={node.id} mono />
-              {node.subflow?.workflowName === undefined ? null : (
-                <InlineFact label="Workflow" value={node.subflow.workflowName} />
-              )}
-              {node.subflow?.workflowId === undefined ? null : (
-                <InlineFact label="Workflow id" value={node.subflow.workflowId} mono />
-              )}
-              {node.subflow?.childNodeCount === undefined ? null : (
-                <InlineFact label="Nodes" value={String(node.subflow.childNodeCount)} />
-              )}
-              {node.subflow?.message === undefined ? null : (
-                <InlineFact label="Status" value={node.subflow.message} />
-              )}
               <DecisionNodeFacts node={node.node} />
               <LlmNodeFacts node={node.node} />
             </>
@@ -103,11 +151,7 @@ export function WorkflowInlineInspector({
           size="sm"
           variant="outline"
           className="w-full"
-          disabled={
-            openWorkflowId === null ||
-            onOpenSubflow === undefined ||
-            openDisabled(openWorkflowId, selection)
-          }
+          disabled={!canOpen}
           data-testid="workflow-inline-open-subflow"
           onClick={() => {
             if (openWorkflowId !== null) {
