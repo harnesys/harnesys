@@ -143,7 +143,7 @@ Connect sessions, OAuth callbacks, public launch pages, and app webhooks are in 
 
 ## MCP servers
 
-`McpController` uses `OrgAccessGuard`; `reload`, server upsert/remove, state, and restart also require `OrgUpdateGuard`. `ListOrgMcpResponse` (`GET /orgs/:orgId/mcp`) lists live servers with `serverId`, `transport` (`stdio`/`http`/`sse`), `connected`, `toolCount`, `tools[]`, `resources[]`. Config responses add `enabled`, transport fields (`command`, `args`, `env` for stdio; `url`, `headers` for http/sse), `lastCheck?`, `origin` (`org` or plugin with name/status/inert reason), `disabledByUser?`, and `requiredGrant?`.
+`McpController` uses `OrgAccessGuard`; `reload`, server upsert/remove, state, and restart also require `OrgUpdateGuard`. `ListOrgMcpResponse` (`GET /orgs/:orgId/mcp`) lists live servers (connected or failed to start) with `serverId`, `transport` (`stdio`/`http`/`sse`), `connected`, `toolCount`, `tools[]`, `resources[]`, and optional `error` when not connected. Config responses add `enabled`, transport fields (`command`, `args`, `env` for stdio; `url`, `headers` for http/sse), `lastCheck?`, runtime `error?`, `origin` (`org` or plugin with name/status/inert reason), `disabledByUser?`, and `requiredGrant?`.
 
 | Method | Path | Key inputs | Response |
 | --- | --- | --- | --- |

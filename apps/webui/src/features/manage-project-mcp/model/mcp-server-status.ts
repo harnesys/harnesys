@@ -8,17 +8,24 @@ export function pluginServerTitle(serverId: string, pluginName: string): string 
 export function pluginServerPointer(serverId: string, pluginName: string): string {
   return pluginServerTitle(serverId, pluginName);
 }
+function clipReason(error: string): string {
+  return error.length > OFFLINE_REASON_MAX_CHARS
+    ? `${error.slice(0, OFFLINE_REASON_MAX_CHARS - 1)}…`
+    : error;
+}
 export function lastCheckFailureReason(server: ProjectMcpConfigServer): string | undefined {
   const check = server.lastCheck;
   if (check === undefined || check.connected || !server.enabled || server.connected) {
     return undefined;
   }
   const error = check.error ?? 'probe failed';
-  const clipped =
-    error.length > OFFLINE_REASON_MAX_CHARS
-      ? `${error.slice(0, OFFLINE_REASON_MAX_CHARS - 1)}…`
-      : error;
-  return `last check ${new Date(check.at).toLocaleString()}: ${clipped}`;
+  return `last check ${new Date(check.at).toLocaleString()}: ${clipReason(error)}`;
+}
+export function runtimeFailureReason(server: ProjectMcpConfigServer): string | undefined {
+  if (!server.enabled || server.connected || server.error === undefined || server.error === '') {
+    return undefined;
+  }
+  return clipReason(server.error);
 }
 export function serverSummary(
   server: ProjectMcpConfigServer,
@@ -43,8 +50,8 @@ export function serverSummary(
   if (origin.kind === 'plugin' && origin.status !== 'native' && statusChip) {
     return `${origin.status} · see plugin diagnostics`;
   }
-  const reason = lastCheckFailureReason(server);
-  return `${server.toolCount} ${server.toolCount === 1 ? 'tool' : 'tools'}${live?.resources.length ? ` · ${live.resources.length} resources` : ''}${!server.enabled ? ' · disabled in mcp.json' : ''}${reason !== undefined ? ` · ${reason}` : ''}`;
+  const reason = runtimeFailureReason(server) ?? lastCheckFailureReason(server);
+  return `${server.toolCount} ${server.toolCount === 1 ? 'tool' : 'tools'}${live?.resources?.length ? ` · ${live.resources.length} resources` : ''}${!server.enabled ? ' · disabled in mcp.json' : ''}${reason !== undefined ? ` · ${reason}` : ''}`;
 }
 export function serverStatusHint(server: ProjectMcpConfigServer): string {
   if (server.disabledByUser) {
@@ -56,6 +63,10 @@ export function serverStatusHint(server: ProjectMcpConfigServer): string {
       return 'Waiting for one-time server approval — press Approve.';
     }
     return `Waiting for grant${server.requiredGrant ? `: ${server.requiredGrant}` : ''} — allow it in the Plugins tab.`;
+  }
+  const runtimeReason = runtimeFailureReason(server);
+  if (runtimeReason !== undefined) {
+    return `Offline — ${runtimeReason}.`;
   }
   const reason = lastCheckFailureReason(server);
   if (reason !== undefined) {

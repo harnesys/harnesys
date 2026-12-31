@@ -30,6 +30,8 @@ export interface McpServerInfo {
   connectedAt?: number;
   tools: McpServerToolInfo[];
   resources: McpResourceInfo[];
+  /** Current runtime start or vault-resolution failure; absent when connected. */
+  error?: string;
 }
 export interface McpRegistry {
   loadJson(json: CursorMcpJson): void | Promise<void>;

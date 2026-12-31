@@ -29,10 +29,17 @@ export interface PluginLspEntry {
   disabled: boolean;
 }
 
+export interface McpRuntimeError {
+  error: string;
+  transport: 'stdio' | 'http' | 'sse';
+}
+
 export interface PluginRuntimeBundle {
   entries: LoadedOrgPlugin[];
   skills: SkillRegistry;
   mcpJson: CursorMcpJson;
+  /** Enabled MCP servers skipped before launch (for example a missing vault key). */
+  mcpErrors?: Record<string, McpRuntimeError>;
   agents: PluginAgentEntry[];
   lspServers: PluginLspEntry[];
 }

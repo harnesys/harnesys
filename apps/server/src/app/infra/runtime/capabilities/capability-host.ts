@@ -15,14 +15,21 @@ import {
 } from 'harnesys';
 import type { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import type {
+  McpRuntimeError,
   PluginRuntimePort,
   PluginRuntimeSnapshot,
 } from '../../../domain/plugin/plugin-runtime.port.ts';
-import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import type { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { createOrgPluginView, type OrgPluginView } from '../org-plugin-view.ts';
 import type { OrgPluginWiring } from '../org-plugin-wiring.ts';
-import { emptyBundle, emptySkillsRegistry, hashString } from './capability-host.support.ts';
+import {
+  emptyBundle,
+  emptySkillsRegistry,
+  hashString,
+  mergeMcpServers,
+  orgSettingsOf,
+  packRegistrationsOf,
+} from './capability-host.support.ts';
 import { LiveSkillRegistry } from './live-skill-registry.ts';
 
 export interface CapabilityHostVersions {
@@ -85,6 +92,7 @@ export class CapabilityHost {
   private baseTools: ToolDefinition[] = [];
   private packRegistrations: PackRegistration[] = [];
   private settings: OrgSettings | undefined;
+  private mcpErrors: Record<string, McpRuntimeError> = {};
   private state?: CapabilityHostState;
   private operations: Promise<void> = Promise.resolve();
   private pendingOps = 0;
@@ -126,7 +134,11 @@ export class CapabilityHost {
     return this.serialize(async () => {
       this.assertOpen();
       await this.refreshState();
-      return await this.mcpRegistry.list();
+      return mergeMcpServers(
+        await this.mcpRegistry.list(),
+        this.mcpRegistry.failedServers(),
+        this.mcpErrors,
+      );
     });
   }
 
@@ -203,7 +215,7 @@ export class CapabilityHost {
     const packRev = this.deps.packRegistry?.revision() ?? 0;
     const sv = this.deps.orgSettings.version?.(this.orgId);
     const reuse = this.state !== undefined && sv !== undefined && sv === this.last.settings;
-    const settings = reuse ? this.settings : this.settingsOf();
+    const settings = reuse ? this.settings : orgSettingsOf(this.deps, this.orgId);
     const settingsKey = reuse
       ? this.versions.settings
       : hashString(JSON.stringify(settings ?? null));
@@ -252,6 +264,7 @@ export class CapabilityHost {
     const forceReload = flags.mcpReloadRequested;
     if (flags.pluginChanged) {
       this.view = createOrgPluginView(snap.bundle);
+      this.mcpErrors = snap.bundle.mcpErrors ?? {};
       await this.mcpRegistry.reconcile(snap.bundle.mcpJson, { forceReload });
       this.rebuildBaseTools();
       next.plugins = snap.versions.plugins;
@@ -269,7 +282,7 @@ export class CapabilityHost {
       next.skills = snap.versions.skills;
     }
     if (flags.packsChanged) {
-      this.packRegistrations = this.packRegistrationsOf();
+      this.packRegistrations = packRegistrationsOf(this.deps, this.hostPacks);
       next.packs = packRev;
       this.last.packs = packRev;
       this.last.host = this.hostGeneration;
@@ -330,19 +343,5 @@ export class CapabilityHost {
   private rebuildBaseTools(): void {
     this.baseTools = this.mcpRegistry.tools();
     this.baseRegistry = new Map(this.baseTools.map((tool) => [tool.name, tool] as const));
-  }
-
-  private packRegistrationsOf(): PackRegistration[] {
-    const addons =
-      this.deps.packRegistry?.registrations().filter((r) => !isHostWired(r.pack.name)) ?? [];
-    return [...this.hostPacks, ...addons];
-  }
-
-  private settingsOf(): OrgSettings | undefined {
-    try {
-      return this.deps.orgSettings.get(this.orgId);
-    } catch {
-      return undefined;
-    }
   }
 }

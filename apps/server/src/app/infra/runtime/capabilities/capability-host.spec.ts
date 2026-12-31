@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { GatedConnector, ORG, packOf, setup } from './capability-host.fixtures.ts';
+import type { McpConnection, McpServerConfig } from 'harnesys';
+import { FakeConnector, GatedConnector, ORG, packOf, setup } from './capability-host.fixtures.ts';
 
 describe('CapabilityHost live reconciliation', () => {
   test('skill changes are visible immediately through the live registry and reuse the base registry object', async () => {
@@ -67,6 +68,39 @@ describe('CapabilityHost live reconciliation', () => {
 
     await hosts.closeAll();
     expect(connector.closes).toHaveLength(2);
+  });
+
+  test('listMcp exposes failed server start errors and clears them after a successful restart', async () => {
+    let fail = true;
+    class FlakyConnector extends FakeConnector {
+      override async connect(config: McpServerConfig): Promise<McpConnection> {
+        if (fail) {
+          throw new Error('HTTP 401 Unauthorized');
+        }
+        return await super.connect(config);
+      }
+    }
+    const { plugins, hosts } = setup(new FlakyConnector());
+    plugins.setMcp(ORG, {
+      mcpServers: { api: { url: 'https://mcp.example.com/sse', type: 'sse' } },
+    });
+
+    expect(await hosts.listMcp(ORG)).toEqual([
+      {
+        serverId: 'api',
+        transport: 'sse',
+        connected: false,
+        tools: [],
+        resources: [],
+        error: 'HTTP 401 Unauthorized',
+      },
+    ]);
+
+    fail = false;
+    plugins.restartMcp(ORG);
+    const ok = await hosts.listMcp(ORG);
+    expect(ok).toMatchObject([{ serverId: 'api', connected: true }]);
+    expect(ok[0]?.error).toBeUndefined();
   });
 
   test('restartMcp reconnects unchanged server configs without plugin invalidation', async () => {

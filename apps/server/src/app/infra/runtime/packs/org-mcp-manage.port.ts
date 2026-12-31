@@ -86,6 +86,7 @@ export class OrgMcpManagePort implements McpManagePort {
         ...(row.connectedAt === undefined ? {} : { connectedAt: row.connectedAt }),
         toolCount: row.tools.length,
         tools: row.tools,
+        ...(row.error === undefined ? {} : { error: row.error }),
       });
     }
     return out;
@@ -239,6 +240,7 @@ function toOverview(
     toolCount: live?.tools.length ?? 0,
     tools: live?.tools ?? [],
     ...(row.lastCheck !== undefined ? { lastCheck: row.lastCheck } : {}),
+    ...(live?.error !== undefined ? { error: live.error } : {}),
   };
 }
 

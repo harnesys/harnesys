@@ -102,8 +102,8 @@ export function McpServerRow({
           }
         />
       )}
-      {live ? <LiveSections live={live} /> : null}
-      {!live ? (
+      {live?.connected ? <LiveSections live={live} /> : null}
+      {!live?.connected ? (
         <RowSection label="Live status">
           <p className="px-1 text-muted-foreground text-xs">{serverStatusHint(server)}</p>
         </RowSection>

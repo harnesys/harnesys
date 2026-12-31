@@ -126,14 +126,19 @@ function pushRequestedFallback(
   const liveServer = live.get(server.serverId);
   if (liveServer !== undefined) {
     const disconnected = !liveServer.connected;
+    let reason = 'connected mcp server does not expose this tool';
+    if (disconnected) {
+      reason =
+        liveServer.error !== undefined
+          ? `mcp server failed to start: ${liveServer.error}`
+          : 'mcp server is disconnected; reconnect it or restart the project runtime';
+    }
     explain.push({
       item: name,
       kind: 'tool',
       source,
       status: disconnected ? 'runtime-unavailable' : 'denied-by-universe',
-      reason: disconnected
-        ? 'mcp server is disconnected; reconnect it or restart the project runtime'
-        : 'connected mcp server does not expose this tool',
+      reason,
     });
     taken.add(name);
     return;

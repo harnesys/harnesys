@@ -22,6 +22,7 @@ export class GetOrgMcpUseCase {
         ...(tool.description !== undefined ? { description: tool.description } : {}),
       })),
       resources: server.resources,
+      ...(server.error !== undefined ? { error: server.error } : {}),
     }));
     return { servers };
   }

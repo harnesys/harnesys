@@ -234,6 +234,24 @@ export class McpRegistry implements McpRegistryPort {
   lastStartFailures(): Record<string, string> {
     return Object.fromEntries(this.#startFailures);
   }
+  failedServers(): McpServerInfo[] {
+    const out: McpServerInfo[] = [];
+    for (const [id, error] of this.#startFailures) {
+      if (this.#enabled.has(id)) {
+        continue;
+      }
+      const config = this.#configs.get(id);
+      out.push({
+        serverId: id,
+        transport: config?.transport.type ?? 'stdio',
+        connected: false,
+        tools: [],
+        resources: [],
+        error,
+      });
+    }
+    return out;
+  }
   async list(): Promise<McpServerInfo[]> {
     const out: McpServerInfo[] = [];
     for (const [id, entry] of this.#enabled) {

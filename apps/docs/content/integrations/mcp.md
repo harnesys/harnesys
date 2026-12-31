@@ -76,7 +76,7 @@ Server IDs are used in tool prefixes. Tool collisions between two servers are re
 - **HTTP** connects to a streamable HTTP endpoint at `url`. Plugin-origin HTTP/SSE servers require the `network` grant class.
 - **SSE** connects to the legacy Server-Sent Events endpoint, selected by `"type": "sse"` in `mcp.json` or `type: 'sse'` when connecting through the `mcp` tool or UI.
 
-A server is either connected and listed with its tools or skipped with a start failure recorded in the host log (`MCP server <id> failed to start`). The MCP settings page shows `connected` from the live runtime and `lastCheck` from the most recent health probe; `lastCheck.error` is the most recent failure reason. The `check` action resolves vault placeholders and reports `vault key "<key>" not found for server <id>` when a referenced secret is missing; plugin-origin servers with missing vault keys are skipped by the plugin runtime with an `mcp_vault_key_missing` diagnostic.
+A server is either connected and listed with its tools or listed as disconnected with `connected: false` and its current runtime `error` (start, transport, collision, or missing vault key); the same failure is recorded in the host log (`MCP server <id> failed to start`). The MCP settings page shows `connected` and `error` from the live runtime and `lastCheck` from the most recent health probe; `lastCheck.error` is the most recent probe failure reason. The `check` action resolves vault placeholders and reports `vault key "<key>" not found for server <id>` when a referenced secret is missing; plugin-origin servers with missing vault keys are skipped by the plugin runtime with an `mcp_vault_key_missing` diagnostic and a live `error`.
 
 ## Auth and secrets
 

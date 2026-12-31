@@ -38,6 +38,8 @@ function toProjectServer(server: McpConfigServer): ProjectMcpConfigServer {
     ...(server.headers !== undefined ? { headers: server.headers } : {}),
     connected: server.connected,
     toolCount: server.toolCount,
+    ...(server.lastCheck !== undefined ? { lastCheck: server.lastCheck } : {}),
+    ...(server.error !== undefined ? { error: server.error } : {}),
     origin:
       server.origin.kind === 'plugin'
         ? {
@@ -224,6 +226,7 @@ export function OrgMcpPane({ orgId }: { orgId: string }) {
                             description: tool.description ?? '',
                           })),
                           resources: [],
+                          ...(live.error !== undefined ? { error: live.error } : {}),
                         }
                       : undefined
                   }

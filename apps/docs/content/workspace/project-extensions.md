@@ -26,7 +26,7 @@ For MCP concepts, transports, configuration format, tool naming, and vault-backe
 
 Source skills are the lowest-priority tier: system (`5`) > organization (`4`) > host (`3`) > plugin (`2`) > source (`1`). A source skill with the same name as a higher-tier skill is listed and loaded under the higher-tier entry. Source skills enter the run registry only when `skillsSourceAutoLoad` is on (default `true`); `skillsPolicy: "open"` (default) makes every org-visible skill loadable, while `restricted` limits a run to the agent's `skills` allowlist. The full tier table, settings, and UI behavior are in [Skills overview](/skills/#skill-scopes) and [Organization skills](/skills/org/#enabling).
 
-MCP has one configuration layer: organization `mcp.json` entries plus plugin-contributed servers are merged for display and runtime, and per-agent `mcpServers` grants decide which server tools an agent may call. Reloading invalidates the plugin runtime and restarts MCP for the organization; restarting a single server restarts the MCP pool for that organization and then re-reads config.
+MCP has one configuration layer: organization `mcp.json` entries plus plugin-contributed servers are merged for display and runtime, and per-agent `mcpServers` grants decide which server tools an agent may call. Reloading invalidates the plugin runtime and restarts MCP for the organization; restarting a single server restarts the MCP pool for that organization and then re-reads config. When the runtime cannot start a server, the row shows `Offline — <error>` with the current runtime error instead of only a stale `lastCheck`.
 
 ## Managing from UI and files
 

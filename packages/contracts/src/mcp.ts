@@ -28,6 +28,7 @@ export const McpLiveServerSchema = z.object({
   toolCount: z.number().int().nonnegative(),
   tools: z.array(McpToolSummarySchema),
   resources: z.array(z.unknown()).default([]),
+  error: z.string().optional(),
 });
 export type McpLiveServer = z.infer<typeof McpLiveServerSchema>;
 
@@ -55,6 +56,7 @@ export const McpConfigServerSchema = z.object({
   connected: z.boolean(),
   toolCount: z.number().int().nonnegative(),
   lastCheck: McpLastCheckSchema.optional(),
+  error: z.string().optional(),
   origin: McpOriginSchema,
   disabledByUser: z.boolean().optional(),
   requiredGrant: z.string().optional(),

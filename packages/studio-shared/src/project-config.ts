@@ -23,6 +23,7 @@ export interface ProjectMcpServer {
   toolCount: number;
   tools: ProjectTool[];
   resources: ProjectMcpResource[];
+  error?: string;
 }
 export interface ProjectMcpLastCheck {
   at: number;
@@ -41,6 +42,7 @@ export interface ProjectMcpConfigServer {
   connected: boolean;
   toolCount: number;
   lastCheck?: ProjectMcpLastCheck;
+  error?: string;
   origin: ComponentOrigin;
   disabledByUser?: boolean;
   requiredGrant?: GrantClass;

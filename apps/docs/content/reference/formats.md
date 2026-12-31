@@ -37,7 +37,7 @@ Lint rules (`lintSkill`): body max 64,000 characters (warning above 20,000); `wh
 
 ### Org MCP configuration
 
-`<HARNESYS_HOME>/orgs/<orgId>/mcp.json` is `{ "mcpServers": { "<serverId>": entry } }`. Each entry has `command` (stdio) or `url` (remote), optional `args`, `env`, `type`, `headers`, `enabled`, and the host-maintained `lastCheck` (`{ at, connected, error? }`). `enabled: false` entries may omit command/url; otherwise an entry requires `command` or `url`. Transport is inferred as `stdio` when `command` is present, `sse` when `type === "sse"`, otherwise `http`.
+`<HARNESYS_HOME>/orgs/<orgId>/mcp.json` is `{ "mcpServers": { "<serverId>": entry } }`. Each entry has `command` (stdio) or `url` (remote), optional `args`, `env`, `type`, `headers`, `enabled`, and the host-maintained `lastCheck` (`{ at, connected, error? }`). `enabled: false` entries may omit command/url; otherwise an entry requires `command` or `url`. Transport is inferred as `stdio` when `command` is present, `sse` when `type === "sse"`, otherwise `http`. Runtime start and vault-resolution errors are returned as live `error` fields by `/orgs/:orgId/mcp` and `/config`; they are not written into `mcp.json`.
 
 ```json
 {
@@ -221,7 +221,7 @@ Lint rules (`lintSkill`): body max 64,000 characters (warning above 20,000); `wh
 
 ### Org MCP configuration
 
-`<HARNESYS_HOME>/orgs/<orgId>/mcp.json` is `{ "mcpServers": { "<serverId>": entry } }`. Each entry has `command` (stdio) or `url` (remote), optional `args`, `env`, `type`, `headers`, `enabled`, and the host-maintained `lastCheck` (`{ at, connected, error? }`). `enabled: false` entries may omit command/url; otherwise an entry requires `command` or `url`. Transport is inferred as `stdio` when `command` is present, `sse` when `type === "sse"`, otherwise `http`.
+`<HARNESYS_HOME>/orgs/<orgId>/mcp.json` is `{ "mcpServers": { "<serverId>": entry } }`. Each entry has `command` (stdio) or `url` (remote), optional `args`, `env`, `type`, `headers`, `enabled`, and the host-maintained `lastCheck` (`{ at, connected, error? }`). `enabled: false` entries may omit command/url; otherwise an entry requires `command` or `url`. Transport is inferred as `stdio` when `command` is present, `sse` when `type === "sse"`, otherwise `http`. Runtime start and vault-resolution errors are returned as live `error` fields by `/orgs/:orgId/mcp` and `/config`; they are not written into `mcp.json`.
 
 ```json
 {

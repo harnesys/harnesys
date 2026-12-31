@@ -38,7 +38,7 @@ The settings page has a desktop sidebar of groups and panes, a mobile drawer ope
 | Pane | What it configures | Details |
 | --- | --- | --- |
 | Skills | System, host, organization, plugin, and source skills in load priority, with enable/disable, create, install, shared skill editor for organization and personal skills (organization edits keep version history/diff/restore), and skill management. | [Organization skills](/skills/org/) · [Skills overview](/skills/) |
-| MCP | Organization MCP servers stored in `mcp.json`, shared by every agent, including server entries, tools, and connection status. | [MCP servers](/integrations/mcp/) |
+| MCP | Organization MCP servers stored in `mcp.json`, shared by every agent, including server entries, tools, live connection status, and the current runtime start error when a server is offline. | [MCP servers](/integrations/mcp/) |
 | Mode presets | Permission and pack presets that agents run as in the organization. | [Modes and mode presets](/agents/modes/) |
 | Memory | Model pins, triage rubric, and background passes shared by all agents in the organization. | [Organization memory](/knowledge/org-memory/) · [Memory overview](/knowledge/memory/) |
 | Content guard | Decision-model screening for untrusted content before agents read it, including scope, thresholds, tool coverage, trigger events, and per-agent/trigger/thread overrides. | [Content guard](/security/guard/) |

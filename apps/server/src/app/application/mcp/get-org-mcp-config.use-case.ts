@@ -78,10 +78,12 @@ function pluginServerKeys(disabled: PluginServerDisable[]): Set<string> {
 }
 
 function withLive(server: McpConfigServer, snap: McpServerInfo | undefined): McpConfigServer {
+  const error = server.enabled ? snap?.error : undefined;
   return {
     ...server,
     connected: server.enabled && (snap?.connected ?? false),
     toolCount: server.enabled ? (snap?.tools.length ?? 0) : 0,
+    ...(error !== undefined ? { error } : {}),
   };
 }
 
@@ -111,6 +113,7 @@ function pluginServerOf(
   const merged = bundle.mcpJson.mcpServers[serverId];
   const enabled = native && !disabledByUser;
   const snap = enabled ? live.get(serverId) : undefined;
+  const runtimeError = enabled ? (snap?.error ?? bundle.mcpErrors?.[serverId]?.error) : undefined;
   return {
     serverId,
     enabled,
@@ -118,6 +121,7 @@ function pluginServerOf(
     ...fieldsOf(merged, spec),
     connected: enabled && (snap?.connected ?? false),
     toolCount: enabled ? (snap?.tools.length ?? 0) : 0,
+    ...(runtimeError !== undefined ? { error: runtimeError } : {}),
     origin: {
       kind: 'plugin',
       pluginName: entry.record.name,

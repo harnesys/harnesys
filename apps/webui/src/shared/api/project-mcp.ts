@@ -55,6 +55,7 @@ export async function listProjectMcp(projectId: string): Promise<ProjectMcpRespo
       toolCount: server.toolCount,
       tools: server.tools.map((tool) => ({ name: tool.name, description: tool.description ?? '' })),
       resources: server.resources as McpResourceInfo[],
+      ...(server.error !== undefined ? { error: server.error } : {}),
     })),
   };
 }
@@ -82,6 +83,7 @@ function toProjectMcpConfigServer(server: McpConfigServer): ProjectMcpConfigServ
     connected: server.connected,
     toolCount: server.toolCount,
     ...(server.lastCheck !== undefined ? { lastCheck: server.lastCheck } : {}),
+    ...(server.error !== undefined ? { error: server.error } : {}),
     origin:
       server.origin.kind === 'plugin'
         ? {

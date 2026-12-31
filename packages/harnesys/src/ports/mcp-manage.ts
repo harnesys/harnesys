@@ -28,6 +28,7 @@ export interface McpServerOverview {
   toolCount: number;
   tools: McpToolInfo[];
   lastCheck?: McpLastCheck;
+  error?: string;
 }
 
 export interface McpManagePort {

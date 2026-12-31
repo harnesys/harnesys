@@ -19,6 +19,7 @@ import type { PluginInstallRecord } from '../../domain/plugin/plugin.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import type {
   LoadedOrgPlugin,
+  McpRuntimeError,
   PluginAgentEntry,
   PluginLspEntry,
   PluginRuntimeBundle,
@@ -42,6 +43,7 @@ import {
 interface PluginBaseBundle {
   entries: LoadedOrgPlugin[];
   mcpJson: CursorMcpJson;
+  mcpErrors: Record<string, McpRuntimeError>;
   agents: PluginAgentEntry[];
   lspServers: PluginLspEntry[];
 }
@@ -146,6 +148,7 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
       entries: base.entries,
       skills,
       mcpJson: base.mcpJson,
+      ...(Object.keys(base.mcpErrors).length > 0 ? { mcpErrors: base.mcpErrors } : {}),
       agents: base.agents,
       lspServers: base.lspServers,
     };
@@ -227,7 +230,13 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
       (key) => this.secrets.get(orgId, key),
       (message) => CONSOLE_LOGGER.warn(`[mcp] ${message}`),
     );
+    const mcpErrors: Record<string, McpRuntimeError> = {};
     for (const skip of resolvedVault.skipped) {
+      const entry = merged.mcp.mcpServers[skip.serverId];
+      mcpErrors[skip.serverId] = {
+        error: skip.error,
+        transport: mcpTransportOf(entry),
+      };
       onDiagnostic({
         level: 'error',
         code: 'mcp_vault_key_missing',
@@ -237,6 +246,7 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
     return {
       entries,
       mcpJson: resolvedVault.mcpJson,
+      mcpErrors,
       agents: composeAgents(
         entries,
         onDiagnostic,
@@ -268,4 +278,15 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
       return undefined;
     }
   }
+}
+
+function mcpTransportOf(entry: unknown): 'stdio' | 'http' | 'sse' {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    return 'http';
+  }
+  const row = entry as { command?: unknown; type?: unknown };
+  if (typeof row.command === 'string') {
+    return 'stdio';
+  }
+  return row.type === 'sse' ? 'sse' : 'http';
 }
