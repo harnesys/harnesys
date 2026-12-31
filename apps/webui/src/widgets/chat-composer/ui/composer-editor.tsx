@@ -19,7 +19,10 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { openSkillEditorDialog } from '@/features/manage-org-skills/model/open-skill-editor';
+import {
+  openCreateSkillDialog,
+  openSkillEditorDialog,
+} from '@/features/manage-org-skills/model/open-skill-editor';
 import { openPromptEditor } from '@/features/manage-prompts';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { isValidEntityRef } from '@/shared/lib/entity-kinds';
@@ -273,6 +276,14 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       },
       [editor, closePicker],
     );
+    const createSkill = useCallback(() => {
+      closePicker();
+      const orgId = latest.current.promptScope?.orgId ?? getActiveOrgId();
+      if (!orgId) {
+        return;
+      }
+      void openCreateSkillDialog(orgId);
+    }, [closePicker]);
     const editSkill = useCallback(
       (option: SkillOption) => {
         closePicker();
@@ -515,6 +526,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
                 loading={skills.loading}
                 anchor={picker.anchor}
                 onEdit={editSkill}
+                onCreate={createSkill}
                 onPick={pickSkill}
                 onClose={closePicker}
                 onEsc={escPicker}

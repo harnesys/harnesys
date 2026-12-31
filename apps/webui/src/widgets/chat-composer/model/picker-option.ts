@@ -1,9 +1,10 @@
+export type PickerOptionIconKind = 'skill' | 'prompt';
 export interface PickerOption {
   id: string;
   title: string;
   description: string;
   tags?: readonly string[];
-  icon?: 'skill' | 'prompt';
+  icon?: PickerOptionIconKind;
 }
 export interface PickerRowEdit {
   label: string;

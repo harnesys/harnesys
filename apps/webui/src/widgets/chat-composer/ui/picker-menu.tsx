@@ -6,6 +6,7 @@ import { Input } from '@/shared/ui/input';
 import {
   filterPickerOptions,
   type PickerOption,
+  type PickerOptionIconKind,
   type PickerRowEdit,
   type PickerStrings,
   pickerEmptyLine,
@@ -150,7 +151,7 @@ export interface PickerRowProps<T extends PickerOption> {
   onActive(): void;
   onPick(): void;
 }
-function PickerOptionIcon({ kind }: { kind: PickerOption['icon'] }) {
+function PickerOptionIcon({ kind }: { kind: PickerOptionIconKind | undefined }) {
   if (kind === 'skill') {
     return <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" />;
   }
