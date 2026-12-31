@@ -108,7 +108,7 @@ export const SuggestionMenu = forwardRef<SuggestionMenuHandle, SuggestionMenuPro
     );
     return (
       <div
-        className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
+        className="w-[30rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
         data-testid="suggestion-menu"
       >
         <ul ref={listRef} className="max-h-56 overflow-y-auto py-1">
@@ -119,11 +119,13 @@ export const SuggestionMenu = forwardRef<SuggestionMenuHandle, SuggestionMenuPro
                 <button
                   type="button"
                   data-active={isActive}
-                  className={`flex w-full items-start gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors ${isActive ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/60'}`}
+                  className={`grid w-full grid-cols-[8.5rem_minmax(0,1fr)] items-baseline gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors ${isActive ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/60'}`}
                   onMouseEnter={() => setActive(index)}
                   onClick={() => onSelect(command)}
                 >
-                  <span className="font-medium font-mono text-xs">/{command.name}</span>
+                  <span className="whitespace-nowrap font-medium font-mono text-xs">
+                    /{command.name}
+                  </span>
                   <span className="text-muted-foreground text-xs">{command.description}</span>
                 </button>
               </li>
