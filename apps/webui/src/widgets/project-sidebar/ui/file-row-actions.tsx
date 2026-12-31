@@ -100,30 +100,32 @@ export function FileRowMenuItems({
     <>
       <DropdownMenuGroup>
         {!isDir ? (
-          <DropdownMenuItem onClick={() => onOpen(fullPath)}>
-            <FileIcon className="size-3.5" />
-            Open
-          </DropdownMenuItem>
-        ) : null}
-        {!isDir ? (
-          <DropdownMenuItem
-            data-testid="file-content-guard-check"
-            onClick={() => {
-              const orgId = getActiveOrgId();
-              if (orgId === null) {
-                return;
-              }
-              void openGuardFileCheckDialog({
-                orgId,
-                projectId,
-                filePath: fullPath,
-                ...(worktreeId === undefined ? {} : { worktreeId }),
-              });
-            }}
-          >
-            <ShieldCheckIcon className="size-3.5" />
-            Check with Content guard
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem onClick={() => onOpen(fullPath)}>
+              <FileIcon className="size-3.5" />
+              Open
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              data-testid="file-content-guard-check"
+              onClick={() => {
+                const orgId = getActiveOrgId();
+                if (orgId === null) {
+                  return;
+                }
+                void openGuardFileCheckDialog({
+                  orgId,
+                  projectId,
+                  filePath: fullPath,
+                  ...(worktreeId === undefined ? {} : { worktreeId }),
+                });
+              }}
+            >
+              <ShieldCheckIcon className="size-3.5" />
+              Check with Content guard
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
         ) : null}
         <DropdownMenuItem onClick={() => onStartCreate('file', createParent)}>
           <FileIcon className="size-3.5" />
