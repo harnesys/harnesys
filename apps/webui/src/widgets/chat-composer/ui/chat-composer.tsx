@@ -217,6 +217,9 @@ function ChatComposerInner({
               ? `\n${payload.text}`
               : payload.text;
           editor.insertPlainText(separated);
+          if (payload.skills?.length) {
+            editor.insertSkills(payload.skills);
+          }
           editor.focus();
           return;
         }

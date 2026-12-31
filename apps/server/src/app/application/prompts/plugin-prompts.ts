@@ -63,6 +63,7 @@ function pluginPromptOf(
     name,
     description,
     summary,
+    skills: [],
     origin: { kind: 'plugin', pluginName: entry.record.name },
     canEdit: false,
     canDelete: false,

@@ -76,6 +76,8 @@ function UserSegmentImpl({
     !badges.some((badge) => badge.kind === 'skill') && clientEventId
       ? useSessionStore.getState().sentSkillsFor(clientEventId)
       : undefined;
+  const parsedSkills = badges.flatMap((badge) => (badge.kind === 'skill' ? [badge.name] : []));
+  const skillNames = parsedSkills.length > 0 ? parsedSkills : sidecarSkills;
   const [editing, setEditing] = useState(false);
   if (hidden) {
     return null;
@@ -166,6 +168,7 @@ function UserSegmentImpl({
               threadSeq={event.threadSeq}
               sendInput={sendInput}
               clientEventId={event.clientEventId}
+              skills={skillNames}
               onEdit={editable ? () => setEditing(true) : undefined}
             />
           ) : null}

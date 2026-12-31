@@ -89,6 +89,7 @@ export interface ComposerEditorHandle {
   insertEntity(entity: DraggedEntity, at?: number | null): void;
   insertPreviewElement(label: string, context: string, href?: string): void;
   insertPlainText(text: string, at?: number | null): void;
+  insertSkills(skills: readonly string[]): void;
   replacePlainText(text: string): void;
   setVoiceText(text: string): void;
   commitVoiceText(): void;
@@ -375,12 +376,33 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       },
       [editor],
     );
+    const insertSkills = useCallback(
+      (skills: readonly string[]) => {
+        if (latest.current.disabled || skills.length === 0) {
+          return;
+        }
+        const existing = new Set(serializeComposerDoc(editor.state.doc).skills);
+        for (const name of skills) {
+          if (existing.has(name) || !isValidEntityRef('skill', name)) {
+            continue;
+          }
+          existing.add(name);
+          insertInlineEntityAt(editor, editor.state.selection.from, {
+            kind: 'skill',
+            ref: name,
+            href: '',
+          });
+        }
+      },
+      [editor],
+    );
     const pickPrompt = useCallback(
       (option: PromptPickerOption) => {
         insertPlainText(option.prompt.description, pickerAt.current);
+        insertSkills(option.prompt.skills);
         closePicker();
       },
-      [insertPlainText, closePicker],
+      [insertPlainText, insertSkills, closePicker],
     );
     const editPrompt = useCallback(
       (option: PromptPickerOption) => {
@@ -447,6 +469,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         insertEntity,
         insertPreviewElement,
         insertPlainText,
+        insertSkills,
         replacePlainText,
         setVoiceText: (text: string) => applyVoiceRangeText(editor, text),
         commitVoiceText: () => commitVoiceRange(editor),
@@ -462,6 +485,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         insertEntity,
         insertPreviewElement,
         insertPlainText,
+        insertSkills,
         replacePlainText,
         posAtPoint,
         insertFileLinks,

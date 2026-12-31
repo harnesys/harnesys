@@ -7,7 +7,7 @@ import { ORG_SQLITE_MIGRATION_VERSIONS } from './org-migrations.ts';
 describe('0100_thread_message_ratings', () => {
   test('is the last SQLite migration and exists in Postgres', () => {
     expect(threadMessageRatings.THREAD_MESSAGE_RATINGS_VERSION).toBe('0100_thread_message_ratings');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0104_thread_search_fts');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0105_prompt_skills');
     expect(ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version)).toContain(
       '0100_thread_message_ratings',
     );

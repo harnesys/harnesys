@@ -68,6 +68,7 @@ describe('buildPluginPrompts', () => {
       id: 'plugin:demo:review',
       name: 'demo:review',
       summary: 'Review the change',
+      skills: [],
       origin: { kind: 'plugin', pluginName: 'demo' },
       canEdit: false,
       canDelete: false,

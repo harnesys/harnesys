@@ -9,6 +9,7 @@ export function toCustomPromptPublic(record: PromptRecord): Prompt {
     description: record.description,
     summary: derivePromptSummary(record.description),
     scope: record.scope,
+    skills: record.skills,
     origin: { kind: 'custom' },
     canEdit: true,
     canDelete: true,

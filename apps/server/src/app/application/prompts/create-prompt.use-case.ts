@@ -27,6 +27,7 @@ export class CreatePromptUseCase {
       name: request.body.name,
       description: request.body.description,
       scope,
+      skills: request.body.skills,
       createdAt: now,
       updatedAt: now,
     });

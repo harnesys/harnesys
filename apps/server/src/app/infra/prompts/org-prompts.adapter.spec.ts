@@ -43,21 +43,25 @@ describe('OrgPromptsAdapter', () => {
       name: 'review',
       description: 'Review this change',
       scope: { kind: 'agents', agentIds: ['agent-1'] },
+      skills: ['review', 'translate'],
       createdAt: now,
       updatedAt: now,
     });
     expect(created.scope).toEqual({ kind: 'agents', agentIds: ['agent-1'] });
+    expect(created.skills).toEqual(['review', 'translate']);
     expect((await adapter.list(orgId)).map((item) => item.name)).toEqual(['review']);
 
     const updated = await adapter.update(orgId, 'p1', {
       name: 'review-2',
       description: 'Updated prompt',
       scope: { kind: 'org' },
+      skills: ['review'],
       updatedAt: new Date().toISOString(),
     });
     expect(updated.name).toBe('review-2');
     expect(updated.scope).toEqual({ kind: 'org' });
     expect(updated.description).toBe('Updated prompt');
+    expect(updated.skills).toEqual(['review']);
 
     await adapter.delete(orgId, 'p1');
     expect(await adapter.list(orgId)).toEqual([]);
@@ -73,6 +77,7 @@ describe('OrgPromptsAdapter', () => {
       name: 'review',
       description: 'Review this change',
       scope: { kind: 'org' as const },
+      skills: [],
       createdAt: now,
       updatedAt: now,
     };

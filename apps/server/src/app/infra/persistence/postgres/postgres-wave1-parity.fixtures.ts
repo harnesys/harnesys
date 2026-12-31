@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: parity fixture enumerates every migrated table and version
 import { EVAL_LAB_PARITY_TABLES } from './postgres-eval-lab-parity.fixtures.ts';
 import { WORKFLOW_PARITY_TABLES } from './postgres-workflows-parity.fixtures.ts';
 export const WAVE1_VERSIONS = [
@@ -51,6 +52,7 @@ export const WAVE1_VERSIONS = [
   '0101_feeds_archive',
   '0102_partial_unique_indexes',
   '0104_thread_search_fts',
+  '0105_prompt_skills',
 ] as const;
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
   prompts: [
@@ -60,6 +62,7 @@ export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'description',
     'scope',
     'agent_ids_json',
+    'skills_json',
     'created_at',
     'updated_at',
   ],

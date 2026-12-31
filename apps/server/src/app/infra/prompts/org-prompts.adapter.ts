@@ -125,6 +125,7 @@ function toInsert(record: PromptRecord) {
     description: record.description,
     scope: record.scope.kind,
     agent_ids_json: JSON.stringify(record.scope.kind === 'agents' ? record.scope.agentIds : []),
+    skills_json: JSON.stringify(record.skills),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   };
@@ -141,6 +142,7 @@ function updateSet(patch: PromptPatch) {
           agent_ids_json: JSON.stringify(patch.scope.kind === 'agents' ? patch.scope.agentIds : []),
         }
       : {}),
+    ...(patch.skills !== undefined ? { skills_json: JSON.stringify(patch.skills) } : {}),
   };
 }
 
@@ -151,6 +153,7 @@ function toRecord(row: PromptRow): PromptRecord {
     name: row.name,
     description: row.description,
     scope: parseScope(row.scope, row.agent_ids_json),
+    skills: parseSkills(row.skills_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -172,6 +175,18 @@ function parseScope(scope: string, rawAgentIds: string): PromptScope {
     agentIds = [];
   }
   return agentIds.length > 0 ? { kind: 'agents', agentIds } : { kind: 'org' };
+}
+
+function parseSkills(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0);
+  } catch {
+    return [];
+  }
 }
 
 function mapPromptError(error: unknown): unknown {

@@ -32,6 +32,7 @@ export function promptPickerOptions(prompts: readonly Prompt[]): PromptPickerOpt
     id: prompt.id,
     title: prompt.name,
     description: prompt.description,
+    tags: prompt.skills,
     prompt,
   }));
 }

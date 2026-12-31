@@ -6,6 +6,7 @@ export interface PromptRecord {
   name: string;
   description: string;
   scope: PromptScope;
+  skills: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -14,5 +15,6 @@ export interface PromptPatch {
   name?: string;
   description?: string;
   scope?: PromptScope;
+  skills?: string[];
   updatedAt: string;
 }

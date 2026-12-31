@@ -35,6 +35,9 @@ export class UpdatePromptUseCase {
     if (request.body.scope !== undefined) {
       patch.scope = await validatePromptScope(this.agents, request.orgId, request.body.scope);
     }
+    if (request.body.skills !== undefined) {
+      patch.skills = request.body.skills;
+    }
     return toCustomPromptPublic(await this.prompts.update(request.orgId, request.id, patch));
   }
 }

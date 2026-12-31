@@ -178,6 +178,7 @@ describe('org artifact catalog and migration parity', () => {
           description: 'Review prompt',
           scope: 'org',
           agent_ids_json: '[]',
+          skills_json: '[]',
           created_at: now,
           updated_at: now,
         },

@@ -27,6 +27,7 @@ export function UserSegmentActions({
   threadSeq,
   sendInput,
   clientEventId,
+  skills,
   onEdit,
 }: {
   entryId: string;
@@ -41,6 +42,7 @@ export function UserSegmentActions({
   threadSeq?: number;
   sendInput: SendInput;
   clientEventId?: string;
+  skills?: string[];
   onEdit?: () => void;
 }) {
   const agent = useSelectedAgent();
@@ -68,6 +70,7 @@ export function UserSegmentActions({
                 orgId: agent.orgId,
                 initialAgentId: agent.id,
                 initialDescription: promptText,
+                ...(skills?.length ? { initialSkills: skills } : {}),
               });
             }
           : undefined

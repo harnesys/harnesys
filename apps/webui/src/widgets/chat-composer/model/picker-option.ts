@@ -2,6 +2,7 @@ export interface PickerOption {
   id: string;
   title: string;
   description: string;
+  tags?: readonly string[];
 }
 export interface PickerRowEdit {
   label: string;
@@ -22,7 +23,8 @@ export function filterPickerOptions<T extends PickerOption>(
   return options.filter(
     (option) =>
       option.title.toLowerCase().includes(normalized) ||
-      option.description.toLowerCase().includes(normalized),
+      option.description.toLowerCase().includes(normalized) ||
+      (option.tags?.some((tag) => tag.toLowerCase().includes(normalized)) ?? false),
   );
 }
 export function pickerEmptyLine({

@@ -324,6 +324,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: THREAD_SEARCH_FTS_MIGRATION_VERSION,
     run: applyThreadSearchFtsMigration,
   },
+  { version: prompts.PROMPT_SKILLS_MIGRATION_VERSION, run: prompts.applyPromptSkillsMigration },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,

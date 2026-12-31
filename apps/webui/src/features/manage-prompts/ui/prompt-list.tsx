@@ -1,6 +1,6 @@
 import type { Prompt } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PencilIcon, PlusIcon, ScrollTextIcon, Trash2Icon } from 'lucide-react';
+import { PencilIcon, PlusIcon, ScrollTextIcon, Trash2Icon, ZapIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { deletePrompt, promptsQuery } from '@/shared/api';
@@ -84,7 +84,11 @@ export function PromptList({ agent, threadId }: { agent: Agent; threadId: string
             prompt={prompt}
             deleting={deletingId === prompt.id}
             onInsert={() =>
-              insertIntoComposer(threadId, { type: 'text', text: prompt.description })
+              insertIntoComposer(threadId, {
+                type: 'text',
+                text: prompt.description,
+                skills: prompt.skills,
+              })
             }
             onEdit={() => editPrompt(prompt)}
             onDelete={() => {
@@ -164,6 +168,21 @@ function PromptListItem({
           <span className="block truncate font-mono text-[11px] text-muted-foreground leading-4">
             {prompt.summary}
           </span>
+          {prompt.skills.length > 0 ? (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {prompt.skills.map((skill) => (
+                <Badge
+                  key={skill}
+                  variant="secondary"
+                  className="h-4 gap-1 px-1.5 py-0 font-normal text-[10px]"
+                  aria-label={`Skill ${skill}`}
+                >
+                  <ZapIcon className="size-2.5" />
+                  {skill}
+                </Badge>
+              ))}
+            </span>
+          ) : null}
         </span>
       </button>
       {showControls ? (

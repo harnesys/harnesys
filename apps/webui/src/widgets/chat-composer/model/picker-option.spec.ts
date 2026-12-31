@@ -9,6 +9,7 @@ function prompt(name: string, description: string): Prompt {
     name,
     description,
     summary: description.slice(0, 20),
+    skills: [],
     origin: { kind: 'custom' },
     canEdit: true,
     canDelete: true,
@@ -31,6 +32,16 @@ describe('promptPickerOptions', () => {
     expect(options[0]?.title).toBe('Review');
     expect(options[0]?.description).toBe('Review this diff for regressions.');
     expect(options[0]?.prompt.description).toBe('Review this diff for regressions.');
+    expect(options[0]?.tags).toEqual([]);
+  });
+
+  test('exposes prompt skills as option tags', () => {
+    const prompts = [{ ...prompt('Translate', 'Translate it.'), skills: ['review', 'translate'] }];
+    const options = promptPickerOptions(prompts);
+    expect(options[0]?.tags).toEqual(['review', 'translate']);
+    expect(filterPickerOptions('translate', options).map((option) => option.title)).toEqual([
+      'Translate',
+    ]);
   });
 });
 

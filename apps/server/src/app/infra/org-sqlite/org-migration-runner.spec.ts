@@ -79,6 +79,7 @@ describe('org migration ledger', () => {
         { version: '0101_feeds_archive' },
         { version: '0102_partial_unique_indexes' },
         { version: '0104_thread_search_fts' },
+        { version: '0105_prompt_skills' },
       ]);
     } finally {
       sqlite.close();

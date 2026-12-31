@@ -1,5 +1,6 @@
 import { PencilIcon, PlusIcon, SearchIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import {
@@ -171,6 +172,19 @@ export function PickerRow<T extends PickerOption>({
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className={titleClassName}>{option.title}</span>
           <span className="line-clamp-2 text-muted-foreground text-xs">{option.description}</span>
+          {option.tags?.length ? (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {option.tags.map((tag) => (
+                <Badge
+                  key={tag}
+                  variant="secondary"
+                  className="h-4 px-1.5 py-0 font-mono font-normal text-[10px]"
+                >
+                  {tag}
+                </Badge>
+              ))}
+            </span>
+          ) : null}
         </div>
       </button>
       {edit ? (

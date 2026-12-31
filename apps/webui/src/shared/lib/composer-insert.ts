@@ -1,5 +1,5 @@
 export type ComposerInsertPayload =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; skills?: string[] }
   | { type: 'preview-element'; label: string; context: string; href?: string };
 type ComposerInsertListener = (payload: ComposerInsertPayload) => void;
 const GLOBAL_PENDING_KEY = '__global__';

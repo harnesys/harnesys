@@ -5,6 +5,7 @@ export interface PromptsTable {
   description: string;
   scope: string;
   agent_ids_json: string;
+  skills_json: string;
   created_at: string;
   updated_at: string;
 }

@@ -4,7 +4,11 @@ import { OrgIdSchema } from './org-machine.ts';
 export const PROMPT_NAME_MAX = 80;
 export const PROMPT_DESCRIPTION_MAX = 20000;
 export const PROMPT_AGENTS_MAX = 100;
+export const PROMPT_SKILLS_MAX = 10;
 export const PROMPT_ENHANCE_INPUT_MAX = 20000;
+
+const PromptSkillNameSchema = z.string().regex(/^[A-Za-z0-9:_-]{1,120}$/);
+const PromptSkillsSchema = z.array(PromptSkillNameSchema).max(PROMPT_SKILLS_MAX);
 
 const PromptNameSchema = z
   .string()
@@ -36,6 +40,7 @@ export const PromptSchema = z.object({
   description: z.string(),
   summary: z.string(),
   scope: PromptScopeSchema.optional(),
+  skills: PromptSkillsSchema.default([]),
   origin: PromptOriginSchema,
   canEdit: z.boolean(),
   canDelete: z.boolean(),
@@ -58,6 +63,7 @@ export const CreatePromptBodySchema = z.object({
   name: PromptNameSchema,
   description: z.string().trim().min(1).max(PROMPT_DESCRIPTION_MAX),
   scope: PromptScopeSchema.default({ kind: 'org' }),
+  skills: PromptSkillsSchema.default([]),
 });
 export type CreatePromptBody = z.infer<typeof CreatePromptBodySchema>;
 
@@ -66,6 +72,7 @@ export const UpdatePromptBodySchema = z
     name: PromptNameSchema.optional(),
     description: z.string().trim().min(1).max(PROMPT_DESCRIPTION_MAX).optional(),
     scope: PromptScopeSchema.optional(),
+    skills: PromptSkillsSchema.optional(),
   })
   .refine((body) => Object.keys(body).length > 0, {
     message: 'update requires at least one field',

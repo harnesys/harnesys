@@ -22,6 +22,7 @@ function promptOption(
       name,
       description,
       summary: description.slice(0, 20),
+      skills: [],
       origin: { kind: 'custom' },
       canEdit,
       canDelete: canEdit,

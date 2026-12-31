@@ -219,6 +219,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0103_perf_indexes',
       '0104_thread_search_fts',
       '0105_execution_sandbox_policy',
+      '0105_prompt_skills',
       '0106_node_os_sandbox_available',
       '0107_org_settings_prompt_enhancer',
     ]);
@@ -228,7 +229,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(108);
+    expect(second.rows).toHaveLength(109);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });

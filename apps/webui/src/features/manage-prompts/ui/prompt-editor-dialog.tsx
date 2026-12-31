@@ -1,9 +1,15 @@
 import type { Prompt, PromptScope } from '@harnesys/contracts';
-import { PROMPT_AGENTS_MAX, PROMPT_DESCRIPTION_MAX, PROMPT_NAME_MAX } from '@harnesys/contracts';
-import { useQueryClient } from '@tanstack/react-query';
+import {
+  PROMPT_AGENTS_MAX,
+  PROMPT_DESCRIPTION_MAX,
+  PROMPT_NAME_MAX,
+  PROMPT_SKILLS_MAX,
+} from '@harnesys/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import { createPrompt, updatePrompt } from '@/shared/api';
+import { orgSkillsQuery } from '@/shared/api/org-skills';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -21,6 +27,7 @@ export interface PromptEditorData {
   initialAgentId?: string;
   initialName?: string;
   initialDescription?: string;
+  initialSkills?: string[];
 }
 
 export function openPromptEditor(data: PromptEditorData): Promise<Prompt | null> {
@@ -50,6 +57,7 @@ function PromptEditorDialog({
   const [description, setDescription] = useState(
     prompt?.description ?? data?.initialDescription ?? '',
   );
+  const [skills, setSkills] = useState<string[]>(() => prompt?.skills ?? data?.initialSkills ?? []);
   const [scopeKind, setScopeKind] = useState<'org' | 'agents'>(() => {
     if (prompt?.scope?.kind === 'agents') {
       return 'agents';
@@ -80,6 +88,7 @@ function PromptEditorDialog({
   const nameError = validateName(trimmedName);
   const descriptionError = validateDescription(trimmedDescription);
   const agentsError = validateAgents(scopeKind, selectedAgentIds);
+  const skillsError = validateSkills(skills);
   const showErrors = submitted;
   const canSubmit = !saving;
   const submitLabel = submitButtonLabel(saving, Boolean(prompt));
@@ -95,12 +104,12 @@ function PromptEditorDialog({
 
   const submit = async () => {
     setSubmitted(true);
-    if (nameError || descriptionError || agentsError || !canSubmit) {
+    if (nameError || descriptionError || agentsError || skillsError || !canSubmit) {
       return;
     }
     const scope: PromptScope =
       scopeKind === 'org' ? { kind: 'org' } : { kind: 'agents', agentIds: [...selectedAgentIds] };
-    const body = { name: trimmedName, description: trimmedDescription, scope };
+    const body = { name: trimmedName, description: trimmedDescription, scope, skills };
     setSaving(true);
     try {
       const saved = prompt
@@ -162,6 +171,12 @@ function PromptEditorDialog({
             </FieldDescription>
             {showErrors && descriptionError ? <FieldError>{descriptionError}</FieldError> : null}
           </Field>
+          <PromptSkillsField
+            orgId={orgId}
+            skills={skills}
+            error={showErrors ? skillsError : null}
+            onChange={setSkills}
+          />
           <Field data-invalid={showErrors && agentsError ? true : undefined}>
             <FieldLabel>Scope</FieldLabel>
             <ToggleGroup
@@ -241,6 +256,76 @@ function PromptEditorDialog({
   );
 }
 
+function PromptSkillsField({
+  orgId,
+  skills,
+  error,
+  onChange,
+}: {
+  orgId: string;
+  skills: string[];
+  error: string | null;
+  onChange: (skills: string[]) => void;
+}) {
+  const skillsResult = useQuery(orgSkillsQuery(orgId));
+  const catalogSkillNames = (skillsResult.data?.skills ?? [])
+    .filter((skill) => skill.loadable)
+    .map((skill) => skill.name);
+  const skillNames = [...new Set([...catalogSkillNames, ...skills])].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const toggleSkill = (skillName: string, checked: boolean) => {
+    if (checked) {
+      onChange(skills.includes(skillName) ? skills : [...skills, skillName]);
+      return;
+    }
+    onChange(skills.filter((name) => name !== skillName));
+  };
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel>Skills</FieldLabel>
+      <div className="rounded-lg border border-border">
+        {skillsResult.isPending ? (
+          <p className="px-2.5 py-2 text-muted-foreground text-xs">Loading skills…</p>
+        ) : null}
+        {!skillsResult.isPending && skillNames.length === 0 ? (
+          <p className="px-2.5 py-2 text-muted-foreground text-xs">
+            No skills available in this organization.
+          </p>
+        ) : null}
+        {!skillsResult.isPending && skillNames.length > 0 ? (
+          <div className="flex max-h-40 flex-col gap-0.5 overflow-y-auto p-1.5">
+            {skillNames.map((skillName) => {
+              const checkboxId = `prompt-skill-${skillName}`;
+              return (
+                <label
+                  key={skillName}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 font-mono text-xs transition-colors hover:bg-muted/60"
+                >
+                  <Checkbox
+                    id={checkboxId}
+                    checked={skills.includes(skillName)}
+                    aria-label={`Select skill ${skillName}`}
+                    data-testid={`prompt-editor-skill-${skillName}`}
+                    onCheckedChange={(value) => toggleSkill(skillName, value === true)}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{skillName}</span>
+                </label>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+      <FieldDescription>
+        Skills attached to this prompt. Inserting the prompt also inserts these skill chips into the
+        composer.
+      </FieldDescription>
+      {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
+  );
+}
+
 function submitButtonLabel(saving: boolean, editing: boolean): string {
   if (saving) {
     return 'Saving…';
@@ -267,6 +352,13 @@ function validateDescription(description: string): string | null {
   }
   if (description.length > PROMPT_DESCRIPTION_MAX) {
     return `Description must be ${PROMPT_DESCRIPTION_MAX} characters or fewer.`;
+  }
+  return null;
+}
+
+function validateSkills(skills: readonly string[]): string | null {
+  if (skills.length > PROMPT_SKILLS_MAX) {
+    return `Select at most ${PROMPT_SKILLS_MAX} skills.`;
   }
   return null;
 }
