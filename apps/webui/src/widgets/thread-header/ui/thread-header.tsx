@@ -1,13 +1,6 @@
-import {
-  MessagesSquareIcon,
-  SquareKanbanIcon,
-  UserRoundIcon,
-  WorkflowIcon,
-  ZapIcon,
-} from 'lucide-react';
+import { MessagesSquareIcon, SquareKanbanIcon, UserRoundIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
 import { type Agent, AgentRecordAvatar, type AgentStatus } from '@/entities/agent';
-import { useAutomationStore } from '@/entities/automation';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
 import { useAgentAnecdote } from '@/features/agent-anecdote';
@@ -22,12 +15,10 @@ import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread
 import { ThreadSearchControl } from '@/features/thread-search';
 import { updateThreadPolicy, updateThreadReadState } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
-import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { ContentGuardShield } from '@/shared/ui/content-guard-shield';
 import { ChannelIcon } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
@@ -39,6 +30,8 @@ import {
   threadHeaderSubtitle,
 } from '../model/thread-header';
 import { threadHeaderActions } from './thread-header-menu';
+import { ThreadTriggerButton } from './thread-trigger-button';
+import { ThreadWorkflowButton } from './thread-workflow-button';
 
 export function ThreadHeader({
   thread,
@@ -56,12 +49,6 @@ export function ThreadHeader({
   const entries = useSessionStore((state) => state.events[thread.id]?.length ?? 0);
   const muted = viewerMutedIn(thread);
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
-  const automations = useAutomationStore((state) => state.items);
-  const linkedAutomations = automations.filter(
-    (automation) =>
-      automation.projectId === (thread.orgId ?? routeOrgId) && automation.threadId === thread.id,
-  );
-  const { openAutomation } = useStudioNavigation();
   const [refreshing, setRefreshing] = useState(false);
   const deleteThread = useThreadDeleteAction();
   const toggleArchive = useThreadArchiveAction();
@@ -211,20 +198,8 @@ export function ThreadHeader({
       actions={
         <>
           <ThreadSearchControl threadId={thread.id} />
-          {linkedAutomations.length === 1 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Open trigger"
-              aria-label="Open trigger"
-              data-testid="thread-open-trigger"
-              className="text-muted-foreground"
-              onClick={() => openAutomation(linkedAutomations[0].id)}
-            >
-              <ZapIcon />
-            </Button>
-          ) : null}
+          <ThreadTriggerButton thread={thread} orgId={routeOrgId} />
+          <ThreadWorkflowButton thread={thread} orgId={routeOrgId} />
         </>
       }
       subtitle={isMobile ? undefined : subtitle}
@@ -238,7 +213,6 @@ export function ThreadHeader({
       }
       menu={threadHeaderActions({
         agent,
-        linkedAutomations,
         archived,
         muted,
         feedbackContext,
@@ -246,7 +220,6 @@ export function ThreadHeader({
         isConversation,
         canDelete,
         refreshing,
-        onOpenAutomation: openAutomation,
         onOpenSettings: openSettings,
         onOpenAgentConfig: openAgentConfig,
         onNewPrompt: openNewPrompt,

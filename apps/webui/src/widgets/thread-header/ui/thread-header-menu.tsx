@@ -11,15 +11,12 @@ import {
   SparklesIcon,
   ThumbsUpIcon,
   Trash2Icon,
-  ZapIcon,
 } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
-import type { ClientAutomation } from '@/entities/automation';
 import type { PageHeaderAction } from '@/shared/ui/page-header';
 
 export interface ThreadHeaderActionsInput {
   agent: Agent | null;
-  linkedAutomations: ClientAutomation[];
   archived: boolean;
   muted: boolean;
   feedbackContext: boolean;
@@ -27,7 +24,6 @@ export interface ThreadHeaderActionsInput {
   isConversation: boolean;
   canDelete: boolean;
   refreshing: boolean;
-  onOpenAutomation: (automationId: string) => void;
   onOpenSettings: () => void;
   onOpenAgentConfig: () => void;
   onNewPrompt: () => void;
@@ -46,30 +42,13 @@ export function threadHeaderActions(input: ThreadHeaderActionsInput): PageHeader
 
 function primaryActions({
   agent,
-  linkedAutomations,
   readOnly,
-  onOpenAutomation,
   onOpenSettings,
   onOpenAgentConfig,
   onNewPrompt,
   onImproveSkill,
 }: ThreadHeaderActionsInput): PageHeaderAction[] {
   const items: PageHeaderAction[] = [];
-  if (linkedAutomations.length > 1) {
-    items.push({
-      id: 'open-trigger',
-      label: 'Open trigger',
-      icon: <ZapIcon className="size-3.5" />,
-      testId: 'thread-open-trigger-menu',
-      section: 'primary',
-      items: linkedAutomations.map((automation) => ({
-        id: `open-trigger-${automation.id}`,
-        label: automation.label,
-        testId: `thread-open-trigger-${automation.id}`,
-        onClick: () => onOpenAutomation(automation.id),
-      })),
-    });
-  }
   if (!readOnly) {
     items.push({
       id: 'settings',

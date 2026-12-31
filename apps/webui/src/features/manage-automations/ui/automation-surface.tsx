@@ -1,5 +1,7 @@
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   CogIcon,
   MessageSquareIcon,
   PauseIcon,
@@ -15,6 +17,7 @@ import {
   type ClientAutomation,
 } from '@/entities/automation';
 import { deskAutomationsQueryKey, useAgentsInProjects } from '@/features/desk';
+import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import { orgAddonDetailQueryKey, setOrgAddonTriggerEnabled } from '@/shared/api/addons';
 import { archivedAutomationsQueryKey, automationKindsQuery } from '@/shared/api/automations';
 import { useStudioNavigation } from '@/shared/config/navigation';
@@ -113,6 +116,7 @@ export function AutomationSurface({
   const configure = useAutomationConfig();
   const { openThread } = useStudioNavigation();
   const [toggling, setToggling] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const refreshing =
     useIsFetching({
       queryKey: automation
@@ -167,6 +171,33 @@ export function AutomationSurface({
       });
     } finally {
       setToggling(false);
+    }
+  };
+  const toggleArchive = async () => {
+    if (archiving) {
+      return;
+    }
+    setArchiving(true);
+    try {
+      if (archived) {
+        await restoreOrgAddonTrigger(orgId, automation.integrationId, automation.id);
+      } else {
+        await archiveOrgAddonTrigger(orgId, automation.integrationId, automation.id);
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: orgAddonDetailQueryKey(orgId, automation.integrationId),
+        }),
+        queryClient.invalidateQueries({ queryKey: deskAutomationsQueryKey(orgId) }),
+        queryClient.invalidateQueries({ queryKey: archivedAutomationsQueryKey(orgId) }),
+      ]);
+    } catch (error) {
+      toast.add({
+        title: archived ? 'Could not restore automation' : 'Could not archive automation',
+        description: error instanceof Error ? error.message : 'Request failed',
+      });
+    } finally {
+      setArchiving(false);
     }
   };
   return (
@@ -268,6 +299,15 @@ export function AutomationSurface({
                 queryKey: orgAddonDetailQueryKey(orgId, automation.integrationId),
               });
             },
+          },
+          {
+            id: archived ? 'restore' : 'archive',
+            label: archived ? 'Restore automation' : 'Archive automation',
+            icon: archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />,
+            testId: archived ? 'automation-page-restore' : 'automation-page-archive',
+            section: archived ? 'secondary' : 'danger',
+            disabled: archiving,
+            onClick: () => void toggleArchive(),
           },
         ]}
       />

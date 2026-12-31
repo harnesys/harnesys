@@ -21,6 +21,7 @@ export interface Thread {
   origin?: ThreadOrigin;
   evalBenchId?: string;
   evalBenchTitle?: string;
+  workflowRunId?: string;
   visibility?: ThreadVisibility;
   issueId?: string | null;
   parentThreadId?: string | null;

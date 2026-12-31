@@ -75,7 +75,7 @@ Trigger settings show the fire limits declared by the add-on (per-24h fire cap, 
 
 ## Monitoring
 
-Each automation page shows its status (**On**, **Off**, or **Failed**), icon buttons for **Open thread** (when a wake thread exists) and **Pause** / **Resume**, and an overflow menu with **Configure** and **Refresh history**. The page contains two histories:
+Each automation page shows its status (**On**, **Off**, or **Failed**), icon buttons for **Open thread** (when a wake thread exists) and **Pause** / **Resume**, and an overflow menu with **Configure**, **Refresh history**, and **Archive automation** (or **Restore automation** when archived). The page contains two histories:
 
 - **Run history** — the per-fire journal, newest first: outcome badge (`Fired`, `Queued`, `Notified`, `Script running`, `Script only`, `Busy`, `Suppressed`, `Failed`), reason text, run id, run key, and time. The journal is kept for 7 days. `automation_logs` action `fires` reads the same data (filterable by `instanceId`, `outcome`, `since`) and returns `{ instanceId, runKey, outcome, reason, runId, firedAt }`. Outcomes: `fired` (agent run started), `queued` (thread busy, wake queued), `notified` (channel delivery), `script-only` (script job finished without an agent), `script-running` (detached job started), `suppressed` (with reason such as `limits`, `no_target`, `disabled`, `archived`, `no-scripts`, or a pre-script verdict), and `failed`.
 - **Script runs** — per-stage rows from pre/post scripts: stage, status (`running`, `ok`, `blocked`, `failed`, `timeout`, `skipped`, `denied`), exit code, gate verdict (`passed`, `unmatched`, `not-applied`), duration, output tails, and summaries. `automation_logs` action `script_runs` reads the same rows.

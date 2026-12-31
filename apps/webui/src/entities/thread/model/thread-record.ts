@@ -16,6 +16,7 @@ export function toClientThread(record: ThreadSummary | ThreadRecord): Thread {
     origin: record.origin,
     ...(record.evalBenchId === undefined ? {} : { evalBenchId: record.evalBenchId }),
     ...(record.evalBenchTitle === undefined ? {} : { evalBenchTitle: record.evalBenchTitle }),
+    ...(record.workflowRunId === undefined ? {} : { workflowRunId: record.workflowRunId }),
     visibility: record.visibility,
     issueId: record.issueId ?? null,
     parentThreadId: record.parentThreadId,

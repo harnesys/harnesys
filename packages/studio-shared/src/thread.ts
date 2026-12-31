@@ -82,6 +82,7 @@ export interface ThreadRecord {
   origin: ThreadOrigin;
   evalBenchId?: string;
   evalBenchTitle?: string;
+  workflowRunId?: string;
   visibility: ThreadVisibility;
   issueId: string | null;
   parentThreadId: string | null;
@@ -123,6 +124,7 @@ export type ThreadSummary = Pick<
   | 'origin'
   | 'evalBenchId'
   | 'evalBenchTitle'
+  | 'workflowRunId'
   | 'visibility'
   | 'issueId'
   | 'parentThreadId'

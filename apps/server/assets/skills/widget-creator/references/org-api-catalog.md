@@ -707,6 +707,7 @@ Query: none
 | `items[].origin` | "user" \| "automation" \| "eval" |
 | `items[].evalBenchId` | string |
 | `items[].evalBenchTitle` | string |
+| `items[].workflowRunId` | string |
 | `items[].visibility` | "org" \| "members" |
 | `items[].issueId` | string \| null |
 | `items[].parentThreadId` | string \| null |

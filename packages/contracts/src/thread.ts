@@ -86,6 +86,7 @@ export const ThreadSummarySchema = z.object({
   origin: ThreadOriginSchema.default('user'),
   evalBenchId: z.string().uuid().optional(),
   evalBenchTitle: z.string().min(1).optional(),
+  workflowRunId: z.string().uuid().optional(),
   visibility: ThreadVisibilitySchema,
   issueId: z.string().uuid().nullable(),
   parentThreadId: z.string().uuid().nullable(),
@@ -346,5 +347,4 @@ export const ListThreadAttachmentsResponseSchema = z.object({
   items: z.array(ThreadAttachmentSchema),
 });
 export type ListThreadAttachmentsResponse = z.infer<typeof ListThreadAttachmentsResponseSchema>;
-
 export * from './thread-list-query.ts';
