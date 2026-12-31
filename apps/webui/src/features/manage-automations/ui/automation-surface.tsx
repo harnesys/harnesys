@@ -1,14 +1,22 @@
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CogIcon, MessageSquareIcon, RefreshCwIcon, SearchXIcon } from 'lucide-react';
+import {
+  CogIcon,
+  MessageSquareIcon,
+  PauseIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  SearchXIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   type AutomationStatus,
   automationStatusLabel,
   type ClientAutomation,
 } from '@/entities/automation';
-import { useAgentsInProjects } from '@/features/desk';
-import { orgAddonDetailQueryKey } from '@/shared/api/addons';
-import { automationKindsQuery } from '@/shared/api/automations';
+import { deskAutomationsQueryKey, useAgentsInProjects } from '@/features/desk';
+import { orgAddonDetailQueryKey, setOrgAddonTriggerEnabled } from '@/shared/api/addons';
+import { archivedAutomationsQueryKey, automationKindsQuery } from '@/shared/api/automations';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
@@ -20,6 +28,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { IconRef } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
+import { toast } from '@/shared/ui/toast';
 import { useAutomationById } from '../model/use-automation-by-id';
 import { useAutomationConfig } from '../model/use-automation-config';
 import { TriggerFiresHistory } from './trigger-fires';
@@ -103,6 +112,7 @@ export function AutomationSurface({
   const agents = useAgentsInProjects(orgId ? [orgId] : []);
   const configure = useAutomationConfig();
   const { openThread } = useStudioNavigation();
+  const [toggling, setToggling] = useState(false);
   const refreshing =
     useIsFetching({
       queryKey: automation
@@ -133,8 +143,32 @@ export function AutomationSurface({
   );
   const kindLabel = kind?.label ?? automation.kind;
   const archived = automation.archivedAt !== null;
+  const active = automation.status !== 'paused';
   const targetNote = targetNoteOf(automation);
   const subtitle = targetNote ? `${kindLabel} · ${targetNote}` : kindLabel;
+  const toggleStatus = async () => {
+    if (toggling || archived) {
+      return;
+    }
+    setToggling(true);
+    try {
+      await setOrgAddonTriggerEnabled(orgId, automation.integrationId, automation.id, !active);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: orgAddonDetailQueryKey(orgId, automation.integrationId),
+        }),
+        queryClient.invalidateQueries({ queryKey: deskAutomationsQueryKey(orgId) }),
+        queryClient.invalidateQueries({ queryKey: archivedAutomationsQueryKey(orgId) }),
+      ]);
+    } catch (error) {
+      toast.add({
+        title: active ? 'Could not pause automation' : 'Could not resume automation',
+        description: error instanceof Error ? error.message : 'Request failed',
+      });
+    } finally {
+      setToggling(false);
+    }
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-automation">
       <PageHeader
@@ -169,21 +203,38 @@ export function AutomationSurface({
           </span>
         }
         subtitle={subtitle}
+        actions={
+          <>
+            {automation.threadId ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title="Open thread"
+                aria-label="Open thread"
+                data-testid="automation-page-open-thread"
+                className="text-muted-foreground"
+                onClick={() => openThread(automation.projectId, automation.threadId ?? '')}
+              >
+                <MessageSquareIcon />
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title={active ? 'Pause' : 'Resume'}
+              aria-label={active ? 'Pause' : 'Resume'}
+              data-testid="automation-page-toggle-status"
+              className="text-muted-foreground"
+              disabled={archived || toggling}
+              onClick={() => void toggleStatus()}
+            >
+              {active ? <PauseIcon /> : <PlayIcon />}
+            </Button>
+          </>
+        }
         menu={[
-          ...(automation.threadId
-            ? [
-                {
-                  id: 'open-thread',
-                  label: 'Open thread',
-                  icon: <MessageSquareIcon />,
-                  testId: 'automation-page-open-thread',
-                  section: 'primary' as const,
-                  toolbar: 'button' as const,
-                  variant: 'outline' as const,
-                  onClick: () => openThread(automation.projectId, automation.threadId ?? ''),
-                },
-              ]
-            : []),
           {
             id: 'configure',
             label: 'Configure',
