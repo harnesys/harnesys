@@ -8,6 +8,7 @@ import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
+import { requestSkillCreation } from '@/features/manage-org-skills/model/create-skill-flow';
 import { proposeSkillImprovement } from '@/features/manage-org-skills/model/improve-skill-flow';
 import { mutateThread } from '@/features/manage-thread-members';
 import { ThreadQueueStack } from '@/features/message-queue';
@@ -77,6 +78,17 @@ function startSkillImprovement(threadId: string | undefined, skillName: string):
   void proposeSkillImprovement(threadId, skillName).catch((error) => {
     toast.add({
       title: 'Could not start skill update',
+      description: error instanceof Error ? error.message : 'Request failed',
+    });
+  });
+}
+function startSkillCreation(threadId: string | undefined): void {
+  if (!threadId) {
+    return;
+  }
+  void requestSkillCreation(threadId).catch((error) => {
+    toast.add({
+      title: 'Could not start skill creation',
       description: error instanceof Error ? error.message : 'Request failed',
     });
   });
@@ -285,6 +297,9 @@ function ChatComposerInner({
             onSlashCommand={runSlashCommand}
             onImproveSkill={(skillName) => {
               startSkillImprovement(thread?.id, skillName);
+            }}
+            onCreateSkillWithAgent={() => {
+              startSkillCreation(thread?.id);
             }}
             promptScope={promptScope}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}

@@ -113,6 +113,7 @@ export interface ComposerEditorProps {
   onSubmit(): void;
   onSlashCommand(command: SlashCommand): void;
   onImproveSkill?(skillName: string): void;
+  onCreateSkillWithAgent?(): void;
   promptScope?: PromptPickerScope | null;
   shouldConsumePaste(data: DataTransfer): boolean;
   cornerAction?: ReactNode;
@@ -283,6 +284,10 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         return;
       }
       void openCreateSkillDialog(orgId);
+    }, [closePicker]);
+    const createSkillWithAgent = useCallback(() => {
+      closePicker();
+      latest.current.onCreateSkillWithAgent?.();
     }, [closePicker]);
     const editSkill = useCallback(
       (option: SkillOption) => {
@@ -527,6 +532,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
                 anchor={picker.anchor}
                 onEdit={editSkill}
                 onCreate={createSkill}
+                onCreateWithAgent={props.onCreateSkillWithAgent ? createSkillWithAgent : undefined}
                 onPick={pickSkill}
                 onClose={closePicker}
                 onEsc={escPicker}

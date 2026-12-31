@@ -33,7 +33,7 @@ Controls on the composer:
 
 - **Attach** (plus button) offers **Image**, **Audio**, **Video**, and **File** when the model accepts those input modalities. Text-like files are always allowed; media kinds follow the model's input modalities. Files are uploaded when the message is sent.
 - **Prompts** (scroll button) opens the prompt picker for the organization and agent; selecting a prompt inserts its text. `/prompt` in the composer does the same, and prompts can be created or edited from the picker when you have permission.
-- **Skills** (zap button, next to Prompts) opens the skill picker and attaches the chosen skill to the message; `/skills` in the composer does the same. Organization skills in the picker show a pencil to edit them without leaving the chat.
+- **Skills** (zap button, next to Prompts) opens the skill picker and attaches the chosen skill to the message; `/skills` in the composer does the same. Organization skills in the picker show a pencil to edit them without leaving the chat. The picker footer has **New skill** for the skill editor and **Create skill** to ask the thread agent to create a skill from recent completed work.
 - **Mode** selector shows **Default** (agent permission base) plus the agent's modes. Changing the mode updates the thread's `runMode`, so the thread remembers it. The mode picker is hidden in the assistant chat.
 - **Model / prompt context** is reflected in the context ring; see [Transcript and run details](/desk/transcript/).
 - **Auto-read replies** toggles reading replies aloud for the current organization using the voice configured in Settings → Chat.

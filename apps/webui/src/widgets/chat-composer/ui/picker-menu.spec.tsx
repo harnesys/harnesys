@@ -96,6 +96,36 @@ describe('SkillPicker', () => {
     expect(html).not.toContain('skill-picker-edit');
     expect(html).not.toContain('prompt-picker-edit');
   });
+
+  test('shows New skill and Create skill footer actions in order', () => {
+    const withActions = renderToStaticMarkup(
+      <SkillPicker
+        options={[{ name: 'review', description: 'Review a change' }]}
+        loading={false}
+        anchor={ANCHOR}
+        onCreate={noop}
+        onCreateWithAgent={noop}
+        onPick={noop}
+        onClose={noop}
+        onEsc={noop}
+      />,
+    );
+    expect(withActions).toContain('data-testid="skill-picker-new"');
+    expect(withActions).toContain('data-testid="skill-picker-create-with-agent"');
+    expect(withActions).toContain('New skill');
+    expect(withActions).toContain('Create skill');
+    expect(withActions.indexOf('Review a change')).toBeLessThan(
+      withActions.indexOf('skill-picker-new'),
+    );
+    expect(withActions.indexOf('skill-picker-new')).toBeLessThan(
+      withActions.indexOf('skill-picker-create-with-agent'),
+    );
+  });
+
+  test('hides Create skill when the agent creation handler is unavailable', () => {
+    expect(html).not.toContain('skill-picker-create-with-agent');
+    expect(html).not.toContain('Create skill');
+  });
 });
 
 describe('PickerSearchField', () => {
