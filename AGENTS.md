@@ -32,16 +32,27 @@ against the product, tools, APIs and tests first.
   skipped by content fingerprint; failed gates always rerun. Do not pass `--force` routinely:
   when inputs are unchanged the gate is already fresh, and when inputs change it reruns by itself.
 - Use `bun run gates --affected` while iterating; run plain `bun run gates` before pushing/releasing.
-- Enable the local hooks once per clone with `bun run docs:site:hooks`: pre-commit checks
-  structural docs/catalog/skills and runs `bun run gates --affected --plain --skip
-  check:docs-site,check:build` (affected lint, typecheck, check, and test gates; the heavy build
-  smoke runs in plain gates/CI; `bun run release` preflights full gates and sets
-  `HARNESYS_RELEASE_COMMIT=1` so its mechanical version commit does not rerun them); commit-msg
-  checks review of changed documented areas; do not add a pre-push gate hook (release creates
-  the tag before pushing). When a behavior or script changes, update the owned docs under
-  `apps/docs/content`; review checks only changed groups, and a deliberate no-doc change is
-  acknowledged with `bun run docs:site:stamp --changed --ack <ids>` or a
-  `Docs-Review: <id> — <reason>` commit trailer — never ack or stamp unreviewed groups.
+- Local hooks are installed automatically by `bun install` (reinstall with
+  `bun run docs:site:hooks`): pre-commit runs only fast docs gates
+  (`check-doc-freshness --no-review`, `docs:check`, `skills:check`); commit-msg validates the
+  changed-area docs review. Heavy lint/typecheck/tests/build gates run only in `bun run gates`
+  and CI — do not add them to pre-commit. Do not add a pre-push hook (release creates the tag
+  before pushing). Never bypass hooks with `--no-verify`.
+- Documentation content (also in `apps/docs/README.md` and
+  `apps/docs/content/meta/maintenance.md`):
+  - Update `apps/docs/content` only when user-visible behavior/contracts change: UI flows,
+    labels and validation, defaults, limits, permissions, errors, config/env, API/CLI shapes,
+    install/upgrade steps.
+  - Do not dump implementation internals into user docs: source file paths, function/type/test
+    names, internal ordering details, test plans, refactors, review notes, TODOs/roadmap ideas,
+    changelogs or version bumps. Describe what a user/operator/API caller observes and does.
+  - Edit the owning page (see `apps/docs/ownership.json`); keep it concise and link the
+    canonical page instead of duplicating reference/tool catalog content.
+  - Review checks only changed groups. If there is no user-visible impact (refactor, test-only,
+    styling-only, version bump), do not invent doc text: acknowledge with
+    `bun run docs:site:stamp --changed --ack <ids>` (commit the updated
+    `apps/docs/ownership.json`) or a `Docs-Review: <id> — <reason>` commit trailer — never ack
+    or stamp unreviewed groups.
 - Fail-fast is the default: on the first failure it interrupts running gates, does not start
   waiting ones, and prints the failed gate output, log path and exact rerun command
   (`bun run gates --only <gate-id>`). After fixing, run that command.

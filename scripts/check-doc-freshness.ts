@@ -370,11 +370,31 @@ function resolveChangedFiles(): ChangedFiles {
   return { files: [], label: null };
 }
 
+const TEST_SOURCE = /(?:^|\/)[^/]*\.(?:spec|test)\.[cm]?[jt]sx?$/;
+
 function matchesSource(file: string, entry: OwnershipEntry): boolean {
   if (file === 'apps/docs/ownership.json') {
     return false;
   }
+  // Test-only changes do not change user-visible behavior.
+  if (TEST_SOURCE.test(file)) {
+    return false;
+  }
   return entry.sources.some((pattern) => new Bun.Glob(pattern).match(file));
+}
+
+function writeReviewGuidance(entries: readonly OwnershipEntry[]): void {
+  process.stderr.write(
+    'How to resolve this from the owning agent:\n' +
+      '  - If user-visible behavior changed, edit the owned page under apps/docs/content.\n' +
+      '    Document behavior, defaults, limits, errors and UI/API usage only; do not copy\n' +
+      '    internal source paths, function/test names, TODOs or changelogs into user docs.\n' +
+      '  - If there is no user-visible impact (refactor, tests, styling-only, version bump),\n' +
+      '    do not invent doc text. Acknowledge it explicitly and commit the ownership stamp:\n' +
+      `      bun run docs:site:stamp --changed --ack ${entries.map((entry) => entry.id).join(',')}\n` +
+      '    or add trailers to the commit message:\n' +
+      '      Docs-Review: <id> — <short reason>\n',
+  );
 }
 
 function docsChangedFor(entry: OwnershipEntry, changed: readonly string[]): boolean {
@@ -501,11 +521,7 @@ if (mode === 'stamp') {
     for (const entry of blocked) {
       process.stderr.write(`  - ${entry.id}: ${entry.docs.join(', ')}\n`);
     }
-    process.stderr.write(
-      'Update the pages, or acknowledge a deliberate docs no-change explicitly:\n' +
-        `  bun run docs:site:stamp --changed --ack ${blocked.map((entry) => entry.id).join(',')}\n` +
-        'You can also record `Docs-Review: <id> — <reason>` in the commit message.\n',
-    );
+    writeReviewGuidance(blocked);
     process.exit(1);
   }
   if (issues.length > 0) {
@@ -551,12 +567,7 @@ if (unresolved.length > 0) {
   for (const entry of unresolved) {
     process.stderr.write(`  - ${entry.id}: ${entry.docs.join(', ')}\n`);
   }
-  process.stderr.write(
-    'Update the owned pages, or acknowledge a deliberate docs no-change:\n' +
-      '  bun run docs:site:stamp --changed\n' +
-      `  bun run docs:site:stamp --changed --ack ${unresolved.map((entry) => entry.id).join(',')}\n` +
-      '  Docs-Review: <id> — <reason>   (commit message trailer)\n',
-  );
+  writeReviewGuidance(unresolved);
   process.exit(1);
 }
 

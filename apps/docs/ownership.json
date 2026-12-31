@@ -53,7 +53,7 @@
         "apps/docs/README.md",
         "scripts/check-doc-freshness.ts"
       ],
-      "fingerprint": "87c6ef485e8f00011298e30577de36a488c376610e75f35e6ff03badbcd96f9c"
+      "fingerprint": "b99ac0f54bda5e748ec26238fdb9fcac3b9b04079b70da20528a1585939d2a05"
     },
     {
       "id": "install",
@@ -586,7 +586,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "d04ed07da99d4c7b1baf375aa7091717e06d8b04127d9df963bf9548792b7264"
+      "fingerprint": "1ae5c2347cc03eced14069d1868fa7edc99abd34a36767ae653a8ee035bc58b1"
     },
     {
       "id": "troubleshooting",
@@ -623,7 +623,7 @@
         "scripts/gates/gate-catalog.ts",
         "apps/docs/assets/**"
       ],
-      "fingerprint": "46c74b4d90ef26d11f1a9f3d0f64e570807bf957dce12ed37fb32b94dd2d9262"
+      "fingerprint": "6e94c928408ca31ee0b8246dd797f3b18c9c6f844a77139bb8050f9102f0b5fb"
     },
     {
       "id": "meta-markdown-showcase",

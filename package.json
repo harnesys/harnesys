@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "dev": "bun run scripts/dev.ts",
+    "postinstall": "bun run scripts/install-hooks.ts",
     "dev:pg": "docker compose -f deploy/dev/docker-compose.yml up -d --build",
     "dev:server": "bun run --cwd apps/server dev",
     "dev:webui": "bun run --cwd apps/webui dev",

@@ -26,4 +26,4 @@ if (result.exitCode !== 0) {
   process.exit(0);
 }
 
-process.stdout.write('hooks: core.hooksPath=.githooks (pre-commit + commit-msg docs checks)\n');
+process.stdout.write('hooks: core.hooksPath=.githooks (docs-only pre-commit + commit-msg checks)\n');

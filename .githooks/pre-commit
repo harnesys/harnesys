@@ -1,7 +1,8 @@
 #!/bin/sh
-# Run affected gates (lint, typecheck, checks, tests) and keep docs/catalog/skill
-# references structurally valid before each commit.
-# Installed by bun install (postinstall) or manually with: bun run docs:site:hooks
+# Documentation gates only: keep commits fast. Heavy lint/typecheck/test/build
+# gates run in CI and `bun run gates`, not in this hook.
+# Installed automatically by `bun install` (postinstall) or manually with:
+# bun run docs:site:hooks
 command -v bun >/dev/null 2>&1 || exit 0
 set -e
 
@@ -12,11 +13,27 @@ unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONF
   GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX GIT_SHALLOW_FILE \
   GIT_COMMON_DIR
 
-bun run scripts/check-doc-freshness.ts check --no-review
-bun run docs:check
-bun run skills:check
-# `bun run release` runs full preflight gates right before its mechanical
-# version commit, so that commit must not pay for the same gates again.
-if [ "${HARNESYS_RELEASE_COMMIT:-}" != "1" ]; then
-  bun run gates --affected --plain --skip check:docs-site,check:build
+if ! bun run scripts/check-doc-freshness.ts check --no-review; then
+  cat >&2 <<'EOF'
+docs pre-commit: user docs under apps/docs/content failed validation.
+Fix frontmatter, links/anchors, ownership or page structure before committing.
+Every page must belong to one group in apps/docs/ownership.json.
+EOF
+  exit 1
+fi
+
+if ! bun run docs:check; then
+  cat >&2 <<'EOF'
+docs pre-commit: tool/skill catalog docs are out of sync with code.
+Update apps/server/assets/skills/harnesys-system/references/{tools,skills}.md to match the packs and bundled skills.
+EOF
+  exit 1
+fi
+
+if ! bun run skills:check; then
+  cat >&2 <<'EOF'
+docs pre-commit: generated widget skill references are stale.
+Run `bun run skills:gen` and review the updated reference files.
+EOF
+  exit 1
 fi

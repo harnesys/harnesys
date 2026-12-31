@@ -32,9 +32,15 @@ raw markdown. CI builds the docs into the landing site under `/docs`.
 ## Content rules
 
 - Source facts from the codebase, not from older `docs/*.md` files.
-- Document user-visible behavior, defaults, errors, and limits.
+- Document only user-visible behavior, defaults, limits, errors, permissions, UI/API/CLI usage
+  and operator steps.
+- Do not paste implementation internals into user docs: source paths, function/type/test names,
+  code structure, test plans, refactors, review notes, TODOs/roadmap ideas, changelogs or
+  version bumps. If the change has no user-visible impact, do not edit a page — acknowledge the
+  review group instead.
+- Edit the existing owning page and link canonical pages instead of duplicating content.
 - Keep docs current via the ownership map and freshness gates described in
-  `content/meta/maintenance.md` (to be wired up after the content pass).
+  `content/meta/maintenance.md`.
 
 ## Keeping docs in sync
 
@@ -47,12 +53,14 @@ bun run docs:site                    # check ownership, frontmatter, links/ancho
 bun run docs:site:stamp --changed    # stamp changed groups whose docs changed
 bun run docs:site:stamp --changed --ack <id>  # ack changed groups with no doc impact
 bun run docs:site:stamp --only <id>  # stamp selected reviewed groups
-bun run docs:site:hooks              # install the pre-commit and commit-msg docs guards (once per clone)
+bun run docs:site:hooks              # reinstall the pre-commit and commit-msg docs guards
 ```
 
-`bun run gates --only check:docs-site,check:docs-build` runs the same docs gates as CI. CI checks
-full history and sets `DOCS_BASE_REF` so only changed groups are checked; it also runs the
-tool/skill catalog checks, lint, typecheck, tests and build smoke via `bun run gates`. The
-pre-commit hook enforces structural docs checks, `docs:check`, `skills:check`, and affected gates;
-the commit-msg hook accepts doc edits, fresh stamps, or a `Docs-Review: <group> — <reason>` trailer
-for changed groups. See `content/meta/maintenance.md` for the ownership table and workflow.
+`bun install` installs the hooks automatically via `postinstall` (safe no-op outside a git
+checkout). `bun run gates --only check:docs-site,check:docs-build` runs the same docs gates as CI.
+CI checks full history and sets `DOCS_BASE_REF` so only changed groups are checked; it also runs
+the tool/skill catalog checks, lint, typecheck, tests and build smoke via `bun run gates`. The
+pre-commit hook runs only the fast docs gates (structure/ownership checks, `docs:check`,
+`skills:check`) — heavy gates stay in `bun run gates` and CI. The commit-msg hook accepts doc
+edits, fresh stamps, or a `Docs-Review: <group> — <reason>` trailer for changed groups. See
+`content/meta/maintenance.md` for the ownership table and workflow.

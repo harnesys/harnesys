@@ -3,4 +3,14 @@
 # stamped via `bun run docs:site:stamp --changed`, or acked with a
 # `Docs-Review: <group> — <reason>` trailer.
 command -v bun >/dev/null 2>&1 || exit 0
-exec bun run scripts/check-doc-freshness.ts check --commit-msg "$1"
+if ! bun run scripts/check-doc-freshness.ts check --commit-msg "$1"; then
+  cat >&2 <<'EOF'
+docs commit-msg: this commit changes documented code without a docs review.
+If user-visible behavior changed, update the owned page in apps/docs/content (user-facing behavior only: no internal file/function details, tests, TODOs or changelogs).
+If there is no user-visible impact (refactor, tests, styling-only, version bump), either:
+  bun run docs:site:stamp --changed --ack <ids>   # commit the updated apps/docs/ownership.json
+or add to the commit message:
+  Docs-Review: <id> — <short reason>
+EOF
+  exit 1
+fi

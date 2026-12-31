@@ -107,37 +107,63 @@ so the review check covers exactly the changes being integrated. CI runs `bun ru
 tool/skill catalog checks, lint, typecheck, tests, and the build smoke (`check:build`, which
 compiles host/web/cli, smoke-tests the compiled host, and builds the SDK and WebUI client).
 
-Enable the repository hooks once per clone with `bun run docs:site:hooks` (they are not installed
-by `bun install`, so Docker builds that copy only package manifests keep working). The
-`.githooks/pre-commit` hook runs structural `docs:site --no-review`, `docs:check`,
-`skills:check`, and `bun run gates --affected --plain --skip check:docs-site,check:build` so
-affected lint, typecheck, checks, and tests block the commit; the heavy build smoke stays in
-plain gates and CI. The hook unsets Git's repository-local `GIT_*` variables so spawned test
-repositories resolve their own repository. `.githooks/commit-msg` runs the changed-area review
-check with the commit message so `Docs-Review` trailers work. There is no pre-push hook:
-`bun run release` runs `docs:site` and `bun run gates --plain` as preflights before rewriting
-anything, so a failed check leaves version files and tags untouched. It then syncs literal
-previous-version references under `apps/docs/content` to the new version, runs structural docs
-validation (version bump is mechanical), and commits the docs changes with the version bump,
-setting `HARNESYS_RELEASE_COMMIT=1` so the pre-commit hook skips the already-run gate pass; any
-failure before the release commit restores the rewritten files. Release-version fields are
-normalized out of gate fingerprints so the next gate run stays fresh across a version bump.
+`bun install` installs the repository hooks automatically via `postinstall` (outside a git
+checkout the installer is a no-op, so Docker builds that copy only package manifests keep
+working); reinstall manually with `bun run docs:site:hooks`. The `.githooks/pre-commit` hook runs
+only the fast documentation gates — structural `docs:site --no-review`, `docs:check`,
+`skills:check` — and fails with an agent-readable fix hint. Heavy lint, typecheck, check, test
+and build smoke gates stay in `bun run gates` and CI, so commits stay fast. The hook unsets Git's
+repository-local `GIT_*` variables so spawned test repositories resolve their own repository.
+`.githooks/commit-msg` runs the changed-area review check with the commit message so
+`Docs-Review` trailers work, and prints the same update-or-acknowledge guidance on failure.
+There is no pre-push hook: `bun run release` runs `docs:site` and `bun run gates --plain` as
+preflights before rewriting anything, so a failed check leaves version files and tags untouched.
+It then syncs literal previous-version references under `apps/docs/content` to the new version,
+runs structural docs validation (version bump is mechanical), and commits the docs changes with
+the version bump, setting `HARNESYS_RELEASE_COMMIT=1` so the pre-commit hook skips the
+already-run gate pass; any failure before the release commit restores the rewritten files.
+Release-version fields are normalized out of gate fingerprints so the next gate run stays fresh
+across a version bump.
 
 Recommended workflow after changing behavior or contracts:
 
 1. Run `bun run docs:site` and read the list of changed groups needing review.
-2. Open the affected pages under `apps/docs/content`, verify every affected statement against the
-   code, and update the prose, tables, examples and diagrams.
-3. If docs changed, review passes without stamping; if there is deliberately no doc impact, run
-   `bun run docs:site:stamp --changed --ack <ids>` or add `Docs-Review: <id> — <reason>` to the
-   commit message. `docs:site:stamp --changed` also records fingerprints only for reviewed changed
-   groups when you want the stamp in the commit.
+2. Decide whether the change alters user-visible behavior (UI flow/labels/validation, defaults,
+   limits, permissions, errors, config/env, API/CLI shapes, install/upgrade steps). If it does,
+   open only the affected pages under `apps/docs/content`, verify every affected statement
+   against the code, and update the prose, tables, examples and diagrams.
+3. If there is no user-visible impact — internal refactor, test-only, styling-only or version
+   bump — do not invent doc text. Run `bun run docs:site:stamp --changed --ack <ids>` (commit
+   the updated `apps/docs/ownership.json`) or add `Docs-Review: <id> — <reason>` to the commit
+   message. `docs:site:stamp --changed` records fingerprints only for reviewed changed groups
+   when you want the stamp in the commit. Never ack or stamp an unreviewed group.
 4. Run `bun run gates --only check:docs-site,check:docs-build` (or `bun run docs:site`).
 5. Before pushing or releasing, run plain `bun run gates` (no `--force`) so only stale gates run.
 
 The review check proves a change to a documented area was either paired with doc edits or
 explicitly acknowledged — it does not verify prose correctness. Never add a `Docs-Review` ack or
 stamp a group you have not reviewed.
+
+## What belongs in the docs
+
+User-facing documentation explains what a person, operator, integrator, or agent caller can
+observe and do with Harnesys. Keep pages focused on that contract.
+
+Include:
+
+- UI flows, visible labels, validation messages, defaults, limits, permissions and errors.
+- Config/env variables, CLI commands and flags, API endpoints and request/response shapes,
+  install, upgrade, backup and troubleshooting steps.
+- Short examples and diagrams when they make user behavior or a flow clearer.
+
+Do not include:
+
+- Internal implementation details: source file paths, function/type/test names, module
+  structure, execution ordering of private internals, test plans or code-review notes.
+- TODOs, roadmap ideas, speculative behavior, changelogs or version-bump narration.
+- Duplicated reference material from tool/skill catalogs or another page; link the canonical page.
+- A page or paragraph just because a code area changed. If the change has no user-visible
+  impact, acknowledge the review group instead of adding filler.
 
 ## Writing style
 

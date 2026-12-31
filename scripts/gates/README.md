@@ -51,15 +51,14 @@ local `bun run gates` pass covers the same checks as CI. Optional gates (not run
 
 CI runs `bun run gates --jobs 4 --plain` and restores a content-addressed `.cache/gates/state.json`
 cache keyed by runner OS, Bun version and commit, so only gates whose inputs changed rerun.
-Enable the hooks once per clone with `bun run docs:site:hooks`: pre-commit runs structural
-docs/catalog/skill checks plus `bun run gates --affected --plain --skip
-check:docs-site,check:build` so affected lint, typecheck, checks and tests block the commit
-(the heavy build smoke stays in plain gates/CI). The hook unsets Git's repository-local
-`GIT_*` variables so test repositories and source operations spawned inside a hook resolve
-their own repository. `bun run release` runs `bun run gates --plain` as a preflight before
-rewriting version files and sets `HARNESYS_RELEASE_COMMIT=1` on its mechanical version commit so
-the pre-commit hook skips the affected gate run that was just proven; commit-msg validates
-changed-area docs review. There is deliberately no pre-push gate hook because `bun run release`
+Hooks are installed automatically by `bun install` (`postinstall`; reinstall with
+`bun run docs:site:hooks`). Pre-commit runs only the fast documentation gates (docs
+structure/ownership, `docs:check`, `skills:check`); heavy lint, typecheck, check and test gates
+run in `bun run gates` and CI, not on commit. The hook unsets Git's repository-local `GIT_*`
+variables so test repositories and source operations spawned inside a hook resolve their own
+repository. Commit-msg validates changed-area docs review. `bun run release` runs
+`bun run gates --plain` as a preflight before rewriting version files sets
+`HARNESYS_RELEASE_COMMIT=1` on its mechanical version commit (the hook no longer runs gates). There is deliberately no pre-push gate hook because `bun run release`
 creates the commit and tag before pushing; a failure before the release commit restores the
 rewritten version files. Use `--force` only when you deliberately distrust the cache, not as a
 normal pre-release step. Test gates pass `--timeout=30000` to Bun so CPU contention from parallel
