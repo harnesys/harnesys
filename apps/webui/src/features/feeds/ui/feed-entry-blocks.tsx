@@ -17,10 +17,10 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { cn } from '@/shared/lib/utils';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Markdown } from '@/shared/ui/markdown';
-import { FEED_TONE_BADGE_CLASS } from '../model/feed-tones';
+import { StatusDot } from '@/shared/ui/status-dot';
+import { FEED_TONE_DOT_TONE } from '../model/feed-tones';
 import { FeedAttachmentGrid } from './feed-attachment-grid';
 
 function escapeHtml(value: string): string {
@@ -145,24 +145,18 @@ export function FeedBlockView({
       return <Markdown text={block.text} className="text-sm" />;
     case 'status':
       return (
-        <div>
-          <Badge
-            variant="outline"
-            className={cn('h-auto py-0.5', FEED_TONE_BADGE_CLASS[block.tone])}
-          >
-            {block.label}
-          </Badge>
+        <div className="inline-flex items-center gap-1.5 text-sm">
+          <StatusDot tone={FEED_TONE_DOT_TONE[block.tone]} />
+          <span className="font-medium">{block.label}</span>
         </div>
       );
     case 'fields':
       return (
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
           {block.fields.map((field, index) => (
             <div key={`${index}:${field.label}:${field.value}`} className="min-w-0">
-              <dt className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
-                {field.label}
-              </dt>
-              <dd className="break-words text-xs">
+              <dt className="truncate text-muted-foreground text-xs">{field.label}</dt>
+              <dd className="mt-0.5 break-words text-sm leading-snug">
                 <SafeHrefLink
                   href={field.href}
                   className={
@@ -184,14 +178,12 @@ export function FeedBlockView({
           {block.items.map((item, index) => (
             <div
               key={`${index}:${item.label}:${item.value}`}
-              className="min-w-0 rounded-lg border border-border/70 bg-muted/25 px-2.5 py-2"
+              className="min-w-0 rounded-lg border border-border/60 bg-muted/20 px-3 py-2"
             >
-              <div className="truncate font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
-                {item.label}
-              </div>
-              <div className="truncate font-medium text-sm tabular-nums">{item.value}</div>
+              <div className="truncate text-muted-foreground text-xs">{item.label}</div>
+              <div className="mt-0.5 truncate font-medium text-sm tabular-nums">{item.value}</div>
               {item.hint ? (
-                <div className="truncate text-[10px] text-muted-foreground">{item.hint}</div>
+                <div className="truncate text-[11px] text-muted-foreground">{item.hint}</div>
               ) : null}
             </div>
           ))}
@@ -202,20 +194,20 @@ export function FeedBlockView({
         <SafeHrefLink
           href={block.href}
           className={cn(
-            'flex items-start gap-2.5 rounded-lg border border-border bg-muted/20 px-2.5 py-2 transition-colors',
+            'flex items-start gap-2.5 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 transition-colors',
             isSafeHref(block.href) && 'hover:bg-muted/50',
           )}
         >
           <LinkIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 font-medium text-xs">
+            <span className="flex items-center gap-1.5 font-medium text-sm">
               <span className="min-w-0 truncate">{block.label}</span>
               {isSafeHref(block.href) ? (
                 <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
               ) : null}
             </span>
             {block.description ? (
-              <span className="mt-0.5 block text-[11px] text-muted-foreground leading-snug">
+              <span className="mt-0.5 block text-muted-foreground text-xs leading-snug">
                 {block.description}
               </span>
             ) : null}
@@ -323,18 +315,21 @@ export function EntryRefLinks({ entry, orgId }: { entry: FeedEntry; orgId: strin
     return null;
   }
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="-ml-2 flex flex-wrap items-center gap-0.5">
       {unique.map((link) => {
         const Icon = link.icon;
         return (
-          <Link
+          <Button
             key={link.to}
-            to={link.to}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/20 px-2 py-0.5 font-medium text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            variant="ghost"
+            size="xs"
+            nativeButton={false}
+            render={<Link to={link.to} />}
+            className="text-muted-foreground hover:text-foreground"
           >
-            <Icon className="size-3" aria-hidden />
+            <Icon aria-hidden />
             {link.label}
-          </Link>
+          </Button>
         );
       })}
     </div>

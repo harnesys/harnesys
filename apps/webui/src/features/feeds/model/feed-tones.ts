@@ -8,6 +8,7 @@ import {
   WorkflowIcon,
 } from 'lucide-react';
 import type { IconComponent } from '@/shared/ui/icon';
+import type { StatusDotTone } from '@/shared/ui/status-dot';
 
 export const FEED_SEVERITY_BADGE_CLASS: Record<FeedSeverity, string> = {
   info: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
@@ -16,19 +17,16 @@ export const FEED_SEVERITY_BADGE_CLASS: Record<FeedSeverity, string> = {
   error: 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300',
 };
 
-export const FEED_SEVERITY_ICON_TINT_CLASS: Record<FeedSeverity, string> = {
-  info: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
-  success: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
-  warning: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-  error: 'bg-red-500/15 text-red-600 dark:text-red-400',
+export const FEED_SEVERITY_DOT_TONE: Record<FeedSeverity, StatusDotTone> = {
+  info: 'info',
+  success: 'ok',
+  warning: 'warn',
+  error: 'danger',
 };
 
-export const FEED_TONE_BADGE_CLASS: Record<FeedTone, string> = {
-  neutral: 'border-border bg-muted/40 text-muted-foreground',
-  info: FEED_SEVERITY_BADGE_CLASS.info,
-  success: FEED_SEVERITY_BADGE_CLASS.success,
-  warning: FEED_SEVERITY_BADGE_CLASS.warning,
-  error: FEED_SEVERITY_BADGE_CLASS.error,
+export const FEED_TONE_DOT_TONE: Record<FeedTone, StatusDotTone> = {
+  neutral: 'idle',
+  ...FEED_SEVERITY_DOT_TONE,
 };
 
 const CATEGORY_ICON: Record<string, IconComponent> = {

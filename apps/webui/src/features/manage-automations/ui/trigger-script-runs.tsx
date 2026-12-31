@@ -8,22 +8,38 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { orgAddonTriggerScriptRunsQuery } from '@/shared/api/addon-trigger-scripts';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
-import { cn } from '@/shared/lib/utils';
-import { Badge } from '@/shared/ui/badge';
+import { Card } from '@/shared/ui/card';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
 
 const HISTORY_LIMIT = 50;
 
-function statusTone(status: TriggerScriptRunStatus): string {
+function statusTone(status: TriggerScriptRunStatus): StatusDotTone {
   if (status === 'ok') {
-    return 'border-status-ok/30 bg-status-ok/10 text-status-ok';
+    return 'ok';
   }
   if (status === 'running') {
-    return 'border-live/30 bg-live/10 text-live';
+    return 'live';
   }
-  return 'border-destructive/30 bg-destructive/10 text-destructive';
+  if (status === 'blocked') {
+    return 'warn';
+  }
+  if (status === 'skipped') {
+    return 'idle';
+  }
+  return 'danger';
 }
+
+const STATUS_LABELS: Record<TriggerScriptRunStatus, string> = {
+  ok: 'OK',
+  blocked: 'Blocked',
+  failed: 'Failed',
+  timeout: 'Timed out',
+  skipped: 'Skipped',
+  denied: 'Denied',
+  running: 'Running',
+};
 
 const STAGE_LABELS: Record<TriggerScriptStage, string> = {
   pre: 'Pre',
@@ -68,57 +84,61 @@ export function TriggerScriptRunsHistory({
       <h2 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
         Script runs
       </h2>
-      {items.map((run) => (
-        <TriggerScriptRunCard key={run.id} run={run} timeZone={timeZone} />
-      ))}
+      <Card size="sm" className="gap-0 divide-y divide-border/50 py-0">
+        {items.map((run) => (
+          <TriggerScriptRunRow key={run.id} run={run} timeZone={timeZone} />
+        ))}
+      </Card>
     </section>
   );
 }
 
-function TriggerScriptRunCard({ run, timeZone }: { run: TriggerScriptRunView; timeZone: string }) {
+function TriggerScriptRunRow({ run, timeZone }: { run: TriggerScriptRunView; timeZone: string }) {
   const output = [run.stdout.trim(), run.stderr.trim()]
     .filter((part) => part.length > 0)
     .join('\n');
+  const statusLabel = STATUS_LABELS[run.status];
   return (
     <article
-      className="dashboard-glass flex min-w-0 flex-col gap-2 px-3.5 py-3"
+      className="flex min-w-0 items-start gap-3 px-3.5 py-2.5"
       data-testid={`trigger-script-run-${run.id}`}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <Badge variant="outline" className="text-muted-foreground">
-          {STAGE_LABELS[run.stage]}
-        </Badge>
-        <Badge variant="outline" className={cn('font-medium', statusTone(run.status))}>
-          {run.status}
-        </Badge>
-        <span
-          className="min-w-0 flex-1 truncate text-sm leading-5"
-          title={run.summary ?? undefined}
-        >
-          {run.summary ?? (run.status === 'running' ? 'Running…' : run.status)}
-        </span>
-        <time
-          className="shrink-0 text-[11px] text-muted-foreground tabular-nums"
-          dateTime={run.createdAt}
-          title={formatDayTime(run.createdAt, timeZone)}
-        >
-          {formatDayTime(run.createdAt, timeZone)}
-        </time>
+      <span className="mt-1 flex size-3 shrink-0 items-center justify-center">
+        <StatusDot tone={statusTone(run.status)} label={statusLabel} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="shrink-0 font-medium text-sm leading-5">{statusLabel}</span>
+          <span
+            className="min-w-0 truncate text-muted-foreground text-sm leading-5"
+            title={run.summary ?? undefined}
+          >
+            {run.summary ?? (run.status === 'running' ? 'Running…' : '')}
+          </span>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-muted-foreground text-xs">
+          <span className="shrink-0">{STAGE_LABELS[run.stage]} script</span>
+          <span className="shrink-0">{relativeTimeText(run.createdAt)}</span>
+          {run.exitCode !== null ? <span>exit {run.exitCode}</span> : null}
+          <span>{run.status === 'running' ? 'running…' : `${run.durationMs} ms`}</span>
+          {run.gateVerdict ? <span>gate {run.gateVerdict}</span> : null}
+          <span className="min-w-0 truncate font-mono text-[11px] opacity-70" title={run.cwd}>
+            {run.cwd}
+          </span>
+        </div>
+        {output.length > 0 ? (
+          <pre className="mt-1.5 max-h-32 overflow-auto rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-4">
+            {output}
+          </pre>
+        ) : null}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span>{relativeTimeText(run.createdAt)}</span>
-        {run.exitCode !== null ? <span>exit {run.exitCode}</span> : null}
-        <span>{run.status === 'running' ? 'running…' : `${run.durationMs} ms`}</span>
-        {run.gateVerdict ? <span>gate {run.gateVerdict}</span> : null}
-        <span className="min-w-0 truncate font-mono opacity-70" title={run.cwd}>
-          {run.cwd}
-        </span>
-      </div>
-      {output.length > 0 ? (
-        <pre className="max-h-32 overflow-auto rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-4">
-          {output}
-        </pre>
-      ) : null}
+      <time
+        className="mt-0.5 shrink-0 whitespace-nowrap text-muted-foreground text-xs tabular-nums"
+        dateTime={run.createdAt}
+        title={new Date(run.createdAt).toLocaleString()}
+      >
+        {formatDayTime(run.createdAt, timeZone)}
+      </time>
     </article>
   );
 }

@@ -5,22 +5,22 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { orgAddonTriggerFiresQuery } from '@/shared/api/addon-trigger-fires';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
-import { cn } from '@/shared/lib/utils';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { Card } from '@/shared/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
 
-const OUTCOME_TONES: Record<string, string> = {
-  fired: 'border-live/30 bg-live/10 text-live',
-  queued: 'border-status-info/30 bg-status-info/10 text-status-info',
-  notified: 'border-live/30 bg-live/10 text-live',
-  'script-running': 'border-live/30 bg-live/10 text-live',
-  'script-only': 'border-border bg-muted text-muted-foreground',
-  busy: 'border-border bg-muted text-muted-foreground',
-  suppressed: 'border-status-warn/30 bg-status-warn/10 text-status-warn',
-  failed: 'border-destructive/30 bg-destructive/10 text-destructive',
+const OUTCOME_TONES: Record<string, StatusDotTone> = {
+  fired: 'ok',
+  queued: 'info',
+  notified: 'ok',
+  'script-running': 'live',
+  'script-only': 'idle',
+  busy: 'idle',
+  suppressed: 'warn',
+  failed: 'danger',
 };
 
 const OUTCOME_LABELS: Record<string, string> = {
@@ -34,11 +34,31 @@ const OUTCOME_LABELS: Record<string, string> = {
   failed: 'Failed',
 };
 
-export function fireOutcomeTone(outcome: string | null): string {
+const REASON_LABELS: Record<string, string> = {
+  limits: 'Rate limit reached',
+  archived_thread: 'Thread archived',
+  'already-fired': 'Already fired',
+  no_target: 'No target configured',
+  'no-scripts': 'No scripts configured',
+  'script-blocked': 'Pre-script blocked',
+  'script-failed': 'Pre-script failed',
+  'script-timeout': 'Pre-script timed out',
+  'script-unavailable': 'Pre-script unavailable',
+  'workspace-unavailable': 'Workspace unavailable',
+  'gate-unmatched': 'Gate not matched',
+  denied: 'Denied',
+  content_guard: 'Blocked by content guard',
+};
+
+function fireReasonLabel(reason: string): string {
+  return REASON_LABELS[reason] ?? reason.replaceAll(/[_-]/g, ' ');
+}
+
+export function fireOutcomeTone(outcome: string | null): StatusDotTone {
   if (outcome === null) {
-    return 'border-border bg-muted text-muted-foreground';
+    return 'idle';
   }
-  return OUTCOME_TONES[outcome] ?? 'border-border bg-muted text-muted-foreground';
+  return OUTCOME_TONES[outcome] ?? 'idle';
 }
 
 function fireOutcomeLabel(outcome: string | null): string {
@@ -50,7 +70,7 @@ function fireOutcomeLabel(outcome: string | null): string {
 
 const HISTORY_LIMIT = 50;
 
-/** Run history cards for a trigger instance; legacy rows carry a NULL outcome. */
+/** Run history rows for a trigger instance; legacy rows carry a NULL outcome. */
 export function TriggerFiresHistory({
   orgId,
   addonId,
@@ -119,53 +139,43 @@ export function TriggerFiresHistory({
       <h2 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
         Run history
       </h2>
-      <div className="flex flex-col gap-2" data-testid="trigger-fires">
+      <Card size="sm" className="gap-0 divide-y divide-border/50 py-0" data-testid="trigger-fires">
         {items.map((fire) => (
-          <TriggerFireCard key={fire.runKey} fire={fire} timeZone={timeZone} />
+          <TriggerFireRow key={fire.runKey} fire={fire} timeZone={timeZone} />
         ))}
-      </div>
+      </Card>
     </section>
   );
 }
 
-function TriggerFireCard({ fire, timeZone }: { fire: TriggerFireLogEntry; timeZone: string }) {
+function TriggerFireRow({ fire, timeZone }: { fire: TriggerFireLogEntry; timeZone: string }) {
+  const label = fireOutcomeLabel(fire.outcome);
   return (
     <article
-      className="dashboard-glass flex min-w-0 flex-col gap-2 px-3.5 py-3"
+      className="flex min-w-0 items-start gap-3 px-3.5 py-2.5"
       data-testid={`trigger-fire-${fire.runKey}`}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Badge variant="outline" className={cn('font-medium', fireOutcomeTone(fire.outcome))}>
-          {fireOutcomeLabel(fire.outcome)}
-        </Badge>
-        {fire.reason ? (
-          <span className="min-w-0 flex-1 truncate text-sm leading-5" title={fire.reason}>
-            {fire.reason}
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-muted-foreground text-sm leading-5">
-            {fireOutcomeLabel(fire.outcome)}
-          </span>
-        )}
-        <time
-          className="shrink-0 text-[11px] text-muted-foreground tabular-nums"
-          dateTime={new Date(fire.firedAt).toISOString()}
-          title={formatDayTime(fire.firedAt, timeZone)}
-        >
-          {formatDayTime(fire.firedAt, timeZone)}
-        </time>
+      <span className="mt-1 flex size-3 shrink-0 items-center justify-center">
+        <StatusDot tone={fireOutcomeTone(fire.outcome)} label={label} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="shrink-0 font-medium text-sm leading-5">{label}</span>
+          {fire.reason ? (
+            <span className="min-w-0 truncate text-muted-foreground text-sm leading-5">
+              {fireReasonLabel(fire.reason)}
+            </span>
+          ) : null}
+        </div>
+        <div className="text-muted-foreground text-xs">{relativeTimeText(fire.firedAt)}</div>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span>{relativeTimeText(fire.firedAt)}</span>
-        {fire.runId ? (
-          <span className="min-w-0 truncate font-mono" title={fire.runId}>
-            run {fire.runId.slice(0, 8)}
-          </span>
-        ) : null}
-        <span className="min-w-0 truncate font-mono opacity-70" title={fire.runKey}>
-          {fire.runKey}
-        </span>
-      </div>
+      <time
+        className="mt-0.5 shrink-0 whitespace-nowrap text-muted-foreground text-xs tabular-nums"
+        dateTime={new Date(fire.firedAt).toISOString()}
+        title={new Date(fire.firedAt).toLocaleString()}
+      >
+        {formatDayTime(fire.firedAt, timeZone)}
+      </time>
     </article>
   );
 }
