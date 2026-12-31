@@ -1,4 +1,4 @@
-import { PencilIcon, PlusIcon, SearchIcon, ZapIcon } from 'lucide-react';
+import { PencilIcon, PlusIcon, ScrollTextIcon, SearchIcon, ZapIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -170,7 +170,14 @@ export function PickerRow<T extends PickerOption>({
         onClick={onPick}
       >
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className={titleClassName}>{option.title}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {option.icon === 'skill' ? (
+              <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : option.icon === 'prompt' ? (
+              <ScrollTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : null}
+            <span className={titleClassName}>{option.title}</span>
+          </span>
           <span className="line-clamp-2 text-muted-foreground text-xs">{option.description}</span>
           {option.tags?.length ? (
             <span className="mt-1 flex flex-wrap gap-1">

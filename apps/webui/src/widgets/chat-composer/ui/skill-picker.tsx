@@ -36,6 +36,7 @@ export function SkillPicker({
     id: option.name,
     title: option.name,
     description: option.description,
+    icon: 'skill' as const,
     skill: option,
   }));
   return (

@@ -3,6 +3,7 @@ export interface PickerOption {
   title: string;
   description: string;
   tags?: readonly string[];
+  icon?: 'skill' | 'prompt';
 }
 export interface PickerRowEdit {
   label: string;
