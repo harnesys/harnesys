@@ -150,6 +150,16 @@ export interface PickerRowProps<T extends PickerOption> {
   onActive(): void;
   onPick(): void;
 }
+function PickerOptionIcon({ kind }: { kind: PickerOption['icon'] }) {
+  if (kind === 'skill') {
+    return <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" />;
+  }
+  if (kind === 'prompt') {
+    return <ScrollTextIcon className="size-3.5 shrink-0 text-muted-foreground" />;
+  }
+  return null;
+}
+
 export function PickerRow<T extends PickerOption>({
   option,
   active,
@@ -171,11 +181,7 @@ export function PickerRow<T extends PickerOption>({
       >
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
-            {option.icon === 'skill' ? (
-              <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : option.icon === 'prompt' ? (
-              <ScrollTextIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : null}
+            <PickerOptionIcon kind={option.icon} />
             <span className={titleClassName}>{option.title}</span>
           </span>
           <span className="line-clamp-2 text-muted-foreground text-xs">{option.description}</span>
