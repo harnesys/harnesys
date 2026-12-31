@@ -160,7 +160,7 @@ export function PickerRow<T extends PickerOption>({
 }: PickerRowProps<T>) {
   return (
     <li
-      className={`flex items-center gap-1 rounded-md pr-1 transition-colors ${active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/60'}`}
+      className={`flex items-start gap-1 rounded-md pr-1 transition-colors ${active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/60'}`}
     >
       <button
         type="button"
@@ -196,7 +196,7 @@ export function PickerRow<T extends PickerOption>({
           title={edit.label}
           data-testid={edit.testId}
           tabIndex={-1}
-          className="shrink-0"
+          className="mt-1.5 shrink-0"
           onMouseEnter={onActive}
           onClick={edit.onClick}
         >
