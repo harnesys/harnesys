@@ -5,11 +5,10 @@ import {
   PROMPT_NAME_MAX,
   PROMPT_SKILLS_MAX,
 } from '@harnesys/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import { createPrompt, updatePrompt } from '@/shared/api';
-import { orgSkillsQuery } from '@/shared/api/org-skills';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -20,6 +19,7 @@ import { Input } from '@/shared/ui/input';
 import { MarkdownEditor } from '@/shared/ui/markdown-editor';
 import { toast } from '@/shared/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
+import { PromptSkillsField } from './prompt-skills-field';
 
 export interface PromptEditorData {
   orgId: string;
@@ -253,76 +253,6 @@ function PromptEditorDialog({
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-function PromptSkillsField({
-  orgId,
-  skills,
-  error,
-  onChange,
-}: {
-  orgId: string;
-  skills: string[];
-  error: string | null;
-  onChange: (skills: string[]) => void;
-}) {
-  const skillsResult = useQuery(orgSkillsQuery(orgId));
-  const catalogSkillNames = (skillsResult.data?.skills ?? [])
-    .filter((skill) => skill.loadable)
-    .map((skill) => skill.name);
-  const skillNames = [...new Set([...catalogSkillNames, ...skills])].sort((a, b) =>
-    a.localeCompare(b),
-  );
-  const toggleSkill = (skillName: string, checked: boolean) => {
-    if (checked) {
-      onChange(skills.includes(skillName) ? skills : [...skills, skillName]);
-      return;
-    }
-    onChange(skills.filter((name) => name !== skillName));
-  };
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel>Skills</FieldLabel>
-      <div className="rounded-lg border border-border">
-        {skillsResult.isPending ? (
-          <p className="px-2.5 py-2 text-muted-foreground text-xs">Loading skills…</p>
-        ) : null}
-        {!skillsResult.isPending && skillNames.length === 0 ? (
-          <p className="px-2.5 py-2 text-muted-foreground text-xs">
-            No skills available in this organization.
-          </p>
-        ) : null}
-        {!skillsResult.isPending && skillNames.length > 0 ? (
-          <div className="flex max-h-40 flex-col gap-0.5 overflow-y-auto p-1.5">
-            {skillNames.map((skillName) => {
-              const checkboxId = `prompt-skill-${skillName}`;
-              return (
-                <label
-                  key={skillName}
-                  htmlFor={checkboxId}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 font-mono text-xs transition-colors hover:bg-muted/60"
-                >
-                  <Checkbox
-                    id={checkboxId}
-                    checked={skills.includes(skillName)}
-                    aria-label={`Select skill ${skillName}`}
-                    data-testid={`prompt-editor-skill-${skillName}`}
-                    onCheckedChange={(value) => toggleSkill(skillName, value === true)}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{skillName}</span>
-                </label>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-      <FieldDescription>
-        Skills attached to this prompt. Inserting the prompt also inserts these skill chips into the
-        composer.
-      </FieldDescription>
-      {error ? <FieldError>{error}</FieldError> : null}
-    </Field>
   );
 }
 
