@@ -1,16 +1,15 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
-import { useNavigate } from 'react-router';
-import { useIdeStore } from '@/features/ide';
+import { applyWorkflowDefinitionMutation } from '@/features/workflows/library';
 import {
-  applyWorkflowDefinitionMutation,
-  applyWorkflowDeletedMutation,
-} from '@/features/workflows/library';
-import { deleteWorkflow, publishWorkflow, updateWorkflow } from '@/shared/api/workflows';
-import { studioPath } from '@/shared/config/routes';
+  archiveWorkflow,
+  publishWorkflow,
+  unarchiveWorkflow,
+  updateWorkflow,
+} from '@/shared/api/workflows';
 import { toast } from '@/shared/ui/toast';
-import { definitionSpecKey } from './workflow-detail-helpers';
+import { reconcileEditorSpecAfterMutation } from './workflow-detail-helpers';
 
 export interface EditorSpecState {
   spec: WorkflowSpec;
@@ -35,25 +34,20 @@ export function useWorkflowDetailMutations({
   draftContentHash,
   setEditorSpec,
 }: WorkflowDetailMutationArgs) {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (spec === null) {
         throw new Error('Workflow spec is not loaded');
       }
-      return updateWorkflow(orgId, workflowId, { spec });
+      const submittedSpec = spec;
+      const definition = await updateWorkflow(orgId, workflowId, { spec: submittedSpec });
+      return { definition, submittedSpec };
     },
-    onSuccess: (next) => {
-      applyWorkflowDefinitionMutation(queryClient, orgId, next, { action: 'updated' });
+    onSuccess: ({ definition, submittedSpec }) => {
+      applyWorkflowDefinitionMutation(queryClient, orgId, definition, { action: 'updated' });
       setEditorSpec((current) =>
-        current === null
-          ? current
-          : {
-              spec: current.spec,
-              key: definitionSpecKey(next, draftContentHash),
-              dirty: false,
-            },
+        reconcileEditorSpecAfterMutation(current, submittedSpec, definition, draftContentHash),
       );
       toast.add({ title: 'Draft saved', type: 'success' });
     },
@@ -66,28 +60,29 @@ export function useWorkflowDetailMutations({
     },
   });
   const publishMutation = useMutation({
-    mutationFn: (changeNote?: string) => {
+    mutationFn: async (changeNote?: string) => {
       if (spec === null) {
         throw new Error('Workflow spec is not loaded');
       }
-      return publishWorkflow(orgId, workflowId, {
-        spec,
+      const submittedSpec = spec;
+      const response = await publishWorkflow(orgId, workflowId, {
+        spec: submittedSpec,
         ...(changeNote && changeNote.length > 0 ? { changeNote } : {}),
       });
+      return { response, submittedSpec };
     },
-    onSuccess: (response) => {
+    onSuccess: ({ response, submittedSpec }) => {
       applyWorkflowDefinitionMutation(queryClient, orgId, response.definition, {
         action: 'published',
         version: response.version,
       });
       setEditorSpec((current) =>
-        current === null
-          ? current
-          : {
-              spec: current.spec,
-              key: definitionSpecKey(response.definition, draftContentHash),
-              dirty: false,
-            },
+        reconcileEditorSpecAfterMutation(
+          current,
+          submittedSpec,
+          response.definition,
+          draftContentHash,
+        ),
       );
       toast.add({
         title: `Published v${response.version.versionNumber}`,
@@ -102,21 +97,41 @@ export function useWorkflowDetailMutations({
       });
     },
   });
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteWorkflow(orgId, workflowId),
-    onSuccess: () => {
-      useIdeStore.getState().closeByEntity(orgId, 'workflow', workflowId);
-      applyWorkflowDeletedMutation(queryClient, orgId, workflowId);
-      toast.add({ title: `Deleted ${definitionName ?? 'workflow'}`, type: 'success' });
-      void navigate(studioPath.workflows(orgId));
+  const archiveMutation = useMutation({
+    mutationFn: () => archiveWorkflow(orgId, workflowId),
+    onSuccess: (response) => {
+      const definition = response.definition;
+      applyWorkflowDefinitionMutation(queryClient, orgId, definition, { action: 'archived' });
+      toast.add({
+        title: `Archived ${definition.name || definitionName || 'workflow'}`,
+        type: 'success',
+      });
     },
     onError: (error) => {
       toast.add({
-        title: 'Could not delete workflow',
+        title: 'Could not archive workflow',
         description: error instanceof Error ? error.message : 'try again',
         type: 'error',
       });
     },
   });
-  return { saveMutation, publishMutation, deleteMutation };
+  const restoreMutation = useMutation({
+    mutationFn: () => unarchiveWorkflow(orgId, workflowId),
+    onSuccess: (response) => {
+      const definition = response.definition;
+      applyWorkflowDefinitionMutation(queryClient, orgId, definition, { action: 'restored' });
+      toast.add({
+        title: `Restored ${definition.name || definitionName || 'workflow'}`,
+        type: 'success',
+      });
+    },
+    onError: (error) => {
+      toast.add({
+        title: 'Could not restore workflow',
+        description: error instanceof Error ? error.message : 'try again',
+        type: 'error',
+      });
+    },
+  });
+  return { saveMutation, publishMutation, archiveMutation, restoreMutation };
 }

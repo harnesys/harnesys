@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, MessageSquareIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { WorkflowRunStatusBadge } from '@/features/workflows/common';
+import { workflowRunOriginLabel } from '@/features/workflows/library/model/workflow-library';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
@@ -192,8 +193,8 @@ function RunCardContent(props: RunCardContentProps) {
             )}
           </div>
           <span className="truncate font-mono text-[10px] text-muted-foreground">
-            {run.id.slice(0, 8)}… · {run.origin} · {formatDayTime(run.createdAt, timeZone)} ·{' '}
-            {duration}
+            {run.id.slice(0, 8)}… · {workflowRunOriginLabel(run.origin)} ·{' '}
+            {formatDayTime(run.createdAt, timeZone)} · {duration}
           </span>
         </div>
         <OpenAction onOpen={onOpen} href={href} />

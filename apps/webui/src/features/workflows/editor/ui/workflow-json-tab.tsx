@@ -1,6 +1,6 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { Editor } from '@monaco-editor/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MonacoBoundary } from '@/shared/ui/monaco-boundary';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { editorThemeName } from '@/widgets/file-pane/model/editor-setup';
@@ -10,14 +10,36 @@ import { formatWorkflowSpecJson, parseWorkflowSpecText } from '../model/workflow
 export function WorkflowJsonTab({
   spec,
   onChange,
+  readOnly = false,
 }: {
   spec: WorkflowSpec;
   onChange: (spec: WorkflowSpec) => void;
+  readOnly?: boolean;
 }) {
   const { theme } = useTheme();
-  const [text, setText] = useState(() => formatWorkflowSpecJson(spec));
+  const initialText = formatWorkflowSpecJson(spec);
+  const [text, setText] = useState(() => initialText);
   const [errors, setErrors] = useState<string[]>([]);
+  const lastSpecRef = useRef(initialText);
+  const lastEmittedRef = useRef(initialText);
+
+  useEffect(() => {
+    const formatted = formatWorkflowSpecJson(spec);
+    if (formatted === lastSpecRef.current) {
+      return;
+    }
+    lastSpecRef.current = formatted;
+    if (formatted === lastEmittedRef.current) {
+      return;
+    }
+    setText(formatted);
+    setErrors([]);
+  }, [spec]);
+
   const handleChange = (next: string | undefined) => {
+    if (readOnly) {
+      return;
+    }
     const value = next ?? '';
     setText(value);
     const parsed = parseWorkflowSpecText(value);
@@ -26,6 +48,7 @@ export function WorkflowJsonTab({
       return;
     }
     setErrors([]);
+    lastEmittedRef.current = formatWorkflowSpecJson(parsed.spec);
     onChange(parsed.spec);
   };
   return (
@@ -45,10 +68,11 @@ export function WorkflowJsonTab({
               formatOnType: true,
               tabSize: 2,
               fontSize: 12,
+              readOnly,
             }}
             loading={<span className="p-3 text-muted-foreground text-xs">Loading editor...</span>}
             beforeMount={defineAppThemes}
-            onChange={handleChange}
+            onChange={readOnly ? undefined : handleChange}
           />
         </MonacoBoundary>
       </div>

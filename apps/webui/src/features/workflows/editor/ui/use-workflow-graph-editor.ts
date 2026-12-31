@@ -19,11 +19,7 @@ import {
   useWorkflowEditorLiveView,
   type WorkflowGraphEditorLiveInput,
 } from '../model/use-workflow-editor-live-view';
-import {
-  defaultWorkflowNode,
-  isWorkflowNodeType,
-  nextWorkflowNodeId,
-} from '../model/workflow-catalog';
+import { createWorkflowNodeForAdd, isWorkflowNodeType } from '../model/workflow-catalog';
 import { resolveWorkflowEditorCanvasState } from '../model/workflow-editor-canvas-state';
 import {
   addWorkflowEdge,
@@ -38,7 +34,11 @@ import {
   updateWorkflowSpecGraph,
   workflowGraphAtPath,
 } from '../model/workflow-editor-model';
-import type { WorkflowAgentOption } from '../model/workflow-editor-types';
+import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
+import {
+  resolveWorkflowValidationIssueLocation,
+  scopeWorkflowIssuesToGraph,
+} from '../model/workflow-validation';
 import { WORKFLOW_GRAPH_DND_TYPE } from './workflow-graph-node-toolbar';
 
 export interface UseWorkflowGraphEditorInput {
@@ -47,6 +47,7 @@ export interface UseWorkflowGraphEditorInput {
   onChange: (spec: WorkflowSpec) => void;
   issues: readonly WorkflowCanvasIssueInput[];
   agents: readonly WorkflowAgentOption[];
+  workflowOptions: readonly WorkflowOption[];
   subflowCatalog?: WorkflowSubflowCatalog;
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
   live?: WorkflowGraphEditorLiveInput;
@@ -58,6 +59,7 @@ export function useWorkflowGraphEditor({
   onChange,
   issues,
   agents,
+  workflowOptions,
   subflowCatalog,
   onOpenWorkflow,
   live,
@@ -80,11 +82,7 @@ export function useWorkflowGraphEditor({
   const drillKey = drillPathKey(drillPath);
   const currentGraph = workflowGraphAtPath(spec, drillPath) ?? spec.graph;
   const collapsed = collapsedByGraph[drillKey] ?? [];
-  const currentIssues = issues.filter(
-    (issue) =>
-      issue.nodeId !== undefined && currentGraph.nodes.some((node) => node.id === issue.nodeId),
-  );
-  const liveActive = live?.active ?? false;
+  const currentIssues = scopeWorkflowIssuesToGraph(spec, issues, drillPath, currentGraph);
   const liveView = useWorkflowEditorLiveView({
     spec,
     drillPath,
@@ -243,19 +241,24 @@ export function useWorkflowGraphEditor({
     setSelectedNodeId(null);
   };
   const addNode = (type: WorkflowNodeType, position?: WorkflowPoint) => {
-    const id = nextWorkflowNodeId(
-      type,
-      currentGraph.nodes.map((node) => node.id),
-    );
-    const node = defaultWorkflowNode(type, id, {
-      ...(agents[0] === undefined ? {} : { agentId: agents[0].id }),
-    });
+    const result = createWorkflowNodeForAdd(type, currentGraph, { agents, workflowOptions });
+    if (!result.ok) {
+      toast.add({ title: 'Cannot add node', description: result.error, type: 'error' });
+      return;
+    }
     const fallback: WorkflowPoint = {
       x: 120 + currentGraph.nodes.length * 28,
       y: 100 + currentGraph.nodes.length * 22,
     };
-    onChange(addWorkflowNode(spec, drillPath, node, position ?? fallback));
-    selectNode(id);
+    onChange(addWorkflowNode(spec, drillPath, result.node, position ?? fallback));
+    selectNode(result.node.id);
+  };
+  const focusIssue = (issue: WorkflowCanvasIssueInput) => {
+    const location = resolveWorkflowValidationIssueLocation(spec, issue);
+    if (location !== null) {
+      setDrillPath(location.drillPath);
+      selectNode(location.nodeId ?? null);
+    }
   };
   const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -308,6 +311,7 @@ export function useWorkflowGraphEditor({
     rankdir,
     setRankdir,
     currentGraph,
+    currentIssues,
     nodes,
     edges,
     canvas,
@@ -319,7 +323,6 @@ export function useWorkflowGraphEditor({
     drillTargets,
     variables,
     focusGroup,
-    liveRunActive: liveActive,
     liveActiveNode: liveView.activeNode,
     liveActiveNodeLabel: liveView.activeNodeLabel,
     clearSelection,
@@ -341,5 +344,6 @@ export function useWorkflowGraphEditor({
     onNodeChange,
     onNodeDelete,
     onOpenWorkflow,
+    focusIssue,
   };
 }

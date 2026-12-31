@@ -6,7 +6,7 @@ import type {
   WorkflowVersion,
 } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   initialWorkflowInputs,
   type JsonSchema,
@@ -40,8 +40,9 @@ import {
 export interface WorkflowRunDialogData {
   orgId: string;
   definition: WorkflowDefinition;
-  inputSchema: JsonSchema;
   versions: readonly WorkflowVersion[];
+  hasUnsavedChanges?: boolean;
+  hasUnpublishedDraft?: boolean;
 }
 
 export function openWorkflowRunDialog(data: WorkflowRunDialogData): Promise<WorkflowRun | null> {
@@ -83,9 +84,16 @@ function publishedVersionOf(
   if (!data) {
     return undefined;
   }
-  const published = data.versions.filter((version) => version.status === 'published');
+  const published = data.versions
+    .filter((version) => version.status === 'published')
+    .sort((left, right) => right.versionNumber - left.versionNumber);
   if (versionId === 'active') {
-    return data.definition.activeVersion ?? published[0];
+    const active = data.definition.activeVersion;
+    if (active !== undefined && active !== null) {
+      return active;
+    }
+    const activeById = published.find((version) => version.id === data.definition.activeVersionId);
+    return activeById ?? published[0];
   }
   return published.find((version) => version.id === versionId);
 }
@@ -94,12 +102,7 @@ function inputSchemaForVersion(
   data: WorkflowRunDialogData | undefined,
   versionId: string,
 ): JsonSchema {
-  return (
-    publishedVersionOf(data, versionId)?.inputSchema ??
-    data?.definition.activeVersion?.inputSchema ??
-    data?.inputSchema ??
-    {}
-  );
+  return publishedVersionOf(data, versionId)?.inputSchema ?? {};
 }
 
 function PreflightPreview({ preflight }: { preflight: WorkflowPreflightResponse }) {
@@ -157,7 +160,9 @@ function WorkflowRunDialog({
   const orgId = data?.orgId ?? '';
   const definition = data?.definition;
   const versions = data?.versions ?? [];
-  const publishedVersions = versions.filter((version) => version.status === 'published');
+  const publishedVersions = versions
+    .filter((version) => version.status === 'published')
+    .sort((left, right) => right.versionNumber - left.versionNumber);
   const activeVersion = publishedVersionOf(data, 'active');
   const hasPublishedVersion = activeVersion !== undefined;
   const [versionId, setVersionId] = useState('active');
@@ -169,6 +174,7 @@ function WorkflowRunDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [forceConfirmation, setForceConfirmation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const attemptKeyRef = useRef<string | null>(null);
   const [submitError, setSubmitError] = useState<{
     title: string;
     description: string;
@@ -197,23 +203,32 @@ function WorkflowRunDialog({
   }
   const requiresConfirmation = workflowRunRequiresConfirmation(preflight.data, forceConfirmation);
   const updateInputs = (nextInputs: Record<string, unknown>) => {
+    attemptKeyRef.current = null;
     setInputs(nextInputs);
     setConfirmed(false);
     setSubmitError(null);
   };
   const updateVersion = (nextVersionId: string) => {
+    attemptKeyRef.current = null;
     setVersionId(nextVersionId);
     setInputs(initialWorkflowInputs(inputSchemaForVersion(data, nextVersionId)));
     setConfirmed(false);
     setSubmitError(null);
   };
   const submit = async (nextInputs: Record<string, unknown>) => {
+    if (submitting) {
+      return;
+    }
+    if (attemptKeyRef.current === null) {
+      attemptKeyRef.current = crypto.randomUUID();
+    }
     const decision = buildWorkflowStartBody({
       workflowId: definition.id,
       ...(versionId === 'active' ? {} : { versionId }),
       inputs: nextInputs,
       confirmed,
       requiresConfirmation,
+      idempotencyKey: attemptKeyRef.current,
     });
     if (!decision.ok) {
       setSubmitError({
@@ -247,6 +262,23 @@ function WorkflowRunDialog({
   return (
     <div className="flex max-h-[70vh] min-h-0 flex-col gap-3">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
+        {data?.hasUnsavedChanges ? (
+          <p
+            className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300"
+            data-testid="workflow-run-unsaved-warning"
+          >
+            You have unsaved changes. Runs use a published version; unsaved and unpublished draft
+            edits are not included.
+          </p>
+        ) : null}
+        {!data?.hasUnsavedChanges && data?.hasUnpublishedDraft ? (
+          <p
+            className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300"
+            data-testid="workflow-run-draft-warning"
+          >
+            Saved draft changes are not included in runs until you publish a version.
+          </p>
+        ) : null}
         <div className="flex flex-col gap-1">
           <span className="font-medium text-xs">Version</span>
           <Select
@@ -320,6 +352,7 @@ function WorkflowRunDialog({
             <Checkbox
               id="workflow-run-confirm"
               checked={confirmed}
+              disabled={submitting}
               onCheckedChange={(checked) => setConfirmed(checked === true)}
               data-testid="workflow-run-confirm"
             />

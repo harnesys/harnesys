@@ -44,13 +44,14 @@ describe('workflow run confirmation', () => {
     });
   });
 
-  test('sends confirm: true only after explicit confirmation', () => {
+  test('attaches confirm: true and the idempotency key after explicit confirmation', () => {
     const decision = buildWorkflowStartBody({
       workflowId: WORKFLOW_ID,
       versionId: VERSION_ID,
       inputs: { target: 'src' },
       confirmed: true,
       requiresConfirmation: true,
+      idempotencyKey: 'ui-attempt-1',
     });
     expect(decision.ok).toBe(true);
     if (!decision.ok) {
@@ -61,8 +62,23 @@ describe('workflow run confirmation', () => {
       versionId: VERSION_ID,
       inputs: { target: 'src' },
       origin: 'ui',
+      idempotencyKey: 'ui-attempt-1',
       confirm: true,
     });
+  });
+
+  test('omits idempotencyKey when none was generated for the attempt', () => {
+    const decision = buildWorkflowStartBody({
+      workflowId: WORKFLOW_ID,
+      inputs: {},
+      confirmed: true,
+      requiresConfirmation: true,
+    });
+    expect(decision.ok).toBe(true);
+    if (!decision.ok) {
+      return;
+    }
+    expect('idempotencyKey' in decision.body).toBe(false);
   });
 
   test('omits confirm when the server preflight does not require confirmation', () => {

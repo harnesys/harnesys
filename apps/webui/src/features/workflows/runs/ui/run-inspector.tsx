@@ -7,6 +7,7 @@ import type {
   WorkflowStep,
 } from '@harnesys/contracts';
 import { ArrowDownRightIcon, LockIcon, XIcon } from 'lucide-react';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import {
   formatWorkflowDuration,
   WorkflowKeyValue,
@@ -17,13 +18,13 @@ import {
   WorkflowStepStatusBadge,
   workflowNodeLabel,
 } from '@/features/workflows/common';
+import { formatDateTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import {
   formatCacheTokens,
   formatRunDuration,
   formatRunDurationBetween,
-  formatTimestamp,
   formatTokenCount,
   formatUsageCostLine,
   formatWorkflowUsd,
@@ -76,18 +77,26 @@ function pickRepresentativeStep(steps: readonly WorkflowStep[]): WorkflowStep | 
   return steps[0] ?? null;
 }
 
+function formatOverviewTime(value: string | null | undefined, timeZone: string): string {
+  return value === null || value === undefined || value.length === 0
+    ? '—'
+    : formatDateTime(value, timeZone);
+}
+
 function OverviewSection({
   match,
   matchedSteps,
   representative,
   overlay,
   now,
+  timeZone,
 }: {
   match: RunNodeMatch | undefined;
   matchedSteps: readonly WorkflowStep[];
   representative: WorkflowStep | null;
   overlay: WorkflowNodeOverlay | undefined;
   now: number;
+  timeZone: string;
 }) {
   return (
     <div data-testid="run-inspector-overview">
@@ -102,10 +111,10 @@ function OverviewSection({
             {representative === null ? '—' : String(representative.currentAttempt)}
           </WorkflowKeyValue>
           <WorkflowKeyValue label="Started">
-            {formatTimestamp(representative?.startedAt)}
+            {formatOverviewTime(representative?.startedAt, timeZone)}
           </WorkflowKeyValue>
           <WorkflowKeyValue label="Settled">
-            {formatTimestamp(representative?.settledAt)}
+            {formatOverviewTime(representative?.settledAt, timeZone)}
           </WorkflowKeyValue>
           <WorkflowKeyValue label="Duration">
             {representative === null
@@ -175,6 +184,7 @@ export function RunInspector(props: RunInspectorProps) {
     onClose,
     now,
   } = props;
+  const timeZone = useOrgTimeZone();
   if (node === null) {
     if (selectedItem !== null) {
       return <ItemInspector item={selectedItem} steps={steps} onSelectNode={onSelectNode} />;
@@ -208,10 +218,10 @@ export function RunInspector(props: RunInspectorProps) {
     representative?.status === 'running' ||
     representative?.status === 'waiting' ||
     representative?.status === 'waiting_capacity';
-  const aggregateNote =
-    matchedSteps.length > 1
-      ? `Aggregated across ${matchedSteps.length} item instances. Select an item to inspect one instance.`
-      : null;
+  const aggregated = matchedSteps.length > 1;
+  const aggregateNote = aggregated
+    ? `Aggregated across ${matchedSteps.length} item instances. Input, Result, Decision and events show ${representative?.pathKey ?? 'no step'}; select an item to inspect or act on one instance.`
+    : null;
   return (
     <aside
       className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-background"
@@ -280,21 +290,25 @@ export function RunInspector(props: RunInspectorProps) {
             {aggregateNote}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {onDrill === null ? null : (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              data-testid="run-step-drill"
-              onClick={() => onDrill(node.id)}
-            >
-              <ArrowDownRightIcon aria-hidden="true" className="size-3" />
-              Open container
-            </Button>
-          )}
-          <RunStepActions step={representative} node={node} actions={actions} />
-        </div>
+        {onDrill === null && aggregated ? null : (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onDrill === null ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-testid="run-step-drill"
+                onClick={() => onDrill(node.id)}
+              >
+                <ArrowDownRightIcon aria-hidden="true" className="size-3" />
+                Open container
+              </Button>
+            )}
+            {aggregated ? null : (
+              <RunStepActions step={representative} node={node} actions={actions} />
+            )}
+          </div>
+        )}
       </div>
       <section
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
@@ -307,6 +321,7 @@ export function RunInspector(props: RunInspectorProps) {
           representative={representative}
           overlay={overlay}
           now={now}
+          timeZone={timeZone}
         />
         <DefinitionSection node={node} />
         {node.type === 'decision' ? (

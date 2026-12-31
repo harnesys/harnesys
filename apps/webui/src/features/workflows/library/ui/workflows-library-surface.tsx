@@ -5,7 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import { WorkflowRunsList } from '@/features/workflows/runs';
-import { deleteWorkflow, workflowsQuery } from '@/shared/api/workflows';
+import { archiveWorkflow, unarchiveWorkflow, workflowsQuery } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { alert } from '@/shared/services/overlay';
@@ -25,7 +25,7 @@ import { toast } from '@/shared/ui/toast';
 import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import { filterWorkflowDefinitions, workflowTags } from '../model/workflow-library';
 import { buildWorkflowTree, filterWorkflowTree } from '../model/workflow-tree';
-import { applyWorkflowDeletedMutation } from '../model/workflow-watch';
+import { applyWorkflowDefinitionMutation } from '../model/workflow-watch';
 import { WorkflowDefinitionTree } from './workflow-definition-tree';
 import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-dialogs';
 
@@ -46,39 +46,55 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
       showArchivedWorkflows ||
       (definition.status !== 'archived' && (definition.archivedAt ?? null) === null),
   );
-  const deleteMutation = useMutation({
-    mutationFn: (definition: WorkflowDefinition) => deleteWorkflow(orgId, definition.id),
-    onSuccess: (_result, definition) => {
-      applyWorkflowDeletedMutation(queryClient, orgId, definition.id);
-      toast.add({ title: `Deleted ${definition.name}`, type: 'success' });
+  const archiveMutation = useMutation({
+    mutationFn: async (input: { definition: WorkflowDefinition; archived: boolean }) => {
+      const response = input.archived
+        ? await archiveWorkflow(orgId, input.definition.id)
+        : await unarchiveWorkflow(orgId, input.definition.id);
+      return { definition: response.definition, archived: input.archived };
     },
-    onError: (error) => {
+    onSuccess: ({ definition, archived }) => {
+      applyWorkflowDefinitionMutation(queryClient, orgId, definition, {
+        action: archived ? 'archived' : 'restored',
+      });
       toast.add({
-        title: 'Could not delete workflow',
+        title: `${archived ? 'Archived' : 'Restored'} ${definition.name}`,
+        type: 'success',
+      });
+    },
+    onError: (error, input) => {
+      toast.add({
+        title: input.archived ? 'Could not archive workflow' : 'Could not restore workflow',
         description: error instanceof Error ? error.message : 'try again',
         type: 'error',
       });
     },
   });
-  const deleteDefinition = async (definition: WorkflowDefinition) => {
+  const archiveDefinition = async (definition: WorkflowDefinition) => {
     const confirmed = await alert.confirm({
-      title: `Delete ${definition.name}?`,
+      title: `Archive ${definition.name}?`,
       description:
-        'The workflow is removed from the list and cannot start new runs. Existing runs and version history are kept.',
-      confirmText: 'Delete workflow',
+        'The workflow is archived and cannot start new runs. Existing runs and version history are kept. Restore it later with Show archived.',
+      confirmText: 'Archive workflow',
       variant: 'destructive',
       testId: 'workflow-delete-dialog',
     });
     if (!confirmed) {
       return;
     }
-    deleteMutation.mutate(definition);
+    archiveMutation.mutate({ definition, archived: true });
+  };
+  const restoreDefinition = (definition: WorkflowDefinition) => {
+    archiveMutation.mutate({ definition, archived: false });
   };
   const tags = workflowTags(definitions);
   const fullTree = buildWorkflowTree(definitions);
   const searchActive = isSearchableQuery(query);
   const activeTag = tag === '__all__' ? null : tag;
   const hasFilter = searchActive || activeTag !== null;
+  const matchingDefinitionCount = filterWorkflowDefinitions(definitions, query, activeTag, {
+    includeArchived: showArchivedWorkflows,
+  }).length;
   const visibleTree = hasFilter
     ? filterWorkflowTree(fullTree, (node) => {
         if (node.definition === null) {
@@ -90,7 +106,11 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
               node.label.toLowerCase().includes(needle))
           );
         }
-        return filterWorkflowDefinitions([node.definition], query, activeTag).length > 0;
+        return (
+          filterWorkflowDefinitions([node.definition], query, activeTag, {
+            includeArchived: showArchivedWorkflows,
+          }).length > 0
+        );
       })
     : fullTree;
   const openWorkflow = (definition: WorkflowDefinition) => {
@@ -139,8 +159,9 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
         <WorkflowDefinitionTree
           nodes={visibleTree}
           onOpen={openWorkflow}
-          onDelete={(definition) => void deleteDefinition(definition)}
-          deleting={deleteMutation.isPending}
+          onArchive={(definition) => void archiveDefinition(definition)}
+          onRestore={restoreDefinition}
+          busy={archiveMutation.isPending}
         />
       </div>
     );
@@ -167,7 +188,11 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
           </PageHeaderIcon>
         }
         title="Workflows"
-        subtitle={`${definitions.length} definitions`}
+        subtitle={
+          tab === 'definitions'
+            ? `${matchingDefinitionCount} ${matchingDefinitionCount === 1 ? 'definition' : 'definitions'}`
+            : undefined
+        }
         segments={[
           {
             id: 'workflow-view',

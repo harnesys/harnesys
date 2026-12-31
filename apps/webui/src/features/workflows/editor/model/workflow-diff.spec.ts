@@ -44,5 +44,16 @@ describe('workflow spec diff', () => {
     const diff = diffWorkflowSpecs(to, edgeRemoved);
     expect(diff.edgesRemoved).toEqual(['edge-start-end']);
     expect(diff.summary).toContain('1 edge(s) removed');
+
+    const edgeChanged = {
+      ...to,
+      graph: {
+        ...to.graph,
+        edges: to.graph.edges.map((edge) => ({ ...edge, label: 'changed' })),
+      },
+    };
+    const changed = diffWorkflowSpecs(to, edgeChanged);
+    expect(changed.edgesChanged).toEqual(['edge-start-end']);
+    expect(changed.summary).toContain('1 edge(s) changed');
   });
 });

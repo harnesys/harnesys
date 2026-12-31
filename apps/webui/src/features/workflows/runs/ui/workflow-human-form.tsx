@@ -2,6 +2,7 @@ import type { WorkflowHumanTask } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon, SendIcon, XIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { WorkflowArgumentsForm } from '@/features/workflows/common';
 import { applyWorkflowHumanTaskToRunCache } from '@/features/workflows/library/model/workflow-watch';
 import { respondWorkflowHumanTask } from '@/shared/api/workflows';
@@ -41,7 +42,8 @@ function controlPrefixFor(testId: string): string {
 }
 
 function TaskMeta({ task }: { task: WorkflowHumanTask }) {
-  const deadline = humanTaskDeadlineLabel(task.deadlineAt);
+  const timeZone = useOrgTimeZone();
+  const deadline = humanTaskDeadlineLabel(task.deadlineAt, timeZone);
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
       <Badge variant="outline" className="font-normal">

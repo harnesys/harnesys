@@ -25,6 +25,11 @@ export function parseWorkflowArgs(text: string): ParsedWorkflowArgs {
   }
 }
 
+/** Fresh card-run idempotency key; rotate after a successful start, reuse on retry. */
+export function newCardWorkflowIdempotencyKey(): string {
+  return `card-${crypto.randomUUID()}`;
+}
+
 export interface ConfirmedWorkflowRunBodyInput {
   workflowId: string;
   versionId?: string;

@@ -10,13 +10,7 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
 import { AgentNodeTabs } from './workflow-agent-tabs';
-import {
-  BranchFields,
-  ForeachFields,
-  LoopFields,
-  ParallelFields,
-  SubflowFields,
-} from './workflow-control-fields';
+import { BranchFields, ForeachFields, LoopFields, ParallelFields } from './workflow-control-fields';
 import { DecisionFields } from './workflow-decision-fields';
 import { LlmNodeTabs } from './workflow-llm-tabs';
 import {
@@ -35,6 +29,7 @@ import {
   NotifyFields,
 } from './workflow-output-fields';
 import { HumanFields, ScriptFields, TransformFields, WaitFields } from './workflow-step-fields';
+import { SubflowFields } from './workflow-subflow-fields';
 import { ToolFields } from './workflow-tool-fields';
 
 export interface WorkflowNodeInspectorProps {
@@ -45,6 +40,7 @@ export interface WorkflowNodeInspectorProps {
   workflowOptions: readonly WorkflowOption[];
   issues: readonly WorkflowNodeIssue[];
   orgId?: string;
+  readOnly?: boolean;
   onChange: (node: WorkflowNode) => void;
   onDelete: () => void;
   onClose?: () => void;
@@ -58,6 +54,7 @@ export function WorkflowNodeInspector({
   workflowOptions,
   issues,
   orgId,
+  readOnly = false,
   onChange,
   onDelete,
   onClose,
@@ -73,6 +70,7 @@ export function WorkflowNodeInspector({
         variables={variables}
         agents={agents}
         {...(orgId === undefined ? {} : { orgId })}
+        readOnly={readOnly}
         onChange={onChange}
       />
     );
@@ -83,6 +81,7 @@ export function WorkflowNodeInspector({
         spec={spec}
         variables={variables}
         {...(orgId === undefined ? {} : { orgId })}
+        readOnly={readOnly}
         onChange={onChange}
       />
     );
@@ -92,7 +91,7 @@ export function WorkflowNodeInspector({
         className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
         data-testid="workflow-node-inspector-scroll"
       >
-        <div className="flex flex-col gap-2.5">
+        <fieldset disabled={readOnly} className="m-0 flex flex-col gap-2.5 border-0 p-0">
           <NodeLabelField node={node} onChange={onChange} />
           <NodePhaseField node={node} spec={spec} onChange={onChange} />
           <NodeRetryFields node={node} onChange={onChange} />
@@ -107,7 +106,7 @@ export function WorkflowNodeInspector({
               onChange={onChange}
             />
           </div>
-        </div>
+        </fieldset>
       </div>
     );
   }
@@ -147,13 +146,23 @@ export function WorkflowNodeInspector({
           variant="ghost"
           size="icon-xs"
           aria-label="Delete node"
+          title={readOnly ? 'Restore this workflow to edit' : 'Delete node'}
           className="text-muted-foreground hover:text-destructive"
+          disabled={readOnly}
           onClick={onDelete}
           data-testid="workflow-node-delete"
         >
           <Trash2Icon />
         </Button>
       </header>
+      {readOnly ? (
+        <p
+          className="mx-2.5 mt-2 shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 leading-snug dark:text-amber-300"
+          data-testid="workflow-node-readonly-notice"
+        >
+          This workflow is archived and read-only. Restore it before editing nodes.
+        </p>
+      ) : null}
       {issues.length > 0 ? (
         <div className="mx-2.5 mt-2 flex shrink-0 flex-col gap-0.5 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">
           {issues.map((issue, index) => (
@@ -220,7 +229,14 @@ function TypeFields({
     case 'loop':
       return <LoopFields node={node} variables={variables} onChange={onChange} />;
     case 'subflow':
-      return <SubflowFields node={node} workflowOptions={workflowOptions} onChange={onChange} />;
+      return (
+        <SubflowFields
+          node={node}
+          workflowOptions={workflowOptions}
+          {...(orgId === undefined ? {} : { orgId })}
+          onChange={onChange}
+        />
+      );
     case 'human':
       return <HumanFields node={node} variables={variables} onChange={onChange} />;
     case 'wait':

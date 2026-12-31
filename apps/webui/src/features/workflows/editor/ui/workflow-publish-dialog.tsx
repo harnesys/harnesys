@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Textarea } from '@/shared/ui/textarea';
+import { nextWorkflowPublishVersion } from './workflow-detail-helpers';
 
 export interface WorkflowPublishData {
   definition: WorkflowDefinition;
@@ -28,7 +29,7 @@ function WorkflowPublishDialog({
   onResolve,
 }: DialogComponentProps<string | null, WorkflowPublishData>) {
   const [note, setNote] = useState('');
-  const nextVersion = (data?.versions.at(-1)?.versionNumber ?? 0) + 1;
+  const nextVersion = data ? nextWorkflowPublishVersion(data.definition, data.versions) : 1;
   return (
     <div className="flex flex-col gap-4">
       <Field>

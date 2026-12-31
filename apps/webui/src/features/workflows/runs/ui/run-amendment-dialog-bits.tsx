@@ -1,8 +1,9 @@
 import type { WorkflowAmendment, WorkflowValidationIssue } from '@harnesys/contracts';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
+import { formatDateTime } from '@/shared/lib/format-clock';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import type { SpecNodeEntry } from '../model/run-amendment-spec';
 import type { AmendmentLocks } from '../model/run-amendments';
-import { formatTimestamp } from '../model/run-format';
 
 function issueText(issue: WorkflowValidationIssue): string {
   const path = issue.path.length === 0 ? 'spec' : issue.path.map(String).join('.');
@@ -16,6 +17,7 @@ export function AmendmentHistoryItem({
   amendment: WorkflowAmendment;
   current: boolean;
 }) {
+  const timeZone = useOrgTimeZone();
   return (
     <li
       className="flex min-w-0 flex-col gap-0.5 rounded border p-1.5 text-[11px]"
@@ -32,7 +34,7 @@ export function AmendmentHistoryItem({
           {amendment.patch.length} ops
         </span>
       </div>
-      <span className="text-muted-foreground">{formatTimestamp(amendment.createdAt)}</span>
+      <span className="text-muted-foreground">{formatDateTime(amendment.createdAt, timeZone)}</span>
       {amendment.reason === undefined || amendment.reason.length === 0 ? null : (
         <span className="break-words text-muted-foreground">{amendment.reason}</span>
       )}

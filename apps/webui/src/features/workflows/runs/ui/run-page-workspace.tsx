@@ -13,16 +13,22 @@ import {
   type WorkflowDrillStep,
   WorkflowInspectorPortal,
   workflowNodeLabel,
+  workflowRunStatusVisual,
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { ErrorNotice } from '@/shared/ui/error-notice';
+import { toast } from '@/shared/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { resolveRunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
 import { buildRunGraphOverlays, type RunNodeMatch } from '../model/run-overlays';
 import { resolveRunGraphScope } from '../model/run-paths';
-import { buildRunTimeline, resolveRunTimelineTarget } from '../model/run-timeline';
+import {
+  buildRunTimeline,
+  type RunTimelineEntry,
+  resolveRunTimelineTarget,
+} from '../model/run-timeline';
 import { RunAmendmentDialog } from './run-amendment-dialog';
 import { RunForeachItemsPanel } from './run-foreach-items';
 import { RunGraphView } from './run-graph-view';
@@ -123,15 +129,22 @@ export function RunPageWorkspace({
   const drillable = isDrillableSelected(scope.graph, selectedNodeId);
   const timelineEntries = buildRunTimeline(spec, live.state.steps, now);
 
-  const openTimelineTarget = (pathKey: string): void => {
-    const target = resolveRunTimelineTarget(spec.graph, pathKey);
+  const revealTimelineEntry = (entry: RunTimelineEntry): boolean => {
+    setSelectedTimelineStepId(entry.stepId);
+    const target = resolveRunTimelineTarget(spec.graph, entry.pathKey);
     if (target === null) {
-      return;
+      toast.add({
+        type: 'warning',
+        title: 'Step not on graph',
+        description: `${entry.label} could not be located in the workflow graph.`,
+      });
+      return false;
     }
     setDrillPath(target.drillPath);
     setItemIndexes(target.itemIndexes);
     setSelectedNodeId(target.nodeId);
     useDeskStore.getState().setInspectorOpen(true);
+    return true;
   };
   const selectGraphNode = (nodeId: string | null): void => {
     setSelectedNodeId(nodeId);
@@ -202,7 +215,7 @@ export function RunPageWorkspace({
       {run.error === null || run.error === undefined ? null : (
         <div className="shrink-0 px-3 py-2" data-testid="run-error-banner">
           <ErrorNotice
-            title={`Run ${run.status}: ${run.error.code}`}
+            title={`Run ${workflowRunStatusVisual(run.status).label}: ${run.error.code}`}
             message={run.error.message}
             testId="run-run-error"
           />
@@ -260,13 +273,12 @@ export function RunPageWorkspace({
               selectedStepId={selectedTimelineStepId}
               selectedNodeId={selectedNodeId}
               onSelect={(entry) => {
-                setSelectedTimelineStepId(entry.stepId);
-                openTimelineTarget(entry.pathKey);
+                revealTimelineEntry(entry);
               }}
               onShowInGraph={(entry) => {
-                setSelectedTimelineStepId(entry.stepId);
-                openTimelineTarget(entry.pathKey);
-                setCenterView('graph');
+                if (revealTimelineEntry(entry)) {
+                  setCenterView('graph');
+                }
               }}
             />
           ) : (

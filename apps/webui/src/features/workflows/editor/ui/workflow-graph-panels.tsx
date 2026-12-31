@@ -1,6 +1,8 @@
-import type { WorkflowCanvasIssueInput } from '@/features/workflows/common';
+import type { WorkflowSpec } from '@harnesys/contracts';
+import { drillBreadcrumbs, type WorkflowCanvasIssueInput } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { resolveWorkflowValidationIssueLocation } from '../model/workflow-validation';
 import { TextInspectorField } from './workflow-inspector-fields';
 
 export function EdgeInspector({
@@ -43,6 +45,7 @@ export function EdgeInspector({
             label="Label"
             value={label ?? ''}
             placeholder="Default handle label"
+            disabled={readOnly}
             onChange={(value) => {
               if (!readOnly) {
                 onChangeLabel(value.length === 0 ? undefined : value);
@@ -68,12 +71,12 @@ export function EdgeInspector({
 
 export function IssuesOverview({
   issues,
-  graph,
-  onSelectNode,
+  spec,
+  onSelectIssue,
 }: {
   issues: readonly WorkflowCanvasIssueInput[];
-  graph: { nodes: readonly { id: string }[] };
-  onSelectNode: (nodeId: string) => void;
+  spec: WorkflowSpec;
+  onSelectIssue: (issue: WorkflowCanvasIssueInput) => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-graph-overview">
@@ -94,26 +97,41 @@ export function IssuesOverview({
         ) : (
           <ul className="flex flex-col gap-1">
             {issues.map((issue, index) => {
-              const nodeId = issue.nodeId;
-              const exists = nodeId !== undefined && graph.nodes.some((node) => node.id === nodeId);
+              const location = resolveWorkflowValidationIssueLocation(spec, issue);
+              const navigable =
+                location !== null &&
+                (location.nodeId !== undefined || location.drillPath.length > 0);
+              const container =
+                location !== null && location.drillPath.length > 0
+                  ? drillBreadcrumbs(spec.graph, location.drillPath).at(-1)?.label
+                  : undefined;
+              const nodeId = location?.nodeId;
+              let prefix: string | undefined;
+              if (nodeId === undefined) {
+                prefix = container;
+              } else if (container === undefined) {
+                prefix = nodeId;
+              } else {
+                prefix = `${container} / ${nodeId}`;
+              }
               return (
                 <li key={`${index}-${issue.message}`}>
                   <button
                     type="button"
-                    disabled={!exists}
+                    disabled={!navigable}
                     className={cn(
                       'w-full rounded px-1 py-0.5 text-left text-[10px] leading-snug',
                       issue.severity === 'warning' ? 'text-amber-500' : 'text-destructive',
-                      exists && 'hover:bg-accent',
+                      navigable && 'hover:bg-accent',
                     )}
                     onClick={() => {
-                      if (nodeId !== undefined && exists) {
-                        onSelectNode(nodeId);
+                      if (navigable) {
+                        onSelectIssue(issue);
                       }
                     }}
                   >
-                    {nodeId === undefined ? null : (
-                      <span className="font-mono opacity-70">{nodeId}: </span>
+                    {prefix === undefined ? null : (
+                      <span className="font-mono opacity-70">{prefix}: </span>
                     )}
                     {issue.message}
                   </button>

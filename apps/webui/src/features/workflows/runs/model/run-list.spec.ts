@@ -4,6 +4,7 @@ import {
   filterGraphNodes,
   filterStaleTerminalRuns,
   upsertRunInList,
+  workflowRunsListLimitNotice,
 } from './run-list';
 import { workflowRunPath, workflowRunsPath } from './run-routes';
 import { makeGraph, makeRun } from './run-test-fixtures';
@@ -38,11 +39,13 @@ describe('workflow runs list filtering', () => {
     const view = buildWorkflowRunsListView(runs);
     expect(view.visible.map((run) => run.id)).toEqual(['run-1', 'run-3', 'run-2']);
     expect(view.activeCount).toBe(1);
+    expect(view.visibleActiveCount).toBe(1);
     expect(view.countsByStatus.running).toBe(1);
     expect(view.countsByStatus.failed).toBe(1);
-    expect(
-      buildWorkflowRunsListView(runs, { status: 'failed' }).visible.map((run) => run.id),
-    ).toEqual(['run-2']);
+    const failedView = buildWorkflowRunsListView(runs, { status: 'failed' });
+    expect(failedView.visible.map((run) => run.id)).toEqual(['run-2']);
+    expect(failedView.activeCount).toBe(1);
+    expect(failedView.visibleActiveCount).toBe(0);
     expect(
       buildWorkflowRunsListView(runs, { origin: 'issue' }).visible.map((run) => run.id),
     ).toEqual(['run-3']);
@@ -54,6 +57,16 @@ describe('workflow runs list filtering', () => {
         (run) => run.id,
       ),
     ).toEqual(['run-3', 'run-1']);
+  });
+
+  test('discloses the loaded run limit only when capped', () => {
+    expect(workflowRunsListLimitNotice(49)).toBeNull();
+    expect(workflowRunsListLimitNotice(50)).toBe(
+      'Showing latest 50 runs; filters apply to loaded runs.',
+    );
+    expect(workflowRunsListLimitNotice(3, 3)).toBe(
+      'Showing latest 3 runs; filters apply to loaded runs.',
+    );
   });
 
   test('upserts runs without duplicates', () => {

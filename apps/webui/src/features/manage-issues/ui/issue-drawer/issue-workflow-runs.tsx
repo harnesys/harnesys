@@ -24,6 +24,7 @@ import { toast } from '@/shared/ui/toast';
 import {
   confirmedIssueWorkflowRunBody,
   issueWorkflowSnapshotPreview,
+  newCardWorkflowIdempotencyKey,
   parseWorkflowArgs,
   workflowRunMeta,
   workflowRunOutcomeLabel,
@@ -99,7 +100,7 @@ function RunWorkflowForm({
   const [workflowId, setWorkflowId] = useState('');
   const [versionId, setVersionId] = useState('');
   const [argsText, setArgsText] = useState('');
-  const [idempotencyKey] = useState(() => `card-${crypto.randomUUID()}`);
+  const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const published = (workflows.data ?? []).filter((workflow) => workflow.activeVersion !== null);
@@ -140,14 +141,17 @@ function RunWorkflowForm({
       if (!confirmed) {
         return;
       }
+      const key = idempotencyKey ?? newCardWorkflowIdempotencyKey();
+      setIdempotencyKey(key);
       const body = confirmedIssueWorkflowRunBody({
         workflowId,
         ...(versionId === '' ? {} : { versionId }),
         inputs: parsed.value,
-        idempotencyKey,
+        idempotencyKey: key,
         comment: 'always',
       });
       await startIssueWorkflowRun(orgId, issue.id, body);
+      setIdempotencyKey(null);
       setArgsText('');
       setVersionId('');
       onStarted();
@@ -172,6 +176,7 @@ function RunWorkflowForm({
         onValueChange={(value) => {
           setWorkflowId(value ? String(value) : '');
           setVersionId('');
+          setIdempotencyKey(null);
         }}
       >
         <SelectTrigger size="sm" className="h-7 w-full text-xs">
@@ -195,9 +200,10 @@ function RunWorkflowForm({
             })),
           ]}
           value={versionId || '__active__'}
-          onValueChange={(value) =>
-            setVersionId(!value || value === '__active__' ? '' : String(value))
-          }
+          onValueChange={(value) => {
+            setVersionId(!value || value === '__active__' ? '' : String(value));
+            setIdempotencyKey(null);
+          }}
         >
           <SelectTrigger size="sm" className="h-7 w-full text-xs">
             <SelectValue placeholder="Version" />
@@ -218,7 +224,10 @@ function RunWorkflowForm({
         aria-invalid={!parsed.ok}
         placeholder='{"args": "JSON object merged into workflow inputs"}'
         className={cn('min-h-14 w-full font-mono text-xs', !parsed.ok && 'border-destructive/50')}
-        onChange={(event) => setArgsText(event.target.value)}
+        onChange={(event) => {
+          setArgsText(event.target.value);
+          setIdempotencyKey(null);
+        }}
       />
       {parsed.ok ? null : <span className="text-[10px] text-destructive">{parsed.error}</span>}
       <div className="rounded bg-muted/40 p-1.5 font-mono text-[9px] text-muted-foreground">

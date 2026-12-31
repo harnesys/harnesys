@@ -8,6 +8,8 @@ import type {
 } from '@harnesys/contracts';
 import { isTerminalWorkflowRunStatus } from '@harnesys/contracts';
 
+export const WORKFLOW_RUNS_LIST_LIMIT = 50;
+
 export type RunListStatusFilter = WorkflowRunStatus | 'all';
 export type RunListOriginFilter = WorkflowRunOrigin | 'all';
 export type RunListSort = 'newest' | 'oldest';
@@ -23,7 +25,18 @@ export interface WorkflowRunsListView {
   all: WorkflowRun[];
   visible: WorkflowRun[];
   activeCount: number;
+  visibleActiveCount: number;
   countsByStatus: Record<WorkflowRunStatus, number>;
+}
+
+export function workflowRunsListLimitNotice(
+  loadedCount: number,
+  limit = WORKFLOW_RUNS_LIST_LIMIT,
+): string | null {
+  if (loadedCount < limit) {
+    return null;
+  }
+  return `Showing latest ${limit} runs; filters apply to loaded runs.`;
 }
 
 const EMPTY_STATUS_COUNTS: Record<WorkflowRunStatus, number> = {
@@ -92,7 +105,13 @@ export function buildWorkflowRunsListView(
   const visible = runs
     .filter((run) => matchesRunFilter(run, filter))
     .sort((left, right) => compareRuns(left, right, sort));
-  return { all: [...runs], visible, activeCount, countsByStatus };
+  let visibleActiveCount = 0;
+  for (const run of visible) {
+    if (!isTerminalWorkflowRunStatus(run.status)) {
+      visibleActiveCount += 1;
+    }
+  }
+  return { all: [...runs], visible, activeCount, visibleActiveCount, countsByStatus };
 }
 
 export function upsertRunInList(runs: readonly WorkflowRun[], next: WorkflowRun): WorkflowRun[] {

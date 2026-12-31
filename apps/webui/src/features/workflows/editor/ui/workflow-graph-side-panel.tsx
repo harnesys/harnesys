@@ -21,7 +21,7 @@ export interface WorkflowGraphSidePanelProps {
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   issues: readonly WorkflowCanvasIssueInput[];
-  graphNodes: readonly { id: string }[];
+  visibleIssues?: readonly WorkflowCanvasIssueInput[];
   orgId?: string;
   readOnly: boolean;
   onDrill: (step: WorkflowDrillStep) => void;
@@ -29,7 +29,7 @@ export interface WorkflowGraphSidePanelProps {
   onNodeDelete: () => void;
   onEdgeLabelChange: (label: string | undefined) => void;
   onEdgeDelete: () => void;
-  onSelectNode: (nodeId: string) => void;
+  onSelectIssue: (issue: WorkflowCanvasIssueInput) => void;
   onClearSelection: () => void;
   /** Replaces the regular panels for read-only inline child selections. */
   inlineInspector?: ReactNode;
@@ -44,7 +44,7 @@ export function WorkflowGraphSidePanel({
   agents,
   workflowOptions,
   issues,
-  graphNodes,
+  visibleIssues,
   orgId,
   readOnly,
   onDrill,
@@ -52,14 +52,14 @@ export function WorkflowGraphSidePanel({
   onNodeDelete,
   onEdgeLabelChange,
   onEdgeDelete,
-  onSelectNode,
+  onSelectIssue,
   onClearSelection,
   inlineInspector,
 }: WorkflowGraphSidePanelProps) {
   const nodeIssues =
     selectedNode === null
       ? []
-      : issues
+      : (visibleIssues ?? issues)
           .filter((issue) => issue.nodeId === selectedNode.id)
           .map((issue) => ({
             message: issue.message,
@@ -103,6 +103,7 @@ export function WorkflowGraphSidePanel({
                 workflowOptions={workflowOptions}
                 issues={nodeIssues}
                 {...(orgId === undefined ? {} : { orgId })}
+                readOnly={readOnly}
                 onChange={(next) => {
                   if (!readOnly) {
                     onNodeChange(next);
@@ -132,11 +133,7 @@ export function WorkflowGraphSidePanel({
           />
         ) : null}
         {selectedNode === null && selectedEdge === null ? (
-          <IssuesOverview
-            issues={issues}
-            graph={{ nodes: graphNodes }}
-            onSelectNode={onSelectNode}
-          />
+          <IssuesOverview spec={spec} issues={issues} onSelectIssue={onSelectIssue} />
         ) : null}
       </>
     );

@@ -69,6 +69,7 @@ function WorkflowGraphEditorInner({
     onChange,
     issues,
     agents,
+    workflowOptions,
     ...(subflowCatalog === undefined ? {} : { subflowCatalog }),
     ...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow }),
     ...(live === undefined ? {} : { live }),
@@ -180,7 +181,6 @@ function WorkflowGraphEditorInner({
     canvasSize.height,
     focusActiveNode,
   ]);
-
   const handleMoveStart = useCallback<OnMoveStart>((event) => {
     // Programmatic viewport updates emit a null source event.
     if (event !== null) {
@@ -195,7 +195,6 @@ function WorkflowGraphEditorInner({
     }
     lastFocusedRef.current = focusActiveNode(liveActiveNodeId) ? liveFocusKey : null;
   }, [focusActiveNode, liveActiveNodeId, liveFocusKey]);
-
   const canvasActions = {
     toggleInlineSubflow: editor.toggleInlineSubflow,
     ...(onOpenWorkflow === undefined ? {} : { openSubflow: onOpenWorkflow }),
@@ -218,6 +217,7 @@ function WorkflowGraphEditorInner({
         {editor.mode === 'json' ? (
           <WorkflowJsonTab
             spec={spec}
+            readOnly={readOnly}
             onChange={(next) => {
               onChange(next);
               editor.clearSelection();
@@ -322,7 +322,7 @@ function WorkflowGraphEditorInner({
               agents={agents}
               workflowOptions={workflowOptions}
               issues={issues}
-              graphNodes={currentGraph.nodes}
+              visibleIssues={editor.currentIssues}
               orgId={orgId}
               readOnly={readOnly}
               onDrill={editor.drillInto}
@@ -330,7 +330,7 @@ function WorkflowGraphEditorInner({
               onNodeDelete={editor.onNodeDelete}
               onEdgeLabelChange={editor.onEdgeLabelChange}
               onEdgeDelete={editor.onEdgeDelete}
-              onSelectNode={(nodeId) => editor.selectNode(nodeId)}
+              onSelectIssue={editor.focusIssue}
               onClearSelection={editor.clearSelection}
               inlineInspector={inlineInspector}
             />

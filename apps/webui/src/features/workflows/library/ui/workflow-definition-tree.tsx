@@ -1,15 +1,22 @@
 import type { WorkflowDefinition } from '@harnesys/contracts';
-import { AlertTriangleIcon, LayersIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
+import {
+  AlertTriangleIcon,
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  LayersIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { workflowDefinitionMeta } from '../model/workflow-library';
+import { isWorkflowArchived, workflowDefinitionMeta } from '../model/workflow-library';
 import type { WorkflowTreeAvailability, WorkflowTreeNode } from '../model/workflow-tree';
 
 interface WorkflowDefinitionTreeBaseProps {
   onOpen: (definition: WorkflowDefinition) => void;
-  onDelete?: (definition: WorkflowDefinition) => void;
-  deleting?: boolean;
+  onArchive?: (definition: WorkflowDefinition) => void;
+  onRestore?: (definition: WorkflowDefinition) => void;
+  busy?: boolean;
 }
 
 export interface WorkflowDefinitionTreeProps extends WorkflowDefinitionTreeBaseProps {
@@ -19,8 +26,9 @@ export interface WorkflowDefinitionTreeProps extends WorkflowDefinitionTreeBaseP
 export function WorkflowDefinitionTree({
   nodes,
   onOpen,
-  onDelete,
-  deleting,
+  onArchive,
+  onRestore,
+  busy,
 }: WorkflowDefinitionTreeProps) {
   return (
     <>
@@ -30,8 +38,9 @@ export function WorkflowDefinitionTree({
           node={node}
           depth={0}
           onOpen={onOpen}
-          onDelete={onDelete}
-          deleting={deleting}
+          onArchive={onArchive}
+          onRestore={onRestore}
+          busy={busy}
         />
       ))}
     </>
@@ -42,8 +51,9 @@ function WorkflowDefinitionTreeBranch({
   node,
   depth,
   onOpen,
-  onDelete,
-  deleting,
+  onArchive,
+  onRestore,
+  busy,
 }: WorkflowDefinitionTreeBaseProps & {
   node: WorkflowTreeNode;
   depth: number;
@@ -57,8 +67,9 @@ function WorkflowDefinitionTreeBranch({
           node={node}
           badgeCount={badgeCount}
           onOpen={onOpen}
-          onDelete={onDelete}
-          deleting={deleting}
+          onArchive={onArchive}
+          onRestore={onRestore}
+          busy={busy}
         />
       </div>
       {hasChildren ? (
@@ -66,8 +77,9 @@ function WorkflowDefinitionTreeBranch({
           <WorkflowDefinitionTree
             nodes={node.children}
             onOpen={onOpen}
-            onDelete={onDelete}
-            deleting={deleting}
+            onArchive={onArchive}
+            onRestore={onRestore}
+            busy={busy}
           />
         </div>
       ) : null}
@@ -79,17 +91,20 @@ function DefinitionTreeRow({
   node,
   badgeCount,
   onOpen,
-  onDelete,
-  deleting = false,
+  onArchive,
+  onRestore,
+  busy = false,
 }: {
   node: WorkflowTreeNode;
   badgeCount: number;
   onOpen: (definition: WorkflowDefinition) => void;
-  onDelete?: (definition: WorkflowDefinition) => void;
-  deleting?: boolean;
+  onArchive?: (definition: WorkflowDefinition) => void;
+  onRestore?: (definition: WorkflowDefinition) => void;
+  busy?: boolean;
 }) {
   const definition = node.definition;
   const missing = definition === null;
+  const archived = definition !== null && isWorkflowArchived(definition);
   const testId = missing
     ? `workflow-definition-row-missing-${node.definitionId}`
     : `workflow-definition-row-${definition.id}`;
@@ -165,37 +180,93 @@ function DefinitionTreeRow({
           <AvailabilityBadge
             availability={node.availability}
             hasActiveVersion={Boolean(definition?.activeVersionId)}
+            archived={archived}
           />
           <span className="font-mono text-[10px] text-muted-foreground">
             {definition === null ? 'missing' : relativeTimeText(definition.updatedAt)}
           </span>
         </div>
       </button>
-      {definition !== null && onDelete !== undefined ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          disabled={deleting}
-          aria-label={`Delete ${definition.name}`}
-          data-testid={`workflow-delete-${definition.id}`}
-          className="text-muted-foreground hover:text-destructive"
-          onClick={() => onDelete(definition)}
-        >
-          <Trash2Icon className="size-3.5" />
-        </Button>
-      ) : null}
+      {definition === null ? null : (
+        <DefinitionRowAction
+          definition={definition}
+          archived={archived}
+          busy={busy}
+          onArchive={onArchive}
+          onRestore={onRestore}
+        />
+      )}
     </div>
+  );
+}
+
+function DefinitionRowAction({
+  definition,
+  archived,
+  busy,
+  onArchive,
+  onRestore,
+}: {
+  definition: WorkflowDefinition;
+  archived: boolean;
+  busy: boolean;
+  onArchive?: (definition: WorkflowDefinition) => void;
+  onRestore?: (definition: WorkflowDefinition) => void;
+}) {
+  if (archived) {
+    if (onRestore === undefined) {
+      return null;
+    }
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        disabled={busy}
+        aria-label={`Restore ${definition.name}`}
+        data-testid={`workflow-library-restore-${definition.id}`}
+        className="text-muted-foreground hover:text-foreground"
+        onClick={() => onRestore(definition)}
+      >
+        <ArchiveRestoreIcon className="size-3.5" />
+      </Button>
+    );
+  }
+  if (onArchive === undefined) {
+    return null;
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      disabled={busy}
+      aria-label={`Archive ${definition.name}`}
+      data-testid={`workflow-delete-${definition.id}`}
+      className="text-muted-foreground hover:text-destructive"
+      onClick={() => onArchive(definition)}
+    >
+      <ArchiveIcon className="size-3.5" />
+    </Button>
   );
 }
 
 function AvailabilityBadge({
   availability,
   hasActiveVersion,
+  archived,
 }: {
   availability: WorkflowTreeAvailability;
   hasActiveVersion: boolean;
+  archived: boolean;
 }) {
+  if (archived) {
+    return (
+      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+        archived
+      </span>
+    );
+  }
   if (availability === 'missing') {
     return (
       <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] text-destructive">

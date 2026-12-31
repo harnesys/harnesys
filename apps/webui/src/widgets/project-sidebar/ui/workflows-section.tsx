@@ -38,6 +38,7 @@ import { SidebarSkeleton } from './sidebar-skeleton';
 import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
 
+const SIDEBAR_RUNS_LIMIT = 100;
 export function WorkflowsSection({
   activeWorkflowId,
   activeWorkflowRunId,
@@ -68,12 +69,13 @@ export function WorkflowsSection({
   });
   const runsQuery = useQuery({
     ...workflowRunsQuery(orgId, {
-      limit: 100,
+      limit: SIDEBAR_RUNS_LIMIT,
       ...(includeArchivedRuns ? { includeArchived: true } : {}),
     }),
     enabled: Boolean(orgId) && workflowsExpanded,
   });
   useWorkflowRunsWatch(workflowsExpanded ? orgId : '');
+  const runsCapped = (runsQuery.data?.length ?? 0) >= SIDEBAR_RUNS_LIMIT;
   const allRuns = (runsQuery.data ?? []).filter((run) => {
     const archived = isWorkflowRunArchived(run);
     if (archivedView) {
@@ -101,11 +103,9 @@ export function WorkflowsSection({
   const toggleDefinitionArchive = async (definition: WorkflowDefinition): Promise<void> => {
     const archived = isWorkflowDefinitionArchived(definition);
     try {
-      if (archived) {
-        await unarchiveWorkflow(orgId, definition.id);
-      } else {
-        await archiveWorkflow(orgId, definition.id);
-      }
+      await (archived
+        ? unarchiveWorkflow(orgId, definition.id)
+        : archiveWorkflow(orgId, definition.id));
       await invalidateWorkflowCaches();
     } catch (error) {
       toast.add({
@@ -118,11 +118,7 @@ export function WorkflowsSection({
   const toggleRunArchive = async (run: WorkflowRun): Promise<void> => {
     const archived = isWorkflowRunArchived(run);
     try {
-      if (archived) {
-        await unarchiveWorkflowRun(orgId, run.id);
-      } else {
-        await archiveWorkflowRun(orgId, run.id);
-      }
+      await (archived ? unarchiveWorkflowRun(orgId, run.id) : archiveWorkflowRun(orgId, run.id));
       await invalidateWorkflowCaches();
     } catch (error) {
       toast.add({
@@ -213,6 +209,14 @@ export function WorkflowsSection({
         label="Search workflows"
         testId="workflows-search"
       />
+      {runsCapped ? (
+        <p
+          className="px-2 py-0.5 text-[10px] text-muted-foreground"
+          data-testid="workflows-sidebar-runs-limit-notice"
+        >
+          Showing latest {SIDEBAR_RUNS_LIMIT} runs; search covers loaded runs.
+        </p>
+      ) : null}
       {runsQuery.isError ? (
         <div
           className="flex items-center justify-between gap-2 px-2 py-1"

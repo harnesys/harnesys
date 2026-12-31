@@ -147,20 +147,6 @@ export function formatRunDurationBetween(
   return formatRunDuration(Math.max(0, end - start));
 }
 
-export function formatTimestamp(value: string | null | undefined): string {
-  if (value === null || value === undefined || value.length === 0) {
-    return '—';
-  }
-  const parsed = Date.parse(value);
-  if (Number.isNaN(parsed)) {
-    return value;
-  }
-  return new Date(parsed)
-    .toISOString()
-    .replace('T', ' ')
-    .replace(/\.\d{3}Z$/, 'Z');
-}
-
 export function shortId(value: string, length = 8): string {
   if (value.length <= length) {
     return value;

@@ -1,15 +1,14 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlayIcon, SaveIcon, SendIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { topLevelAgents } from '@/entities/agent';
 import { useIdeStore } from '@/features/ide';
 import {
   applyWorkflowRunUpdate,
+  isWorkflowArchived,
   openWorkflowTemplateDialog,
   useWorkflowRunsWatch,
-  workflowVersionLabel,
 } from '@/features/workflows/library';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
@@ -26,7 +25,6 @@ import { downloadJson } from '@/shared/lib/download-json';
 import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
@@ -34,6 +32,7 @@ import { useWorkflowLiveRun } from '../model/use-workflow-live-run';
 import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
 import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
+import { WorkflowDetailHeader } from './workflow-detail-header';
 import {
   type DetailTab,
   detailTabOf,
@@ -114,14 +113,15 @@ export function WorkflowDetailSurface({
   const activeIssues =
     validationQuery.data?.issues ?? (spec === null ? [] : localWorkflowValidation(spec));
   const summary = spec === null ? null : summarizeWorkflowValidation(spec, activeIssues);
-  const { saveMutation, publishMutation, deleteMutation } = useWorkflowDetailMutations({
-    orgId,
-    workflowId,
-    definitionName: definition?.name,
-    spec,
-    draftContentHash: draftVersionQuery.data?.contentHash,
-    setEditorSpec,
-  });
+  const { saveMutation, publishMutation, archiveMutation, restoreMutation } =
+    useWorkflowDetailMutations({
+      orgId,
+      workflowId,
+      definitionName: definition?.name,
+      spec,
+      draftContentHash: draftVersionQuery.data?.contentHash,
+      setEditorSpec,
+    });
   const [tab, setTab] = useState<DetailTab>('graph');
   const publishedVersions = versions.filter((version) => version.status === 'published');
   if (definitionQuery.isPending || (needsDraftVersion && draftVersionQuery.isPending)) {
@@ -155,16 +155,19 @@ export function WorkflowDetailSurface({
   if (spec === null || summary === null) {
     return null;
   }
+  const archived = isWorkflowArchived(definition);
   const updateSpec = (next: WorkflowSpec) => {
+    if (archived) {
+      return;
+    }
     setEditorSpec({ spec: next, key: specKey, dirty: true });
   };
   const runWorkflow = () => {
-    const inputSchema =
-      definition.draft?.inputSchema ?? definition.activeVersion?.inputSchema ?? spec.inputs;
     void openWorkflowRunDialog({
       orgId,
       definition,
-      inputSchema,
+      hasUnsavedChanges: dirty,
+      hasUnpublishedDraft: saveAction === 'publish',
       versions: versions.length > 0 ? versions : mergeVersionFallback(definition),
     }).then((run) => {
       if (!run) {
@@ -179,6 +182,14 @@ export function WorkflowDetailSurface({
   const savePending = saveMutation.isPending;
   const publishPending = publishMutation.isPending;
   const publish = () => {
+    if (archived) {
+      toast.add({
+        title: 'Restore this workflow before publishing',
+        description: 'Archived workflows are read-only until restored.',
+        type: 'warning',
+      });
+      return;
+    }
     if (summary.errors > 0) {
       toast.add({
         title: 'Fix validation errors before publishing',
@@ -218,23 +229,23 @@ export function WorkflowDetailSurface({
       });
   };
   const saveTemplate = () => {
-    void openWorkflowTemplateDialog(orgId, spec, definition.name).then((template) => {
+    void openWorkflowTemplateDialog(orgId, spec, definition.name, dirty).then((template) => {
       if (template) {
         toast.add({ title: `Template "${template.name}" saved`, type: 'success' });
       }
     });
   };
-  const deleteCurrent = async () => {
+  const archiveCurrent = async () => {
     const confirmed = await alert.confirm({
-      title: `Delete ${definition.name}?`,
+      title: `Archive ${definition.name}?`,
       description:
-        'The workflow is removed from the list and cannot start new runs. Existing runs and version history are kept.',
-      confirmText: 'Delete workflow',
+        'The workflow is archived and cannot start new runs. Existing runs and version history are kept. You can restore it later from this page or the library with Show archived.',
+      confirmText: 'Archive workflow',
       variant: 'destructive',
       testId: 'workflow-delete-dialog',
     });
     if (confirmed) {
-      deleteMutation.mutate();
+      archiveMutation.mutate();
     }
   };
   const agents = topLevelAgents(
@@ -251,91 +262,23 @@ export function WorkflowDetailSurface({
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-detail-surface">
-      <PageHeader
-        icon={
-          <PageHeaderIcon>
-            <WorkflowIcon className="size-4" />
-          </PageHeaderIcon>
-        }
-        title={definition.name}
-        subtitle={`${definition.slug} · ${workflowVersionLabel(definition)} · ${summary.errors} error${summary.errors === 1 ? '' : 's'}`}
-        badge={
-          dirty ? (
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
-              unsaved
-            </span>
-          ) : undefined
-        }
-        segments={[
-          {
-            id: 'workflow-detail-view',
-            ariaLabel: 'Workflow view',
-            value: tab,
-            onChange: (value) => setTab(detailTabOf(value)),
-            options: [
-              { value: 'graph', label: 'Graph', testId: 'workflow-tab-graph' },
-              { value: 'runs', label: 'Runs', testId: 'workflow-tab-runs' },
-              { value: 'settings', label: 'Settings', testId: 'workflow-tab-settings' },
-            ],
-          },
-        ]}
-        actions={
-          <>
-            {saveAction === 'publish' ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                title={publishPending ? 'Publishing…' : 'Publish'}
-                aria-label={publishPending ? 'Publishing…' : 'Publish'}
-                data-testid="workflow-publish"
-                className="text-muted-foreground"
-                disabled={publishPending}
-                onClick={publish}
-              >
-                <SendIcon />
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                title={savePending ? 'Saving…' : 'Save draft'}
-                aria-label={savePending ? 'Saving…' : 'Save draft'}
-                data-testid="workflow-save-draft"
-                className="text-muted-foreground"
-                disabled={saveAction === 'saved' || savePending}
-                onClick={() => saveMutation.mutate()}
-              >
-                <SaveIcon />
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Run"
-              aria-label="Run"
-              data-testid="workflow-run"
-              className="text-muted-foreground"
-              onClick={runWorkflow}
-            >
-              <PlayIcon />
-            </Button>
-          </>
-        }
-        menu={[
-          {
-            id: 'delete',
-            label: 'Delete',
-            icon: <Trash2Icon />,
-            testId: 'workflow-delete',
-            section: 'danger',
-            variant: 'destructive',
-            disabled: deleteMutation.isPending,
-            onClick: () => void deleteCurrent(),
-          },
-        ]}
+      <WorkflowDetailHeader
+        definition={definition}
+        archived={archived}
+        dirty={dirty}
+        errorCount={summary.errors}
+        tab={tab}
+        saveAction={saveAction}
+        savePending={savePending}
+        publishPending={publishPending}
+        archivePending={archiveMutation.isPending}
+        restorePending={restoreMutation.isPending}
+        onTabChange={setTab}
+        onPublish={publish}
+        onSave={() => saveMutation.mutate()}
+        onRun={runWorkflow}
+        onArchive={() => void archiveCurrent()}
+        onRestore={() => restoreMutation.mutate()}
       />
       <Tabs
         value={tab}
@@ -347,6 +290,7 @@ export function WorkflowDetailSurface({
             orgId={orgId}
             workflowId={workflowId}
             spec={spec}
+            readOnly={archived}
             onChange={updateSpec}
             issues={summary.canvasIssues}
             agents={agents}
@@ -364,6 +308,9 @@ export function WorkflowDetailSurface({
             definition={definition}
             spec={spec}
             versions={versions}
+            archived={archived}
+            saveAction={saveAction}
+            publishPending={publishPending}
             onChange={updateSpec}
             onPublish={publish}
             onExport={exportCurrent}

@@ -18,6 +18,7 @@ import {
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
+import { Checkbox } from '@/shared/ui/checkbox';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
@@ -63,13 +64,14 @@ export function openWorkflowTemplateDialog(
   orgId: string,
   spec: WorkflowSpec,
   defaultName: string,
+  hasUnsavedChanges = false,
 ): Promise<WorkflowTemplate | null> {
   return dialog.open(WorkflowTemplateDialog, {
     title: 'Save as template',
     description: 'The current graph and schemas become a reusable org template.',
     className: 'sm:max-w-md',
     testId: 'workflow-template-dialog',
-    data: { orgId, spec, defaultName },
+    data: { orgId, spec, defaultName, hasUnsavedChanges },
   });
 }
 
@@ -199,6 +201,7 @@ function WorkflowImportDialog({
   const orgId = data?.orgId ?? '';
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
+  const [overwrite, setOverwrite] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async () => {
@@ -217,7 +220,10 @@ function WorkflowImportDialog({
     setSaving(true);
     setError(null);
     try {
-      const definition = await importWorkflow(orgId, { document: documentResult.data });
+      const definition = await importWorkflow(orgId, {
+        document: documentResult.data,
+        ...(overwrite ? { overwrite: true } : {}),
+      });
       applyWorkflowDefinitionMutation(queryClient, orgId, definition, { action: 'imported' });
       onResolve?.(definition);
     } catch (caught) {
@@ -256,6 +262,15 @@ function WorkflowImportDialog({
           data-testid="workflow-import-json"
         />
       </Field>
+      <label className="flex items-start gap-2 text-xs" htmlFor="workflow-import-overwrite">
+        <Checkbox
+          id="workflow-import-overwrite"
+          checked={overwrite}
+          onCheckedChange={(checked) => setOverwrite(checked === true)}
+          data-testid="workflow-import-overwrite"
+        />
+        <span>Overwrite an existing workflow with the same slug</span>
+      </label>
       {error === null ? null : <ErrorNotice title="Import failed" message={error} />}
       <DialogFooter>
         <Button variant="ghost" onClick={() => onResolve?.(null)}>
@@ -278,7 +293,7 @@ function WorkflowTemplateDialog({
   onResolve,
 }: DialogComponentProps<
   WorkflowTemplate | null,
-  { orgId: string; spec: WorkflowSpec; defaultName: string }
+  { orgId: string; spec: WorkflowSpec; defaultName: string; hasUnsavedChanges?: boolean }
 >) {
   const orgId = data?.orgId ?? '';
   const queryClient = useQueryClient();
@@ -316,6 +331,14 @@ function WorkflowTemplateDialog({
   };
   return (
     <div className="flex flex-col gap-4">
+      {data?.hasUnsavedChanges ? (
+        <p
+          className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300"
+          data-testid="workflow-template-unsaved-warning"
+        >
+          This template includes unsaved draft edits.
+        </p>
+      ) : null}
       <Field>
         <FieldLabel htmlFor="workflow-template-name">Name</FieldLabel>
         <Input

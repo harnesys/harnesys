@@ -1,3 +1,4 @@
+import type { ArchiveWorkflowResponse } from '@harnesys/contracts';
 import { apiJson } from './client';
 
 function workflowPath(orgId: string, workflowId: string): string {
@@ -12,16 +13,24 @@ export function setWorkflowArchived(
   orgId: string,
   workflowId: string,
   archived: boolean,
-): Promise<void> {
+): Promise<ArchiveWorkflowResponse> {
   const action = archived ? 'archive' : 'unarchive';
-  return apiJson<void>(`${workflowPath(orgId, workflowId)}/${action}`, { method: 'PATCH' });
+  return apiJson<ArchiveWorkflowResponse>(`${workflowPath(orgId, workflowId)}/${action}`, {
+    method: 'PATCH',
+  });
 }
 
-export function archiveWorkflow(orgId: string, workflowId: string): Promise<void> {
+export function archiveWorkflow(
+  orgId: string,
+  workflowId: string,
+): Promise<ArchiveWorkflowResponse> {
   return setWorkflowArchived(orgId, workflowId, true);
 }
 
-export function unarchiveWorkflow(orgId: string, workflowId: string): Promise<void> {
+export function unarchiveWorkflow(
+  orgId: string,
+  workflowId: string,
+): Promise<ArchiveWorkflowResponse> {
   return setWorkflowArchived(orgId, workflowId, false);
 }
 

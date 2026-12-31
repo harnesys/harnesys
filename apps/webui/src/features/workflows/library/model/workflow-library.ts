@@ -46,14 +46,28 @@ export function filterWorkflowDefinitions(
   });
 }
 
+export function isWorkflowArchived(
+  definition: Pick<WorkflowDefinition, 'status' | 'archivedAt'>,
+): boolean {
+  return definition.status === 'archived' || (definition.archivedAt ?? null) !== null;
+}
+
 export function workflowVersionLabel(definition: WorkflowDefinition): string {
-  const active = definition.activeVersion?.versionNumber ?? definition.latestVersionNumber;
+  const active = definition.activeVersion?.versionNumber;
   const draft = definition.draft?.versionNumber;
-  if (active !== null && active !== undefined) {
+  if (active !== undefined) {
     return draft !== undefined && draft !== active ? `v${active} · draft v${draft}` : `v${active}`;
   }
   if (draft !== undefined) {
     return `draft v${draft}`;
+  }
+  if (definition.activeVersionId !== null && active === undefined) {
+    if (draft === undefined && definition.latestVersionNumber != null) {
+      return `v${definition.latestVersionNumber}`;
+    }
+  }
+  if (definition.latestVersionNumber != null) {
+    return `draft v${definition.latestVersionNumber}`;
   }
   return 'unpublished';
 }

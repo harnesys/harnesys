@@ -111,10 +111,55 @@ export function nextWorkflowNodeId(type: WorkflowNodeType, existingIds: readonly
 
 const PLACEHOLDER_UUID = '00000000-0000-4000-8000-000000000000';
 
+export function workflowNodeAddBlockedReason(
+  type: WorkflowNodeType,
+  graph: WorkflowGraph,
+  options: { hasWorkflowTarget?: boolean } = {},
+): string | null {
+  if (type === 'start' && graph.nodes.some((node) => node.type === 'start')) {
+    return 'Each graph needs exactly one start node.';
+  }
+  if (type === 'subflow' && options.hasWorkflowTarget === false) {
+    return 'No other workflow is available to call as a subflow.';
+  }
+  return null;
+}
+
+export type WorkflowNodeAddResult = { ok: true; node: WorkflowNode } | { ok: false; error: string };
+
+export function createWorkflowNodeForAdd(
+  type: WorkflowNodeType,
+  graph: WorkflowGraph,
+  options: {
+    agents?: readonly { id: string }[];
+    workflowOptions?: readonly { id: string }[];
+  } = {},
+): WorkflowNodeAddResult {
+  const blocked = workflowNodeAddBlockedReason(type, graph, {
+    hasWorkflowTarget: (options.workflowOptions?.length ?? 0) > 0,
+  });
+  if (blocked !== null) {
+    return { ok: false, error: blocked };
+  }
+  const id = nextWorkflowNodeId(
+    type,
+    graph.nodes.map((node) => node.id),
+  );
+  const agentId = options.agents?.[0]?.id;
+  const workflowId = options.workflowOptions?.[0]?.id;
+  return {
+    ok: true,
+    node: defaultWorkflowNode(type, id, {
+      ...(agentId === undefined ? {} : { agentId }),
+      ...(workflowId === undefined ? {} : { workflowId }),
+    }),
+  };
+}
+
 export function defaultWorkflowNode(
   type: WorkflowNodeType,
   id: string,
-  options: { agentId?: string } = {},
+  options: { agentId?: string; workflowId?: string } = {},
 ): WorkflowNode {
   switch (type) {
     case 'start':
@@ -190,7 +235,12 @@ export function defaultWorkflowNode(
         errorMode: 'fail-fast',
       };
     case 'subflow':
-      return { id, type: 'subflow', workflowId: PLACEHOLDER_UUID, inputs: {} };
+      return {
+        id,
+        type: 'subflow',
+        workflowId: options.workflowId ?? PLACEHOLDER_UUID,
+        inputs: {},
+      };
     case 'human':
       return {
         id,

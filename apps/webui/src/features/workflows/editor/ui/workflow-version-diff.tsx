@@ -95,6 +95,7 @@ export function WorkflowVersionDiff({ versions }: { versions: readonly WorkflowV
           <DiffList label="Nodes changed" items={diff.nodesChanged} tone="warn" />
           <DiffList label="Edges added" items={diff.edgesAdded} tone="ok" />
           <DiffList label="Edges removed" items={diff.edgesRemoved} tone="danger" />
+          <DiffList label="Edges changed" items={diff.edgesChanged} tone="warn" />
         </div>
       )}
     </div>

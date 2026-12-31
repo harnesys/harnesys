@@ -1,7 +1,7 @@
 import type { RuleAction, WorkflowDefinition } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { workflowsQuery } from '@/shared/api';
+import { listWorkflowVersions, workflowsQuery, workflowVersionsQueryKey } from '@/shared/api';
 import { cn } from '@/shared/lib/utils';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
@@ -12,6 +12,7 @@ import {
   type ScriptCommentMode,
   type ScriptPhase,
 } from '../model/rule-scripts';
+import { ACTIVE_WORKFLOW_VERSION, workflowVersionSelection } from '../model/rule-workflow-versions';
 import { ScriptStepInput } from './board-rule-script-step-input';
 
 const PHASE_ITEMS = [
@@ -41,6 +42,32 @@ export function RunWorkflowControls({
 }) {
   const workflows = useQuery({ ...workflowsQuery(orgId), enabled: Boolean(orgId) });
   const list = (workflows.data ?? []).filter((workflow) => workflow.activeVersion !== null);
+  const workflowSelected = list.some((workflow) => workflow.id === action.workflowId);
+  const workflowUnavailable =
+    workflows.isSuccess && action.workflowId.length > 0 && !workflowSelected;
+  const workflowItems = list.map((workflow) => ({
+    value: workflow.id,
+    label: workflowLabel(workflow),
+  }));
+  if (workflowUnavailable) {
+    workflowItems.push({
+      value: action.workflowId,
+      label: 'Unavailable or unpublished workflow',
+    });
+  }
+  const versions = useQuery({
+    queryKey: workflowVersionsQueryKey(orgId, action.workflowId),
+    queryFn: () => listWorkflowVersions(orgId, action.workflowId),
+    enabled: Boolean(orgId) && workflowSelected,
+  });
+  let versionState: 'pending' | 'error' | 'ready' = 'pending';
+  if (workflowUnavailable) {
+    versionState = 'ready';
+  } else if (versions.isError) {
+    versionState = 'error';
+  } else if (versions.isSuccess) {
+    versionState = 'ready';
+  }
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -90,22 +117,26 @@ export function RunWorkflowControls({
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         {list.length > 0 ? (
           <Select
-            items={list.map((workflow) => ({
-              value: workflow.id,
-              label: workflowLabel(workflow),
-            }))}
+            items={workflowItems}
             value={action.workflowId}
             onValueChange={(value) =>
               value && onPatch({ ...action, workflowId: String(value), workflowVersion: undefined })
             }
           >
-            <SelectTrigger size="sm" className="h-7 min-w-0 flex-1 text-xs">
+            <SelectTrigger
+              size="sm"
+              className={cn(
+                'h-7 min-w-0 flex-1 text-xs',
+                workflowUnavailable && 'border-destructive/50',
+              )}
+              aria-invalid={workflowUnavailable}
+            >
               <SelectValue placeholder="Published workflow" />
             </SelectTrigger>
             <SelectContent>
-              {list.map((workflow) => (
-                <SelectItem key={workflow.id} value={workflow.id}>
-                  {workflowLabel(workflow)}
+              {workflowItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -116,10 +147,18 @@ export function RunWorkflowControls({
             aria-label="Workflow id"
             placeholder="Published workflow id"
             className="h-7 min-w-0 flex-1 font-mono text-xs"
-            onChange={(event) => onPatch({ ...action, workflowId: event.target.value.trim() })}
+            onChange={(event) =>
+              onPatch({
+                ...action,
+                workflowId: event.target.value.trim(),
+                workflowVersion: undefined,
+              })
+            }
           />
         )}
-        <WorkflowVersionInput
+        <WorkflowVersionSelect
+          versions={versions.data ?? []}
+          state={versionState}
           version={action.workflowVersion}
           onCommit={(workflowVersion) =>
             onPatch({
@@ -131,6 +170,14 @@ export function RunWorkflowControls({
           }
         />
       </div>
+      {workflowUnavailable ? (
+        <span
+          className="text-[10px] text-destructive"
+          data-testid="board-rule-workflow-unavailable"
+        >
+          This workflow is missing or unpublished. Pick a published workflow.
+        </span>
+      ) : null}
       <WorkflowArgsInput
         args={action.args}
         onCommit={(args) =>
@@ -145,46 +192,57 @@ export function RunWorkflowControls({
   );
 }
 
-function WorkflowVersionInput({
+function WorkflowVersionSelect({
+  versions,
+  state,
   version,
   onCommit,
 }: {
+  versions: Parameters<typeof workflowVersionSelection>[0];
+  state: Parameters<typeof workflowVersionSelection>[2];
   version: number | undefined;
   onCommit: (version: number | undefined) => void;
 }) {
-  const [draft, setDraft] = useState(version === undefined ? '' : String(version));
-  useEffect(() => {
-    setDraft(version === undefined ? '' : String(version));
-  }, [version]);
-  const trimmed = draft.trim();
-  const parsed = trimmed === '' ? undefined : Number(trimmed);
-  const valid =
-    parsed === undefined || (Number.isInteger(parsed) && parsed > 0 && parsed <= 1_000_000);
-  const commit = () => {
-    if (!valid) {
-      return;
-    }
-    if (parsed !== version) {
-      onCommit(parsed);
-    }
-  };
+  const { options, missing } = workflowVersionSelection(versions, version, state);
   return (
-    <Input
-      value={draft}
-      aria-label="Workflow version"
-      aria-invalid={!valid}
-      placeholder="active version"
-      title="Optional published version number; blank uses the active version at fire time"
-      className={cn('h-7 w-24 shrink-0 text-xs', !valid && 'border-destructive/50')}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-      }}
-    />
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <Select
+        items={options}
+        value={version === undefined ? ACTIVE_WORKFLOW_VERSION : String(version)}
+        onValueChange={(value) => {
+          if (!value) {
+            return;
+          }
+          const next = String(value);
+          onCommit(next === ACTIVE_WORKFLOW_VERSION ? undefined : Number(next));
+        }}
+        aria-label="Workflow version"
+      >
+        <SelectTrigger
+          size="sm"
+          className={cn('h-7 w-32 shrink-0 text-xs', missing && 'border-destructive/50')}
+          aria-invalid={missing}
+          title="Published workflow version; Active uses the active published version at fire time"
+        >
+          <SelectValue placeholder="Active version" />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {missing ? (
+        <span className="text-[10px] text-destructive">
+          Version {version} is not published. Pick a published version or Active version.
+        </span>
+      ) : null}
+      {state === 'error' ? (
+        <span className="text-[10px] text-destructive">Could not load workflow versions.</span>
+      ) : null}
+    </div>
   );
 }
 

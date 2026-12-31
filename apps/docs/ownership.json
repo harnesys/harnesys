@@ -103,7 +103,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "85d2b5deb33579c45a9807d261ec0238437ca282916780037c419a7a493cf089"
+      "fingerprint": "7763b0c2d738bc08959db6768ccf0b158cb37d012814e4da892c335d8829e0ba"
     },
     {
       "id": "threads",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "d2a7db09bc88d6f48e9805e9944df6bd5606487c84099eaba41d804c78d35aeb"
+      "fingerprint": "0276071d54268414417e2cb8028a1abc95672a43d0857f4e2ab8048f142563ce"
     },
     {
       "id": "workspace-dashboards",
@@ -227,7 +227,7 @@
         "packages/contracts/src/workflows*.ts",
         "packages/harnesys/src/packs/workflows/**"
       ],
-      "fingerprint": "bfb6c2f9ac41d3a9887b1ce9e14e8557e28863789cdb3b20e20ff7008b2f1eb0"
+      "fingerprint": "60f9ffc38f82b8fd7e7ecd5263e70e0bf22997728acff3ec7e3b0179fbec4495"
     },
     {
       "id": "agents-core",
@@ -440,7 +440,7 @@
         "apps/webui/src/features/feeds/**",
         "apps/webui/src/features/workflows/**"
       ],
-      "fingerprint": "f808440a2ea0ddefebdfbe76e1ec40e9f995a756e4528618579be70e31e052da"
+      "fingerprint": "853aadd25b7d0f0dbac87fa22f559921f37412e5dff5e59fd1e63c8cbc861861"
     },
     {
       "id": "work",
@@ -464,7 +464,7 @@
         "apps/webui/src/features/manage-issues/**",
         "apps/webui/src/features/manage-structure/**"
       ],
-      "fingerprint": "8f93e7d6a505d83c91f35fa8fdf6736b105d7a1f0973fd1fe83afb950884e106"
+      "fingerprint": "790986da6703c8b1a35b457fd022c906882e6fc90b9f0a9767e953c97f05fa8b"
     },
     {
       "id": "fleet",
@@ -586,7 +586,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "e933a98704ca1c57d6463062501141c9301d6c8084d55ea74d417e28635523f9"
+      "fingerprint": "3d1e0c041c2aed83e2d9aa60b8873fd67698d7aa7a9dc124fcc25be7ebfa9270"
     },
     {
       "id": "troubleshooting",

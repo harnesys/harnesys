@@ -48,6 +48,7 @@ export function buildWorkflowStartBody(input: {
   inputs: Record<string, unknown>;
   confirmed: boolean;
   requiresConfirmation: boolean;
+  idempotencyKey?: string;
 }): WorkflowStartDecision {
   if (input.requiresConfirmation && !input.confirmed) {
     return { ok: false, error: WORKFLOW_RUN_CONFIRM_REQUIRED_MESSAGE };
@@ -58,6 +59,7 @@ export function buildWorkflowStartBody(input: {
     ...(input.versionId === undefined ? {} : { versionId: input.versionId }),
     inputs: input.inputs,
     origin: 'ui',
+    ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
     ...(confirmed ? { confirm: true } : {}),
   };
   return { ok: true, body };

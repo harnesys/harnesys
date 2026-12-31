@@ -8,6 +8,7 @@ import {
   PlayIcon,
   WorkflowIcon,
 } from 'lucide-react';
+import { workflowRunStatusVisual } from '@/features/workflows/common/model/step-status';
 import {
   buildWorkflowTree,
   pickActiveWorkflowRun,
@@ -151,6 +152,7 @@ function WorkflowTreeBranch({
   const runsToggleLabel = runsExpansion.expanded
     ? `Collapse runs for ${node.label}`
     : `Expand runs for ${node.label}`;
+  const activeInArchivedView = archivedView && definition !== null && !definitionArchived;
   const archiveAction =
     definition === null || (archivedView && !definitionArchived) ? null : (
       <SidebarCardAction
@@ -213,7 +215,7 @@ function WorkflowTreeBranch({
             activity !== null && activeRun !== null ? (
               <span
                 className="inline-flex shrink-0 items-center"
-                title={`Workflow run ${activeRun.id.slice(0, 8)} is ${activeRun.status}`}
+                title={`Workflow run ${activeRun.id.slice(0, 8)} is ${workflowRunStatusVisual(activeRun.status).label}`}
                 data-testid={`workflow-row-activity-${node.key}`}
                 data-run-status={activeRun.status}
               >
@@ -222,8 +224,17 @@ function WorkflowTreeBranch({
             ) : null
           }
           tags={
-            unresolvedSubflowCount > 0 || node.cycle ? (
+            unresolvedSubflowCount > 0 || node.cycle || activeInArchivedView ? (
               <span className="flex shrink-0 items-center gap-1">
+                {activeInArchivedView ? (
+                  <span
+                    className="rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground"
+                    title="Active workflow with archived runs"
+                    data-testid={`workflow-row-active-in-archived-${node.key}`}
+                  >
+                    active
+                  </span>
+                ) : null}
                 {unresolvedSubflowCount > 0 ? (
                   <span
                     className="inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 font-mono text-[9px] text-muted-foreground"

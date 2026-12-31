@@ -1,6 +1,6 @@
 import { type DecisionNode, WORKFLOW_DECISION_MAX_IMAGES } from '@harnesys/contracts';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/shared/ui/field';
 import { Textarea } from '@/shared/ui/textarea';
@@ -54,7 +54,7 @@ export function DecisionImagesField({
         ) : null}
         {images.map((image, index) => (
           <DecisionImageRow
-            key={`${index}:${image}`}
+            key={index}
             index={index}
             image={image}
             onChange={(value) => setImages(updateDecisionImageAt(images, index, value))}
@@ -87,6 +87,21 @@ function DecisionImageRow({
 }) {
   const [draft, setDraft] = useState(image);
   const [error, setError] = useState<string | null>(() => decisionImageError(image));
+  const lastValueRef = useRef(image);
+  const lastEmittedRef = useRef(image);
+
+  useEffect(() => {
+    if (image === lastValueRef.current) {
+      return;
+    }
+    lastValueRef.current = image;
+    if (image === lastEmittedRef.current) {
+      return;
+    }
+    setDraft(image);
+    setError(decisionImageError(image));
+  }, [image]);
+
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-start gap-1">
@@ -106,6 +121,7 @@ function DecisionImageRow({
               return;
             }
             setError(null);
+            lastEmittedRef.current = next;
             onChange(next);
           }}
           data-testid={`wf-node-decision-image-${index}`}

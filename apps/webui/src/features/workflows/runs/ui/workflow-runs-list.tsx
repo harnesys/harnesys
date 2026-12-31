@@ -1,14 +1,19 @@
 import {
+  isTerminalWorkflowRunStatus,
   WORKFLOW_RUN_ORIGINS,
   WORKFLOW_RUN_STATUSES,
   type WorkflowRun,
-  type WorkflowRunOrigin,
 } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCwIcon, SearchIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { VirtualList, WorkflowRunStatusBadge } from '@/features/workflows/common';
+import {
+  VirtualList,
+  WorkflowRunStatusBadge,
+  workflowRunStatusVisual,
+} from '@/features/workflows/common';
+import { workflowRunOriginLabel } from '@/features/workflows/library/model/workflow-library';
 import { applyWorkflowRunsWatchFrame } from '@/features/workflows/library/model/workflow-watch';
 import { watchWorkflowRuns, workflowRunsQuery } from '@/shared/api/workflows';
 import { formatDayTime } from '@/shared/lib/format-clock';
@@ -25,8 +30,11 @@ import {
   type RunListOriginFilter,
   type RunListSort,
   type RunListStatusFilter,
+  WORKFLOW_RUNS_LIST_LIMIT,
+  workflowRunsListLimitNotice,
 } from '../model/run-list';
 import { RunEmptyState, RunErrorState, RunForbiddenState } from './run-states';
+import { useRunNow } from './use-run-now';
 
 export interface WorkflowRunsListProps {
   orgId: string;
@@ -43,15 +51,63 @@ export interface WorkflowRunsListProps {
 
 const ROW_HEIGHT = 84;
 
-function runSubtitle(run: WorkflowRun, timeZone: string): string {
+function runSubtitle(run: WorkflowRun, timeZone: string, now: number): string {
   const parts: string[] = [];
   if (run.versionNumber !== undefined) {
     parts.push(`v${run.versionNumber}`);
   }
-  parts.push(run.origin);
+  parts.push(workflowRunOriginLabel(run.origin));
   parts.push(formatDayTime(run.createdAt, timeZone));
-  parts.push(formatRunDurationBetween(run.startedAt, run.settledAt, Date.now()));
+  parts.push(formatRunDurationBetween(run.startedAt, run.settledAt, now));
   return parts.join(' · ');
+}
+
+function RunListRow({
+  run,
+  selected,
+  clickable,
+  timeZone,
+  onSelect,
+}: {
+  run: WorkflowRun;
+  selected: boolean;
+  clickable: boolean;
+  timeZone: string;
+  onSelect: (run: WorkflowRun) => void;
+}) {
+  const now = useRunNow(!isTerminalWorkflowRunStatus(run.status));
+  return (
+    <button
+      type="button"
+      className={cn(
+        'flex h-full w-full min-w-0 flex-col justify-center gap-1 px-3 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent',
+        selected && 'bg-accent/40',
+      )}
+      disabled={!clickable}
+      data-testid={`workflow-run-row-${run.id}`}
+      data-run-id={run.id}
+      data-run-status={run.status}
+      onClick={() => onSelect(run)}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium text-sm">
+          {run.definitionName ?? `Workflow ${shortId(run.definitionId)}`}
+        </span>
+        <WorkflowRunStatusBadge status={run.status} />
+      </div>
+      <div className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+        <span className="truncate">{runSubtitle(run, timeZone, now)}</span>
+        <span className="ml-auto shrink-0 font-mono tabular-nums">{formatUsageCostLine(run)}</span>
+      </div>
+      {run.error === null || run.error === undefined ? (
+        <span className="truncate font-mono text-[10px] text-muted-foreground">{run.id}</span>
+      ) : (
+        <span className="truncate text-destructive text-xs" title={run.error.message}>
+          {run.error.code}: {run.error.message}
+        </span>
+      )}
+    </button>
+  );
 }
 
 export function WorkflowRunsList({
@@ -70,8 +126,12 @@ export function WorkflowRunsList({
   const timeZone = useOrgTimeZone();
   const filter =
     workflowId === undefined
-      ? { limit: 50, ...(includeArchived ? { includeArchived: true } : {}) }
-      : { workflowId, limit: 50, ...(includeArchived ? { includeArchived: true } : {}) };
+      ? { limit: WORKFLOW_RUNS_LIST_LIMIT, ...(includeArchived ? { includeArchived: true } : {}) }
+      : {
+          workflowId,
+          limit: WORKFLOW_RUNS_LIST_LIMIT,
+          ...(includeArchived ? { includeArchived: true } : {}),
+        };
   const query = useQuery({
     ...workflowRunsQuery(orgId, filter),
     enabled: Boolean(orgId),
@@ -114,6 +174,27 @@ export function WorkflowRunsList({
   }
   const runs = query.data ?? [];
   const view = buildWorkflowRunsListView(runs, { query: search, status, origin, sort });
+  const filtered = search.trim().length > 0 || status !== 'all' || origin !== 'all';
+  const capped = runs.length >= WORKFLOW_RUNS_LIST_LIMIT;
+  const limitNotice = workflowRunsListLimitNotice(runs.length);
+  const clickable = onSelect !== undefined || onOpen !== undefined;
+  let activeSummary: string | null = null;
+  if (filtered) {
+    if (view.visibleActiveCount > 0) {
+      activeSummary = `${view.visibleActiveCount} active shown`;
+    }
+  } else if (view.activeCount > 0) {
+    activeSummary = `${view.activeCount} active`;
+  }
+  let emptyTitle = 'No runs match these filters';
+  let emptyDescription = 'Clear the search or filters to see more runs.';
+  if (runs.length === 0) {
+    emptyTitle = 'No runs yet';
+    emptyDescription = 'Start the workflow to see its live progress here.';
+  } else if (capped) {
+    emptyTitle = 'No loaded runs match these filters';
+    emptyDescription = `Only the latest ${WORKFLOW_RUNS_LIST_LIMIT} runs are loaded; clear filters to see more.`;
+  }
   const selectRow = (run: WorkflowRun): void => {
     if (onSelect !== undefined) {
       onSelect(run);
@@ -150,7 +231,7 @@ export function WorkflowRunsList({
             <SelectItem value="all">All statuses</SelectItem>
             {WORKFLOW_RUN_STATUSES.map((value) => (
               <SelectItem key={value} value={value}>
-                {value}
+                {workflowRunStatusVisual(value).label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -166,8 +247,8 @@ export function WorkflowRunsList({
           <SelectContent>
             <SelectItem value="all">All origins</SelectItem>
             {WORKFLOW_RUN_ORIGINS.map((value) => (
-              <SelectItem key={value} value={value as WorkflowRunOrigin}>
-                {value}
+              <SelectItem key={value} value={value}>
+                {workflowRunOriginLabel(value)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -208,13 +289,14 @@ export function WorkflowRunsList({
             className={query.isFetching ? 'animate-spin' : undefined}
           />
         </Button>
-        <span className="flex w-full items-center gap-2 text-[11px] text-muted-foreground">
+        <span className="flex w-full flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
           <span>
             {view.visible.length} of {view.all.length} runs
           </span>
-          {view.activeCount > 0 ? (
-            <span className="text-live">{view.activeCount} active</span>
-          ) : null}
+          {activeSummary === null ? null : <span className="text-live">{activeSummary}</span>}
+          {limitNotice === null ? null : (
+            <span data-testid="workflow-runs-limit-notice">{limitNotice}</span>
+          )}
         </span>
       </div>
       {query.isPending ? (
@@ -242,55 +324,20 @@ export function WorkflowRunsList({
           }}
           emptyState={
             <RunEmptyState
-              title={runs.length === 0 ? 'No runs yet' : 'No runs match these filters'}
-              description={
-                runs.length === 0
-                  ? 'Start the workflow to see its live progress here.'
-                  : 'Clear the search or filters to see more runs.'
-              }
+              title={emptyTitle}
+              description={emptyDescription}
               testId="workflow-runs-empty"
             />
           }
-          renderItem={(run) => {
-            const active = run.id === activeRunId;
-            const clickable = onSelect !== undefined || onOpen !== undefined;
-            return (
-              <button
-                type="button"
-                className={cn(
-                  'flex h-full w-full min-w-0 flex-col justify-center gap-1 px-3 text-left outline-none hover:bg-accent/50 focus-visible:bg-accent',
-                  active && 'bg-accent/40',
-                )}
-                disabled={!clickable}
-                data-testid={`workflow-run-row-${run.id}`}
-                data-run-id={run.id}
-                data-run-status={run.status}
-                onClick={() => selectRow(run)}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-medium text-sm">
-                    {run.definitionName ?? `Workflow ${shortId(run.definitionId)}`}
-                  </span>
-                  <WorkflowRunStatusBadge status={run.status} />
-                </div>
-                <div className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
-                  <span className="truncate">{runSubtitle(run, timeZone)}</span>
-                  <span className="ml-auto shrink-0 font-mono tabular-nums">
-                    {formatUsageCostLine(run)}
-                  </span>
-                </div>
-                {run.error === null || run.error === undefined ? (
-                  <span className="truncate font-mono text-[10px] text-muted-foreground">
-                    {run.id}
-                  </span>
-                ) : (
-                  <span className="truncate text-destructive text-xs" title={run.error.message}>
-                    {run.error.code}: {run.error.message}
-                  </span>
-                )}
-              </button>
-            );
-          }}
+          renderItem={(run) => (
+            <RunListRow
+              run={run}
+              selected={run.id === activeRunId}
+              clickable={clickable}
+              timeZone={timeZone}
+              onSelect={selectRow}
+            />
+          )}
         />
       )}
     </div>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -137,20 +137,37 @@ export function NumberInspectorField({
   description,
   placeholder,
 }: NumberInspectorFieldProps) {
+  const [text, setText] = useState(() => (value === undefined ? '' : String(value)));
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastValueRef = useRef(value);
+
+  useEffect(() => {
+    if (Object.is(value, lastValueRef.current)) {
+      return;
+    }
+    lastValueRef.current = value;
+    if (inputRef.current !== null && document.activeElement === inputRef.current && text === '') {
+      return;
+    }
+    setText(value === undefined ? '' : String(value));
+  }, [value, text]);
+
   return (
     <InspectorField label={label} htmlFor={id} description={description}>
       <Input
+        ref={inputRef}
         id={id}
         type="number"
         inputMode="decimal"
         step={step}
         min={min}
         max={max}
-        value={value === undefined ? '' : String(value)}
+        value={text}
         placeholder={placeholder}
         className="h-7 text-xs"
         onChange={(event) => {
           const raw = event.target.value;
+          setText(raw);
           if (raw === '') {
             onChange(undefined);
             return;
@@ -158,6 +175,12 @@ export function NumberInspectorField({
           const parsed = Number(raw);
           if (Number.isFinite(parsed)) {
             onChange(parsed);
+          }
+        }}
+        onBlur={() => {
+          const settled = value === undefined ? '' : String(value);
+          if (text !== settled) {
+            setText(settled);
           }
         }}
         data-testid={id}
@@ -265,6 +288,21 @@ export function ListTextInspectorField({
   mono = false,
 }: ListTextInspectorFieldProps) {
   const [text, setText] = useState(() => value.join(', '));
+  const lastValueRef = useRef(JSON.stringify(value));
+  const lastEmittedRef = useRef(lastValueRef.current);
+
+  useEffect(() => {
+    const key = JSON.stringify(value);
+    if (key === lastValueRef.current) {
+      return;
+    }
+    lastValueRef.current = key;
+    if (key === lastEmittedRef.current) {
+      return;
+    }
+    setText(value.join(', '));
+  }, [value]);
+
   return (
     <InspectorField label={label} htmlFor={id} description={description}>
       <Input
@@ -275,12 +313,12 @@ export function ListTextInspectorField({
         onChange={(event) => {
           const next = event.target.value;
           setText(next);
-          onChange(
-            next
-              .split(',')
-              .map((entry) => entry.trim())
-              .filter((entry) => entry.length > 0),
-          );
+          const parsed = next
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter((entry) => entry.length > 0);
+          lastEmittedRef.current = JSON.stringify(parsed);
+          onChange(parsed);
         }}
         data-testid={id}
       />

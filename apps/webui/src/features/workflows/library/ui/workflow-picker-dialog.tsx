@@ -1,4 +1,4 @@
-import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
+import type { WorkflowDefinition, WorkflowRun, WorkflowVersion } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { SearchIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Input } from '@/shared/ui/input';
 import { Spinner } from '@/shared/ui/spinner';
+import { toast } from '@/shared/ui/toast';
 import { filterWorkflowDefinitions } from '../model/workflow-library';
 
 interface PickerData {
@@ -112,11 +113,16 @@ export async function openWorkflowFromChat(orgId: string): Promise<WorkflowRun |
   if (!definition) {
     return null;
   }
-  const versions = await listWorkflowVersions(orgId, definition.id).catch(() => []);
-  const inputSchema =
-    definition.draft?.inputSchema ??
-    definition.activeVersion?.inputSchema ??
-    (definition.draft?.spec ?? definition.activeVersion?.spec)?.inputs ??
-    {};
-  return openWorkflowRunDialog({ orgId, definition, inputSchema, versions });
+  let versions: WorkflowVersion[];
+  try {
+    versions = await listWorkflowVersions(orgId, definition.id);
+  } catch (error) {
+    toast.add({
+      title: 'Could not load workflow versions',
+      description: error instanceof Error ? error.message : 'try again',
+      type: 'error',
+    });
+    return null;
+  }
+  return openWorkflowRunDialog({ orgId, definition, versions });
 }

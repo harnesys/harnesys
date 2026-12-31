@@ -25,6 +25,22 @@ describe('run controls availability', () => {
     expect(running.find((descriptor) => descriptor.action === 'stop')?.requiresConfirm).toBe(true);
     expect(running.find((descriptor) => descriptor.action === 'cancel')?.destructive).toBe(true);
 
+    expect(running.find((descriptor) => descriptor.action === 'soft-stop')?.enabled).toBe(true);
+    expect(running.find((descriptor) => descriptor.action === 'soft-stop')?.requiresConfirm).toBe(
+      false,
+    );
+    expect(
+      running.find((descriptor) => descriptor.action === 'soft-stop')?.confirmTitle,
+    ).toBeUndefined();
+
+    for (const status of ['queued', 'waiting', 'waiting_capacity', 'paused'] as const) {
+      expect(
+        runControlDescriptors(makeRun({ status })).find(
+          (descriptor) => descriptor.action === 'soft-stop',
+        )?.enabled,
+      ).toBe(false);
+    }
+
     const paused = runControlDescriptors(makeRun({ status: 'paused' }));
     expect(paused.find((descriptor) => descriptor.action === 'pause')?.enabled).toBe(false);
     expect(paused.find((descriptor) => descriptor.action === 'resume')?.enabled).toBe(true);

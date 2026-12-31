@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { workflowVersionAvailability } from '../model/workflow-target';
 import {
   initialDraft,
   parseWorkflowArgs,
@@ -94,6 +95,20 @@ describe('workflow target draft', () => {
       'valid JSON',
     );
     expect(workflowDraftError({ workflowId: WORKFLOW_ID, workflowArgs: '{"a":1}' })).toBeNull();
+  });
+
+  test('workflowVersionAvailability requires a loaded published version', () => {
+    const versions = [
+      { id: VERSION_ID, status: 'published' as const },
+      { id: '33333333-3333-4333-8333-333333333333', status: 'draft' as const },
+    ];
+    expect(workflowVersionAvailability(versions, '', true)).toBe('active');
+    expect(workflowVersionAvailability(versions, VERSION_ID, true)).toBe('published');
+    expect(workflowVersionAvailability(versions, VERSION_ID, false)).toBe('pending');
+    expect(
+      workflowVersionAvailability(versions, '33333333-3333-4333-8333-333333333333', true),
+    ).toBe('unavailable');
+    expect(workflowVersionAvailability(versions, 'missing-version', true)).toBe('unavailable');
   });
 
   test('triggerCanSave checks workflow readiness instead of agent/scripts', () => {

@@ -7,7 +7,7 @@ import {
   WORKFLOW_DECISION_MAX_SCORE_LEVELS,
 } from '@harnesys/contracts';
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { FieldError } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -58,9 +58,9 @@ export function ChoiceCriteria({
         </Button>
       </div>
       <div className="flex flex-col gap-1.5">
-        {entries.map(([key, description]) => (
+        {entries.map(([key, description], index) => (
           <ChoiceOptionRow
-            key={key}
+            key={index}
             optionKey={key}
             description={description}
             criteria={question.criteria}
@@ -97,6 +97,21 @@ function ChoiceOptionRow({
 }) {
   const [keyDraft, setKeyDraft] = useState(optionKey);
   const [keyError, setKeyError] = useState<string | null>(null);
+  const lastKeyRef = useRef(optionKey);
+  const lastEmittedKeyRef = useRef(optionKey);
+
+  useEffect(() => {
+    if (optionKey === lastKeyRef.current) {
+      return;
+    }
+    lastKeyRef.current = optionKey;
+    if (optionKey === lastEmittedKeyRef.current) {
+      return;
+    }
+    setKeyDraft(optionKey);
+    setKeyError(null);
+  }, [optionKey]);
+
   const changeKey = (next: string) => {
     setKeyDraft(next);
     const validation = decisionOptionKeyError(next, criteria, optionKey);
@@ -111,6 +126,7 @@ function ChoiceOptionRow({
     }
     setKeyError(null);
     if (next !== optionKey) {
+      lastEmittedKeyRef.current = next;
       onChangeQuestions(result.questions);
     }
   };

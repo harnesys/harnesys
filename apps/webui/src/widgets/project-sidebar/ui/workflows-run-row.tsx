@@ -1,8 +1,16 @@
-import type { WorkflowRun, WorkflowRunStatus } from '@harnesys/contracts';
+import {
+  isTerminalWorkflowRunStatus,
+  type WorkflowRun,
+  type WorkflowRunStatus,
+} from '@harnesys/contracts';
 import { ArchiveIcon, ArchiveRestoreIcon, PlayIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { workflowRunLabel, workflowRunOriginLabel } from '@/features/workflows/library';
+import {
+  workflowRunLabel,
+  workflowRunOriginLabel,
+} from '@/features/workflows/library/model/workflow-library';
 import { formatRunDurationBetween } from '@/features/workflows/runs/model/run-format';
+import { useRunNow } from '@/features/workflows/runs/ui/use-run-now';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { RowActivityTrailing, workflowRunActivity } from '../model/row-status';
 import { isWorkflowRunArchived } from '../model/workflows-section-view';
@@ -42,7 +50,8 @@ export function WorkflowSidebarRunRow({
   onToggleArchive?: () => void;
 }) {
   const timeZone = useOrgTimeZone();
-  const duration = formatRunDurationBetween(run.startedAt, run.settledAt, Date.now());
+  const now = useRunNow(!isTerminalWorkflowRunStatus(run.status));
+  const duration = formatRunDurationBetween(run.startedAt, run.settledAt, now);
   const version = run.versionNumber === undefined ? null : `v${run.versionNumber}`;
   const archived = isWorkflowRunArchived(run);
   return (

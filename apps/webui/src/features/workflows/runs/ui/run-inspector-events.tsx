@@ -1,7 +1,8 @@
 import type { WorkflowEvent, WorkflowStep } from '@harnesys/contracts';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { WorkflowPanelSection } from '@/features/workflows/common';
+import { formatDateTime } from '@/shared/lib/format-clock';
 import { recentStepEvents } from '../model/run-events';
-import { formatTimestamp } from '../model/run-format';
 import { RunJsonBlock } from './run-json-block';
 
 export function EventsSection({
@@ -13,6 +14,7 @@ export function EventsSection({
   step: WorkflowStep | null;
   nodeId: string;
 }) {
+  const timeZone = useOrgTimeZone();
   const stepEvents = recentStepEvents(events, step, nodeId);
   return (
     <div data-testid="run-inspector-events">
@@ -30,7 +32,7 @@ export function EventsSection({
               >
                 <details className="min-w-0 p-1.5">
                   <summary className="cursor-pointer font-mono text-[10px] text-muted-foreground">
-                    #{event.seq} · {event.type} · {formatTimestamp(event.createdAt)}
+                    #{event.seq} · {event.type} · {formatDateTime(event.createdAt, timeZone)}
                   </summary>
                   <RunJsonBlock
                     value={event.payload}

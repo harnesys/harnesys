@@ -6,6 +6,7 @@ import type {
   WorkflowHumanTaskStatus,
   WorkflowStep,
 } from '@harnesys/contracts';
+import { formatDateTime } from '@/shared/lib/format-clock';
 import { initialJsonSchemaValue } from '../../common/model/json-schema-defaults';
 import { errorsFromJsonSchemaIssues } from '../../common/model/json-schema-form-model';
 import type { JsonSchema, JsonSchemaFormErrors } from '../../common/model/json-schema-types';
@@ -187,16 +188,12 @@ export function humanTaskRespondedSummary(task: WorkflowHumanTask): string | nul
   return JSON.stringify(response.values);
 }
 
-export function humanTaskDeadlineLabel(deadlineAt: string | null | undefined): string | null {
+export function humanTaskDeadlineLabel(
+  deadlineAt: string | null | undefined,
+  timeZone: string,
+): string | null {
   if (deadlineAt === null || deadlineAt === undefined) {
     return null;
   }
-  const parsed = Date.parse(deadlineAt);
-  if (Number.isNaN(parsed)) {
-    return deadlineAt;
-  }
-  return new Date(parsed)
-    .toISOString()
-    .replace('T', ' ')
-    .replace(/\.\d{3}Z$/, 'Z');
+  return formatDateTime(deadlineAt, timeZone);
 }

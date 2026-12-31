@@ -44,6 +44,7 @@ export function AgentNodeTabs({
   variables,
   agents,
   orgId,
+  readOnly = false,
   onChange,
 }: {
   node: AgentNode;
@@ -51,6 +52,7 @@ export function AgentNodeTabs({
   variables: readonly string[];
   agents: readonly WorkflowAgentOption[];
   orgId?: string;
+  readOnly?: boolean;
   onChange: (node: WorkflowNode) => void;
 }) {
   const [tab, setTab] = useState<AgentTab>('general');
@@ -90,36 +92,38 @@ export function AgentNodeTabs({
         className="min-h-0 flex-1 overflow-y-auto px-2.5 pt-2.5 pb-4"
         data-testid="workflow-node-inspector-scroll"
       >
-        <TabsContent value="general" className="flex flex-col gap-4">
-          <AgentGeneralFields node={node} agents={agents} agent={agent} onChange={onChange} />
-          <InspectorSection label="Node">
-            <NodeLabelField node={node} onChange={onChange} />
-            <NodePhaseField node={node} spec={spec} onChange={onChange} />
-          </InspectorSection>
-          <InspectorSection label="Workspace">
-            <WorkspaceInspectorField
-              value={node.workspace}
-              onChange={(value) => onChange({ ...node, workspace: value })}
-            />
-            <NodeWorktreePolicyField node={node} onChange={onChange} />
-          </InspectorSection>
-        </TabsContent>
-        <TabsContent value="prompt">
-          <AgentPromptFields node={node} variables={variables} onChange={onChange} />
-        </TabsContent>
-        <TabsContent value="model">
-          <AgentModelFields node={node} agent={agent} orgId={orgId} onChange={onChange} />
-        </TabsContent>
-        <TabsContent value="tools">
-          <AgentToolsFields node={node} agent={agent} orgId={orgId} onChange={onChange} />
-        </TabsContent>
-        <TabsContent value="limits" className="flex flex-col gap-4">
-          <InspectorSection label="Execution">
-            <NodeRetryFields node={node} onChange={onChange} />
-            <NodeOnErrorField node={node} onChange={onChange} />
-          </InspectorSection>
-          <AgentLimitsFields node={node} onChange={onChange} />
-        </TabsContent>
+        <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-0 border-0 p-0">
+          <TabsContent value="general" className="flex flex-col gap-4">
+            <AgentGeneralFields node={node} agents={agents} agent={agent} onChange={onChange} />
+            <InspectorSection label="Node">
+              <NodeLabelField node={node} onChange={onChange} />
+              <NodePhaseField node={node} spec={spec} onChange={onChange} />
+            </InspectorSection>
+            <InspectorSection label="Workspace">
+              <WorkspaceInspectorField
+                value={node.workspace}
+                onChange={(value) => onChange({ ...node, workspace: value })}
+              />
+              <NodeWorktreePolicyField node={node} onChange={onChange} />
+            </InspectorSection>
+          </TabsContent>
+          <TabsContent value="prompt">
+            <AgentPromptFields node={node} variables={variables} onChange={onChange} />
+          </TabsContent>
+          <TabsContent value="model">
+            <AgentModelFields node={node} agent={agent} orgId={orgId} onChange={onChange} />
+          </TabsContent>
+          <TabsContent value="tools">
+            <AgentToolsFields node={node} agent={agent} orgId={orgId} onChange={onChange} />
+          </TabsContent>
+          <TabsContent value="limits" className="flex flex-col gap-4">
+            <InspectorSection label="Execution">
+              <NodeRetryFields node={node} onChange={onChange} />
+              <NodeOnErrorField node={node} onChange={onChange} />
+            </InspectorSection>
+            <AgentLimitsFields node={node} onChange={onChange} />
+          </TabsContent>
+        </fieldset>
       </div>
     </Tabs>
   );

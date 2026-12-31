@@ -106,10 +106,13 @@ function resumeState(run: WorkflowRun): { enabled: boolean; disabledReason?: str
 }
 
 function softStopState(run: WorkflowRun): { enabled: boolean; disabledReason?: string } {
-  if (run.status === 'running' || run.status === 'waiting' || run.status === 'waiting_capacity') {
+  if (run.status === 'running') {
     return ENABLED;
   }
-  return disabled('Soft stop is available while steps are active');
+  if (isTerminalWorkflowRunStatus(run.status)) {
+    return disabled('Run has already settled');
+  }
+  return disabled('Stop after current steps is only available while the run is running');
 }
 
 export function runControlDescriptors(run: WorkflowRun | null): RunControlDescriptor[] {
@@ -135,23 +138,20 @@ export function runControlDescriptors(run: WorkflowRun | null): RunControlDescri
   return [
     controlDescriptor('pause', 'Pause', pauseState(run)),
     controlDescriptor('resume', 'Resume', resumeState(run)),
-    controlDescriptor('soft-stop', 'Stop after current steps', softStopState(run), {
-      requiresConfirm: false,
-      confirmTitle: 'Stop after current steps?',
-      confirmDescription: 'No new steps will be queued; active steps will finish.',
-    }),
+    controlDescriptor('soft-stop', 'Stop after current steps', softStopState(run)),
     controlDescriptor('stop', 'Stop', stopDisabled, {
       destructive: true,
       requiresConfirm: true,
       confirmTitle: 'Stop this run?',
       confirmDescription:
-        'Active steps are cancelled. Completed steps keep their recorded results.',
+        'Stops the run immediately. Active steps, waits and pending human tasks are cancelled; completed steps keep their recorded results. The stop reason is recorded as user-stop.',
     }),
     controlDescriptor('cancel', 'Cancel', stopDisabled, {
       destructive: true,
       requiresConfirm: true,
       confirmTitle: 'Cancel this run?',
-      confirmDescription: 'The run is cancelled immediately and its active attempts are aborted.',
+      confirmDescription:
+        'Cancels the run immediately. Active steps, waits and pending human tasks are cancelled and active attempts are aborted; the stop reason is recorded as user-cancel.',
     }),
   ];
 }

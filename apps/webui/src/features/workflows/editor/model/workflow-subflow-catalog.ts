@@ -7,6 +7,54 @@ export interface WorkflowSubflowVersionRequest {
   versionId: string;
 }
 
+export const SUBFLOW_ACTIVE_VERSION_VALUE = '__active_published__';
+
+export interface SubflowVersionOption {
+  value: string;
+  label: string;
+}
+
+export function subflowVersionSelectValue(versionId: string | undefined): string {
+  return versionId ?? SUBFLOW_ACTIVE_VERSION_VALUE;
+}
+
+export function subflowVersionIdFromSelectValue(value: string): string | undefined {
+  return value === SUBFLOW_ACTIVE_VERSION_VALUE ? undefined : value;
+}
+
+export function subflowVersionOptions(
+  versions: readonly Pick<WorkflowVersion, 'id' | 'versionNumber' | 'status'>[],
+  currentVersionId: string | undefined,
+  options: { loading?: boolean } = {},
+): SubflowVersionOption[] {
+  const published = versions
+    .filter((version) => version.status === 'published')
+    .sort((left, right) => right.versionNumber - left.versionNumber);
+  const items: SubflowVersionOption[] = [
+    { value: SUBFLOW_ACTIVE_VERSION_VALUE, label: 'Active published version' },
+    ...published.map((version) => ({
+      value: version.id,
+      label: `v${version.versionNumber}`,
+    })),
+  ];
+  if (
+    currentVersionId !== undefined &&
+    !published.some((version) => version.id === currentVersionId)
+  ) {
+    const current = versions.find((version) => version.id === currentVersionId);
+    let label: string;
+    if (current !== undefined) {
+      label = `v${current.versionNumber} — not published`;
+    } else if (options.loading === true) {
+      label = `Pinned version ${currentVersionId.slice(0, 8)}…`;
+    } else {
+      label = `Unknown version ${currentVersionId.slice(0, 8)}…`;
+    }
+    items.push({ value: currentVersionId, label });
+  }
+  return items;
+}
+
 function publishedSource(
   definition: WorkflowDefinition,
   version: WorkflowVersion,

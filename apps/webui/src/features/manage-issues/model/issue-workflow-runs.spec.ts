@@ -3,6 +3,7 @@ import type { IssuePublic, IssueWorkflowRunPublic } from '@harnesys/contracts';
 import {
   confirmedIssueWorkflowRunBody,
   issueWorkflowSnapshotPreview,
+  newCardWorkflowIdempotencyKey,
   parseWorkflowArgs,
   workflowRunMeta,
   workflowRunOutcomeLabel,
@@ -113,6 +114,13 @@ describe('issue workflow run model helpers', () => {
       comment: 'never',
       confirm: true,
     });
+  });
+
+  test('generates a fresh card idempotency key per intentional start', () => {
+    const first = newCardWorkflowIdempotencyKey();
+    const second = newCardWorkflowIdempotencyKey();
+    expect(first).toMatch(/^card-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(first).not.toBe(second);
   });
 
   test('projects the issue snapshot preview', () => {

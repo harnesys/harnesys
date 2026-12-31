@@ -1,6 +1,5 @@
 import type {
   BranchNode,
-  SubflowNode,
   WorkflowForeachNode,
   WorkflowLoopNode,
   WorkflowParallelNode,
@@ -9,8 +8,6 @@ import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useId } from 'react';
 import { Button } from '@/shared/ui/button';
 import { emptyWorkflowSubgraph } from '../model/workflow-catalog';
-import type { WorkflowOption } from '../model/workflow-editor-types';
-import { JsonInspectorField } from './workflow-inspector-data-fields';
 import {
   ExpressionInspectorField,
   NumberInspectorField,
@@ -48,7 +45,7 @@ export function BranchFields({
   return (
     <div className="flex flex-col gap-2.5">
       {node.cases.map((entry, index) => (
-        <div key={entry.id} className="flex flex-col gap-1.5 rounded-md border p-2">
+        <div key={index} className="flex flex-col gap-1.5 rounded-md border p-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] text-muted-foreground">case {index + 1}</span>
             <Button
@@ -155,7 +152,7 @@ export function ParallelFields({
   return (
     <div className="flex flex-col gap-2.5">
       {node.branches.map((branch, index) => (
-        <div key={branch.id} className="flex items-end gap-1.5">
+        <div key={index} className="flex items-end gap-1.5">
           <div className="min-w-0 flex-1">
             <TextInspectorField
               id={`${idPrefix}-branch-${index}`}
@@ -344,50 +341,6 @@ export function LoopFields({
       <p className="text-[10px] text-muted-foreground">
         Open the body from the canvas to edit steps inside the loop.
       </p>
-    </div>
-  );
-}
-
-export function SubflowFields({
-  node,
-  workflowOptions,
-  onChange,
-}: {
-  node: SubflowNode;
-  workflowOptions: readonly WorkflowOption[];
-  onChange: (node: SubflowNode) => void;
-}) {
-  const items = workflowOptions.some((option) => option.id === node.workflowId)
-    ? workflowOptions.map((option) => ({ value: option.id, label: option.name }))
-    : [
-        ...workflowOptions.map((option) => ({ value: option.id, label: option.name })),
-        { value: node.workflowId, label: `Unknown workflow ${node.workflowId.slice(0, 8)}…` },
-      ];
-  return (
-    <div className="flex flex-col gap-2.5">
-      <SelectInspectorField
-        id="wf-node-subflow-workflow"
-        label="Workflow"
-        value={node.workflowId}
-        items={items}
-        onChange={(value) => onChange({ ...node, workflowId: value })}
-      />
-      <TextInspectorField
-        id="wf-node-subflow-version"
-        label="Version id"
-        value={node.versionId ?? ''}
-        mono
-        placeholder="latest published when empty"
-        onChange={(value) =>
-          onChange({ ...node, versionId: value.length === 0 ? undefined : value })
-        }
-      />
-      <JsonInspectorField
-        id="wf-node-subflow-inputs"
-        label="Inputs"
-        value={node.inputs}
-        onChange={(value) => onChange({ ...node, inputs: value as Record<string, unknown> })}
-      />
     </div>
   );
 }

@@ -6,11 +6,13 @@ import {
   WorkflowSpecSchema,
 } from '@harnesys/contracts';
 import {
+  createWorkflowNodeForAdd,
   defaultWorkflowNode,
   defaultWorkflowSpec,
   emptyWorkflowSubgraph,
   nextWorkflowNodeId,
   WORKFLOW_NODE_CATALOG,
+  workflowNodeAddBlockedReason,
   workflowNodeCatalogInfo,
   workflowNodeSlug,
 } from './workflow-catalog';
@@ -53,6 +55,50 @@ describe('workflow node catalog', () => {
           criteria: { a: 'Option A', b: 'Option B' },
         },
       },
+    });
+    expect(
+      defaultWorkflowNode('subflow', 'call', {
+        workflowId: '11111111-1111-4111-8111-111111111111',
+      }),
+    ).toMatchObject({ workflowId: '11111111-1111-4111-8111-111111111111' });
+  });
+
+  test('blocks duplicate start nodes and subflows without a target workflow', () => {
+    const graph = emptyWorkflowSubgraph();
+    expect(workflowNodeAddBlockedReason('start', graph)).toContain('one start node');
+    expect(workflowNodeAddBlockedReason('note', graph)).toBeNull();
+    expect(workflowNodeAddBlockedReason('subflow', graph, { hasWorkflowTarget: false })).toContain(
+      'No other workflow',
+    );
+    expect(workflowNodeAddBlockedReason('subflow', graph, { hasWorkflowTarget: true })).toBeNull();
+    expect(
+      workflowNodeAddBlockedReason('start', {
+        nodes: [{ id: 'end', type: 'end' }],
+        edges: [],
+      }),
+    ).toBeNull();
+  });
+
+  test('creates addable nodes with the first workflow and agent defaults', () => {
+    const graph = emptyWorkflowSubgraph();
+    const added = createWorkflowNodeForAdd('subflow', graph, {
+      workflowOptions: [{ id: '11111111-1111-4111-8111-111111111111' }],
+    });
+    expect(added).toMatchObject({
+      ok: true,
+      node: { type: 'subflow', workflowId: '11111111-1111-4111-8111-111111111111' },
+    });
+    expect(
+      createWorkflowNodeForAdd('agent', graph, {
+        agents: [{ id: '22222222-2222-4222-8222-222222222222' }],
+      }),
+    ).toMatchObject({
+      ok: true,
+      node: { type: 'agent', agentId: '22222222-2222-4222-8222-222222222222' },
+    });
+    expect(createWorkflowNodeForAdd('start', graph)).toMatchObject({ ok: false });
+    expect(createWorkflowNodeForAdd('subflow', graph, { workflowOptions: [] })).toMatchObject({
+      ok: false,
     });
   });
 

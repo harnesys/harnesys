@@ -6,7 +6,7 @@ import {
   WORKFLOW_DECISION_MAX_QUESTIONS,
 } from '@harnesys/contracts';
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldError } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -71,9 +71,9 @@ export function DecisionQuestionsField({
         </Button>
       </div>
       <div className="flex flex-col gap-2" data-testid="wf-node-decision-questions">
-        {entries.map(([id, question]) => (
+        {entries.map(([id, question], index) => (
           <DecisionQuestionCard
-            key={id}
+            key={index}
             questionId={id}
             question={question}
             questions={node.questions}
@@ -101,6 +101,21 @@ function DecisionQuestionCard({
 }) {
   const [idDraft, setIdDraft] = useState(questionId);
   const [idError, setIdError] = useState<string | null>(null);
+  const lastIdRef = useRef(questionId);
+  const lastEmittedIdRef = useRef(questionId);
+
+  useEffect(() => {
+    if (questionId === lastIdRef.current) {
+      return;
+    }
+    lastIdRef.current = questionId;
+    if (questionId === lastEmittedIdRef.current) {
+      return;
+    }
+    setIdDraft(questionId);
+    setIdError(null);
+  }, [questionId]);
+
   const changeId = (next: string) => {
     setIdDraft(next);
     const validation = decisionQuestionIdError(next, questions, questionId);
@@ -115,6 +130,7 @@ function DecisionQuestionCard({
     }
     setIdError(null);
     if (next !== questionId) {
+      lastEmittedIdRef.current = next;
       onChangeQuestions(result.questions);
     }
   };

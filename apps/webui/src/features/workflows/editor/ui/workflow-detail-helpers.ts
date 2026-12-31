@@ -1,5 +1,6 @@
 import type { WorkflowDefinition, WorkflowSpec, WorkflowVersion } from '@harnesys/contracts';
 import { defaultWorkflowSpec } from '../model/workflow-catalog';
+import { formatWorkflowSpecJson } from '../model/workflow-editor-model';
 
 export type DetailTab = 'graph' | 'runs' | 'settings';
 
@@ -65,6 +66,59 @@ export function mergeVersionFallback(definition: WorkflowDefinition): WorkflowVe
     return [definition.draft];
   }
   return [];
+}
+
+export interface WorkflowPublishVersionState {
+  draft?: { versionNumber: number } | null;
+  activeVersion?: { versionNumber: number } | null;
+  latestVersionNumber?: number | null;
+}
+
+export function nextWorkflowPublishVersion(
+  definition: WorkflowPublishVersionState,
+  versions: readonly Pick<WorkflowVersion, 'versionNumber' | 'status'>[],
+): number {
+  const draftNumbers = [
+    ...(definition.draft === null || definition.draft === undefined
+      ? []
+      : [definition.draft.versionNumber]),
+    ...versions
+      .filter((version) => version.status === 'draft')
+      .map((version) => version.versionNumber),
+  ];
+  if (draftNumbers.length > 0) {
+    return Math.max(...draftNumbers);
+  }
+  const knownNumbers = [
+    definition.activeVersion?.versionNumber,
+    definition.latestVersionNumber,
+    ...versions.map((version) => version.versionNumber),
+  ].filter((value): value is number => typeof value === 'number');
+  return Math.max(0, ...knownNumbers) + 1;
+}
+
+export interface EditorSpecSnapshot {
+  spec: WorkflowSpec;
+  key: string;
+  dirty: boolean;
+}
+
+export function reconcileEditorSpecAfterMutation(
+  current: EditorSpecSnapshot | null,
+  submittedSpec: WorkflowSpec,
+  nextDefinition: WorkflowDefinition,
+  draftVersionHash: string | undefined,
+): EditorSpecSnapshot | null {
+  if (current === null) {
+    return current;
+  }
+  const submittedStillCurrent =
+    formatWorkflowSpecJson(current.spec) === formatWorkflowSpecJson(submittedSpec);
+  return {
+    spec: current.spec,
+    key: definitionSpecKey(nextDefinition, draftVersionHash),
+    dirty: !submittedStillCurrent,
+  };
 }
 
 export function detailTabOf(value: string): DetailTab {

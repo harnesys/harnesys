@@ -9,6 +9,10 @@ import { resolveWorkflowSubflowSource, workflowInlineSourceKey } from '@/feature
 import {
   buildWorkflowSubflowCatalog,
   collectWorkflowSubflowVersionRequests,
+  SUBFLOW_ACTIVE_VERSION_VALUE,
+  subflowVersionIdFromSelectValue,
+  subflowVersionOptions,
+  subflowVersionSelectValue,
 } from './workflow-subflow-catalog';
 
 const CAPS: WorkflowCapabilities = {
@@ -37,11 +41,16 @@ function spec(name: string): WorkflowSpec {
   };
 }
 
-function version(id: string, definitionId: string, status: 'draft' | 'published'): WorkflowVersion {
+function version(
+  id: string,
+  definitionId: string,
+  status: 'draft' | 'published',
+  versionNumber = status === 'published' ? 1 : 2,
+): WorkflowVersion {
   return {
     id,
     definitionId,
-    versionNumber: status === 'published' ? 1 : 2,
+    versionNumber,
     status,
     spec: spec(id),
     inputSchema: {},
@@ -173,5 +182,33 @@ describe('workflow subflow catalog', () => {
       { workflowId: 'wf-a', versionId: 'v-old' },
     ]);
     expect(collectWorkflowSubflowVersionRequests(null, definitions)).toEqual([]);
+  });
+
+  test('builds published subflow version options with active and unavailable current values', () => {
+    const versions = [
+      version('v1', 'wf-a', 'published', 1),
+      version('v2', 'wf-a', 'published', 2),
+      version('v3', 'wf-a', 'draft', 3),
+    ];
+    expect(subflowVersionOptions(versions, undefined).map((option) => option.label)).toEqual([
+      'Active published version',
+      'v2',
+      'v1',
+    ]);
+    expect(subflowVersionSelectValue(undefined)).toBe(SUBFLOW_ACTIVE_VERSION_VALUE);
+    expect(subflowVersionIdFromSelectValue(SUBFLOW_ACTIVE_VERSION_VALUE)).toBeUndefined();
+    expect(subflowVersionIdFromSelectValue('v1')).toBe('v1');
+    expect(subflowVersionOptions(versions, 'v3').at(-1)).toEqual({
+      value: 'v3',
+      label: 'v3 — not published',
+    });
+    expect(subflowVersionOptions(versions, 'missing').at(-1)).toEqual({
+      value: 'missing',
+      label: 'Unknown version missing…',
+    });
+    expect(subflowVersionOptions([], 'pinned', { loading: true }).at(-1)).toEqual({
+      value: 'pinned',
+      label: 'Pinned version pinned…',
+    });
   });
 });

@@ -83,13 +83,133 @@ describe('workflow library model', () => {
     ]);
     expect(workflowDefinitionMatchesQuery(items[0] as WorkflowDefinition, 'audit')).toBe(true);
     expect(workflowDefinitionMatchesQuery(items[0] as WorkflowDefinition, 'nope')).toBe(false);
+    const archived = definition({
+      id: '55555555-5555-4555-8555-555555555555',
+      status: 'archived',
+      archivedAt: '2026-01-02T00:00:00.000Z',
+    });
+    expect(filterWorkflowDefinitions([archived], '').length).toBe(0);
+    expect(
+      filterWorkflowDefinitions([archived], '', null, { includeArchived: true }).map(
+        (item) => item.id,
+      ),
+    ).toEqual([archived.id]);
   });
 
   test('formats versions and metadata', () => {
     expect(workflowVersionLabel(definition())).toBe('unpublished');
-    expect(workflowVersionLabel(definition({ latestVersionNumber: 2, activeVersion: null }))).toBe(
-      'v2',
+    expect(workflowVersionLabel(definition({ latestVersionNumber: 1, activeVersion: null }))).toBe(
+      'draft v1',
     );
+    expect(workflowVersionLabel(definition({ latestVersionNumber: 2, activeVersion: null }))).toBe(
+      'draft v2',
+    );
+    expect(
+      workflowVersionLabel(
+        definition({
+          latestVersionNumber: 2,
+          activeVersionId: 'v2-id',
+          activeVersion: {
+            id: 'v2-id',
+            definitionId: '11111111-1111-4111-8111-111111111111',
+            versionNumber: 2,
+            status: 'published',
+            spec: {
+              schemaVersion: 1,
+              meta: { name: 'Audit', tags: [] },
+              inputs: {},
+              outputs: {},
+              phases: [],
+              graph: { nodes: [], edges: [] },
+            },
+            inputSchema: {},
+            outputSchema: {},
+            capabilities: {
+              agents: [],
+              tools: [],
+              usesScripts: false,
+              usesIssueOps: false,
+              usesNotify: false,
+              usesHuman: false,
+              usesWorktrees: false,
+              usesSubflows: false,
+              subflowWorkflowIds: [],
+            },
+            contentHash: 'hash',
+            publishedAt: '2026-01-01T00:00:00.000Z',
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        }),
+      ),
+    ).toBe('v2');
+    expect(
+      workflowVersionLabel(
+        definition({
+          latestVersionNumber: 4,
+          activeVersionId: 'v3-id',
+          activeVersion: {
+            id: 'v3-id',
+            definitionId: '11111111-1111-4111-8111-111111111111',
+            versionNumber: 3,
+            status: 'published',
+            spec: {
+              schemaVersion: 1,
+              meta: { name: 'Audit', tags: [] },
+              inputs: {},
+              outputs: {},
+              phases: [],
+              graph: { nodes: [], edges: [] },
+            },
+            inputSchema: {},
+            outputSchema: {},
+            capabilities: {
+              agents: [],
+              tools: [],
+              usesScripts: false,
+              usesIssueOps: false,
+              usesNotify: false,
+              usesHuman: false,
+              usesWorktrees: false,
+              usesSubflows: false,
+              subflowWorkflowIds: [],
+            },
+            contentHash: 'hash-3',
+            publishedAt: '2026-01-01T00:00:00.000Z',
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+          draft: {
+            id: 'v4-id',
+            definitionId: '11111111-1111-4111-8111-111111111111',
+            versionNumber: 4,
+            status: 'draft',
+            spec: {
+              schemaVersion: 1,
+              meta: { name: 'Audit', tags: [] },
+              inputs: {},
+              outputs: {},
+              phases: [],
+              graph: { nodes: [], edges: [] },
+            },
+            inputSchema: {},
+            outputSchema: {},
+            capabilities: {
+              agents: [],
+              tools: [],
+              usesScripts: false,
+              usesIssueOps: false,
+              usesNotify: false,
+              usesHuman: false,
+              usesWorktrees: false,
+              usesSubflows: false,
+              subflowWorkflowIds: [],
+            },
+            contentHash: 'hash-4',
+            publishedAt: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        }),
+      ),
+    ).toBe('v3 · draft v4');
     const versioned = definition({
       latestVersionNumber: 3,
       activeVersion: {

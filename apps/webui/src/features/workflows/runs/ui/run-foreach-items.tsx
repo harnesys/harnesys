@@ -6,6 +6,7 @@ import {
   VirtualList,
   WorkflowForeachProgress,
   WorkflowStepStatusBadge,
+  workflowStepStatusVisual,
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -79,7 +80,7 @@ export function RunForeachItemsPanel({
               <SelectItem value="all">All statuses</SelectItem>
               {WORKFLOW_STEP_STATUSES.map((value) => (
                 <SelectItem key={value} value={value}>
-                  {value}
+                  {workflowStepStatusVisual(value).label}
                 </SelectItem>
               ))}
             </SelectContent>

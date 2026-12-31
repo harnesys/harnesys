@@ -11,7 +11,10 @@ import {
   XIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { WorkflowRunStatusBadge } from '@/features/workflows/common';
+import { workflowRunOriginLabel } from '@/features/workflows/library/model/workflow-library';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { Badge } from '@/shared/ui/badge';
 import { PageHeader, type PageHeaderAction, PageHeaderIcon } from '@/shared/ui/page-header';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
@@ -21,7 +24,7 @@ import {
   retryRunAvailability,
   runControlDescriptors,
 } from '../model/run-controls';
-import { formatTimestamp, shortId } from '../model/run-format';
+import { shortId } from '../model/run-format';
 import { RunConfirmDialog } from './run-confirm-dialog';
 import type { UseRunActionsResult } from './use-run-actions';
 import type { RunStreamConnection } from './use-run-live';
@@ -31,7 +34,7 @@ const CONNECTION_VISUALS: Record<RunStreamConnection, { label: string; tone: Sta
   connecting: { label: 'Connecting', tone: 'wait' },
   open: { label: 'Live', tone: 'live' },
   reconnecting: { label: 'Reconnecting', tone: 'warn' },
-  closed: { label: 'Closed', tone: 'off' },
+  closed: { label: 'Settled', tone: 'off' },
   forbidden: { label: 'No access', tone: 'danger' },
   not_found: { label: 'Not found', tone: 'danger' },
   error: { label: 'Offline', tone: 'danger' },
@@ -53,18 +56,19 @@ export interface RunPageHeaderProps {
   onBack?: () => void;
 }
 
-function runSubtitle(run: WorkflowRun): string {
+function runSubtitle(run: WorkflowRun, timeZone: string): string {
   const parts: string[] = [];
   if (run.versionNumber !== undefined) {
     parts.push(`v${run.versionNumber}`);
   }
   parts.push(`run ${shortId(run.id)}`);
-  parts.push(run.origin);
-  parts.push(formatTimestamp(run.createdAt));
+  parts.push(workflowRunOriginLabel(run.origin));
+  parts.push(formatDayTime(run.createdAt, timeZone));
   return parts.join(' · ');
 }
 
 export function RunPageHeader({ run, connection, actions, onAmend, onBack }: RunPageHeaderProps) {
+  const timeZone = useOrgTimeZone();
   const connectionVisual = CONNECTION_VISUALS[connection];
   const [confirming, setConfirming] = useState<RunControlDescriptor | null>(null);
   const descriptors = runControlDescriptors(run);
@@ -161,7 +165,7 @@ export function RunPageHeader({ run, connection, actions, onAmend, onBack }: Run
               className="min-w-0 truncate text-[11px] text-muted-foreground leading-4"
               data-testid="workflow-run-subtitle"
             >
-              {runSubtitle(run)}
+              {runSubtitle(run, timeZone)}
             </span>
             <span
               className="inline-flex shrink-0 items-center"

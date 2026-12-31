@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  humanTaskDeadlineLabel,
   humanTaskMatchesStep,
   humanTaskRespondBody,
   humanTaskStatusVisual,
@@ -87,5 +88,13 @@ describe('human task forms', () => {
     });
     expect(humanTaskStatusVisual('pending').label).toBe('Waiting for input');
     expect(humanTaskStatusVisual('answered').tone).toBe('ok');
+  });
+
+  test('formats deadlines in the org timezone', () => {
+    expect(humanTaskDeadlineLabel(null, 'UTC')).toBeNull();
+    expect(humanTaskDeadlineLabel('2026-01-01T12:00:00.000Z', 'UTC')).toBe('Jan 1 at 12:00 PM');
+    expect(humanTaskDeadlineLabel('2026-01-01T12:00:00.000Z', 'America/New_York')).toBe(
+      'Jan 1 at 7:00 AM',
+    );
   });
 });
