@@ -49,7 +49,7 @@ A `Source` has `id`, `orgId`, `name`, `description`, `distribution`, `uiVisibili
 | GET | `/orgs/:orgId/sources/:sourceId/worktrees` | — | `{ worktrees: RepositoryWorktree[] }` (`id`, `hostId`, `branch`, `path`, `isPrimary`, `baseCommit`, `state`: `creating`/`ready`/`failed`/`removing`, `activeRunId`, `operationId`, `issueId`, `lastErrorCode`, `dirty`, `unpushed`, timestamps) |
 | POST | `/orgs/:orgId/sources/:sourceId/worktrees` | `hostId`, `operationId` (uuid), `branch`, optional `createBranch`, `from` | `RepositoryWorktree` |
 | POST | `/orgs/:orgId/sources/:sourceId/worktrees/preview` | `{ hostId, branch }` | `{ path }` |
-| POST | `/orgs/:orgId/sources/:sourceId/worktrees/:worktreeId/switch` | `{ branch, createFrom?, releaseIssue? }` | `{ branch, head, path }` |
+| POST | `/orgs/:orgId/sources/:sourceId/worktrees/:worktreeId/switch` | `{ branch, createFrom?, track?, detach?, releaseIssue? }` | `{ branch, head, path }` |
 | DELETE | `/orgs/:orgId/sources/:sourceId/worktrees/:worktreeId` | — | `{ worktreeId, operationId, result: "removed" \| "failed", errorCode? }`; error codes `WORKTREE_NOT_CLEAN`, `BRANCH_IN_USE`, `SOURCE_NOT_READY` |
 | GET | `/orgs/:orgId/sources/:sourceId/git-credential` | Query `key` (required) | `200` plain-text token only when `key` exactly matches the source's stored credential key; otherwise `404`. The controller has no session auth; the session guard accepts the local-ops `key` query credential for this route (see comment in source: Git invokes it through the configured credential helper) |
 
@@ -59,7 +59,7 @@ All source Git routes are under `/orgs/:orgId/sources/:sourceId/git`. Read queri
 
 | Method | Path | Key inputs | Response |
 | --- | --- | --- | --- |
-| GET | `.../git/status` | `hostId`, `worktreeId` | `GitStatusResponse` (branch, sync state, file counts/changes) |
+| GET | `.../git/status` | `hostId`, `worktreeId` | `GitStatusResponse` (branch, sync state, file counts/changes, local/recent/remote refs and tags with upstream tracking) |
 | GET | `.../git/file-status` | `hostId`, `worktreeId` | `GitFileStatusResponse` (staged/unstaged/untracked file lists) |
 | GET | `.../git/diff` | `hostId`, `worktreeId`, `path` | `GitDiffResponse` |
 | GET | `.../git/log` | `hostId`, `worktreeId`, `limit?` | `GetGitLogResult` |
@@ -71,11 +71,17 @@ All source Git routes are under `/orgs/:orgId/sources/:sourceId/git`. Read queri
 | POST | `.../git/commit` | `hostId`, `worktreeId`, `message`, optional `paths`, `amend` | `{ ok: true }` |
 | POST | `.../git/revert` | `hostId`, `worktreeId`, `sha` | `{ ok: true }` |
 | POST | `.../git/generate-message` | `hostId`, `worktreeId`, `paths` (≥1) | SSE stream: `commit-message.delta` (`{ text }`), `commit-message.done`, or `error` |
-| POST | `.../git/push` | `hostId`, `worktreeId` | `{ ok: true }` |
+| POST | `.../git/push` | `hostId`, `worktreeId`, optional `ref`, `tag` | `{ ok: true }` (pushes the current branch, or the named branch/tag when `ref` is set) |
 | POST | `.../git/pull` | `hostId`, `worktreeId` | `{ ok: true }` |
 | POST | `.../git/fetch` | `hostId`, `worktreeId` | `{ ok: true }` |
 | POST | `.../git/merge` | `hostId`, `worktreeId`, `branch` | `{ ok: true }` |
 | POST | `.../git/branches` | `hostId`, `worktreeId`, `name`, optional `from` | `CreateGitBranchResult` |
+| POST | `.../git/branch/rename` | `hostId`, `worktreeId`, `oldName`, `newName` | `{ ok: true }` |
+| POST | `.../git/branch/update` | `hostId`, `worktreeId`, `branch` | `{ ok: true }` (fast-forwards a non-current local branch from its upstream) |
+| POST | `.../git/rebase` | `hostId`, `worktreeId`, `onto` | `{ ok: true }` |
+| GET | `.../git/compare` | `hostId`, `worktreeId`, `ref`, optional `against` | `GitCompareResponse` (diff against `against` or the working tree) |
+| POST | `.../git/tag/delete` | `hostId`, `worktreeId`, `tag` | `{ ok: true }` |
+| POST | `.../git/remote-branch/delete` | `hostId`, `worktreeId`, `remote`, `branch` | `{ ok: true }` |
 | POST | `.../git/init` | `hostId` | `{ ok: true }` |
 
 ## Organization Git settings

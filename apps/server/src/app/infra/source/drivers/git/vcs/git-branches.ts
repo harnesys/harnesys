@@ -3,9 +3,20 @@ import {
   GitBranchInvalidError,
   GitDirtyError,
 } from '../../../../../domain/source/git-vcs.error.ts';
-import type { GitBranch } from '../../../../../domain/source/git-vcs.types.ts';
+import type {
+  GitBranch,
+  GitBranches,
+  GitRemoteBranches,
+  GitTag,
+} from '../../../../../domain/source/git-vcs.types.ts';
 import { assertSafeBranch } from '../git-engine.ts';
 import { execGit, execGitTrim } from './git-exec.ts';
+
+interface GitResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
 
 function requireSafeBranch(branch: string): void {
   try {
@@ -22,30 +33,154 @@ function requireSafeStartPoint(from: string): void {
   }
 }
 
-export async function listBranches(cwd: string): Promise<{
-  local: GitBranch[];
-  recent: GitBranch[];
-}> {
-  const current = await execGitTrim(cwd, ['branch', '--show-current']).catch(() => '');
-  const raw = await execGitTrim(cwd, [
-    'for-each-ref',
-    '--sort=-committerdate',
-    '--format=%(refname:short)',
-    'refs/heads',
-  ]).catch(() => '');
-  let names = raw ? raw.split('\n').filter(Boolean) : [];
-  if (names.length === 0) {
-    const fb = await execGitTrim(cwd, ['branch', '--format=%(refname:short)']).catch(() => '');
-    names = fb ? fb.split('\n').filter(Boolean) : [];
+function parseTrack(track: string): Pick<GitBranch, 'ahead' | 'behind' | 'gone'> {
+  if (!track) {
+    return {};
   }
-  if (names.length === 0 && current) {
-    names = [current];
+  if (track.includes('gone')) {
+    return { gone: true };
   }
-  const local: GitBranch[] = names.map((n) => ({
-    name: n.trim(),
-    current: n.trim() === current,
-  }));
-  return { local, recent: local.slice(0, 5) };
+  const ahead = track.match(/ahead (\d+)/);
+  const behind = track.match(/behind (\d+)/);
+  return {
+    ...(ahead ? { ahead: Number(ahead[1]) } : {}),
+    ...(behind ? { behind: Number(behind[1]) } : {}),
+  };
+}
+
+async function listRecentNames(
+  cwd: string,
+  current: string,
+  localNames: string[],
+): Promise<string[]> {
+  const raw = await execGit(cwd, ['reflog', 'show', '--format=%gs', '-n', '120', 'HEAD'])
+    .then((res) => (res.code === 0 ? res.stdout : ''))
+    .catch(() => '');
+  const existing = new Set(localNames);
+  const ordered: string[] = [];
+  const push = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed || !existing.has(trimmed) || ordered.includes(trimmed)) {
+      return;
+    }
+    ordered.push(trimmed);
+  };
+  push(current);
+  for (const line of raw.split('\n')) {
+    const match = line.match(/^checkout: moving from \S+ to (\S+)/);
+    if (match?.[1]) {
+      push(match[1]);
+    }
+  }
+  for (const name of localNames) {
+    push(name);
+  }
+  return ordered.slice(0, 8);
+}
+
+function parseLocalBranches(
+  result: GitResult,
+  current: string,
+): { branches: GitBranch[]; names: string[] } {
+  const branches: GitBranch[] = [];
+  const names: string[] = [];
+  if (result.code !== 0) {
+    return { branches, names };
+  }
+  for (const line of result.stdout.split('\n')) {
+    if (!line) {
+      continue;
+    }
+    const [rawName = '', rawUpstream = '', rawTrack = ''] = line.split('\0');
+    const name = rawName.trim();
+    if (!name) {
+      continue;
+    }
+    names.push(name);
+    branches.push({
+      name,
+      current: name === current,
+      upstream: rawUpstream.trim() || null,
+      ...parseTrack(rawTrack.trim()),
+    });
+  }
+  return { branches, names };
+}
+
+function parseRemoteBranches(result: GitResult): GitRemoteBranches[] {
+  const remoteGroups = new Map<string, GitBranch[]>();
+  if (result.code === 0) {
+    for (const line of result.stdout.split('\n')) {
+      if (!line) {
+        continue;
+      }
+      const [rawFull = '', rawSymref = ''] = line.split('\0');
+      const full = rawFull.trim();
+      const slash = full.indexOf('/');
+      if (!full || rawSymref.trim() || full.endsWith('/HEAD') || slash <= 0) {
+        continue;
+      }
+      if (slash === full.length - 1) {
+        continue;
+      }
+      const remote = full.slice(0, slash);
+      const list = remoteGroups.get(remote) ?? [];
+      list.push({ name: full.slice(slash + 1), current: false });
+      remoteGroups.set(remote, list);
+    }
+  }
+  return [...remoteGroups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, branches]) => ({
+      name,
+      branches: branches.sort((a, b) => a.name.localeCompare(b.name)),
+    }));
+}
+
+function parseTags(result: GitResult): GitTag[] {
+  if (result.code !== 0) {
+    return [];
+  }
+  return result.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ name }));
+}
+
+export async function listBranches(cwd: string): Promise<GitBranches> {
+  const [currentRaw, localResult, remoteResult, tagResult] = await Promise.all([
+    execGitTrim(cwd, ['symbolic-ref', '--short', 'HEAD']).catch(() => ''),
+    execGit(cwd, [
+      'for-each-ref',
+      '--format=%(refname:short)%00%(upstream:short)%00%(upstream:track,nobracket)',
+      'refs/heads',
+    ]).catch((): GitResult => ({ code: 1, stdout: '', stderr: '' })),
+    execGit(cwd, ['for-each-ref', '--format=%(refname:short)%00%(symref)', 'refs/remotes']).catch(
+      (): GitResult => ({ code: 1, stdout: '', stderr: '' }),
+    ),
+    execGit(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/tags']).catch(
+      (): GitResult => ({ code: 1, stdout: '', stderr: '' }),
+    ),
+  ]);
+  const current = currentRaw.trim();
+  const parsed = parseLocalBranches(localResult, current);
+  if (parsed.branches.length === 0 && current) {
+    parsed.names.push(current);
+    parsed.branches.push({ name: current, current: true, upstream: null });
+  }
+  const localByName = new Map(parsed.branches.map((entry) => [entry.name, entry]));
+  const recentNames = await listRecentNames(cwd, current, parsed.names);
+  const recent = recentNames
+    .map((name) => localByName.get(name))
+    .filter((entry): entry is GitBranch => entry !== undefined);
+  return {
+    local: parsed.branches,
+    recent,
+    remotes: parseRemoteBranches(remoteResult),
+    tags: parseTags(tagResult),
+  };
 }
 
 export async function checkoutBranch(cwd: string, branch: string): Promise<void> {

@@ -259,13 +259,15 @@ export class SourceGitController {
   push(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
-    @Body(gitSchema.HostWorktreeBodySchema) body: gitSchema.HostWorktreeBody,
+    @Body(gitSchema.PushGitBodySchema) body: gitSchema.PushGitBody,
   ): Promise<{ ok: true }> {
     return this.pushGit.execute({
       orgId,
       sourceId,
       hostId: body.hostId,
       worktreeId: body.worktreeId,
+      ...(body.ref ? { ref: body.ref } : {}),
+      ...(body.tag === true ? { tag: true } : {}),
     });
   }
 

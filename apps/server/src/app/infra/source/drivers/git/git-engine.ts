@@ -8,7 +8,6 @@ import {
 import type {
   EnsureMaterializedInput,
   EnsureMaterializedResult,
-  GitCheckedOutBranch,
   GitCreateBranchInput,
   GitCreateBranchResult,
   GitRefreshInput,
@@ -16,7 +15,6 @@ import type {
   GitSwitchBranchResult,
 } from '../../../../domain/source/source-driver.port.ts';
 import { credentialHelperScript } from './git-credential-helper.ts';
-import { parseWorktreePorcelain } from './git-porcelain.ts';
 import {
   assertSafeBranch,
   assertSafeGitRemoteUrl,
@@ -77,7 +75,7 @@ async function isWorkingTree(path: string): Promise<boolean> {
   return inside === INSIDE_WORK_TREE;
 }
 
-async function assertWorkingTree(path: string): Promise<void> {
+export async function assertWorkingTree(path: string): Promise<void> {
   if (!(await isWorkingTree(path))) {
     throw new GitOperationException(`not a git working tree: ${path}`);
   }
@@ -200,7 +198,7 @@ export async function refreshWorktree(
   }
 }
 
-async function resolveCommit(repoPath: string, ref: string): Promise<string> {
+export async function resolveCommit(repoPath: string, ref: string): Promise<string> {
   if (ref.startsWith('-') || hasControlChar(ref)) {
     throw new GitOperationException(`invalid start point: ${ref}`);
   }
@@ -256,6 +254,16 @@ export async function switchWorktreeBranch(
     await runGit(['switch', '-c', input.branch, startPoint], input.worktreePath);
   } else if (await refExists(input.repoPath, `refs/heads/${input.branch}`)) {
     await runGit(['switch', input.branch], input.worktreePath);
+  } else if (input.track) {
+    if (
+      input.track.startsWith('-') ||
+      hasControlChar(input.track) ||
+      /\s/.test(input.track) ||
+      !(await refExists(input.repoPath, `refs/remotes/${input.track}`))
+    ) {
+      throw new BranchNotFoundException(input.track);
+    }
+    await runGit(['switch', '-c', input.branch, '--track', input.track], input.worktreePath);
   } else if (await refExists(input.repoPath, `refs/remotes/origin/${input.branch}`)) {
     await runGit(
       ['switch', '-c', input.branch, '--track', `origin/${input.branch}`],
@@ -290,24 +298,6 @@ export async function createBranchRef(input: GitCreateBranchInput): Promise<GitC
   };
 }
 
-export async function listLocalBranches(repoPath: string): Promise<string[]> {
-  await assertCloneRoot(repoPath);
-  const out = await runGit(['for-each-ref', '--format=%(refname:short)', 'refs/heads'], repoPath);
-  return out
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .sort();
-}
-
-export async function listCheckedOutBranches(repoPath: string): Promise<GitCheckedOutBranch[]> {
-  if (!(await isDirectory(repoPath))) {
-    return [];
-  }
-  const out = await runGit(['worktree', 'list', '--porcelain'], repoPath);
-  return parseWorktreePorcelain(out);
-}
-
 async function countUnpushed(worktreePath: string): Promise<number> {
   const counts = await runGit(
     ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'],
@@ -331,18 +321,4 @@ export async function observeWorktreeGit(worktreePath: string): Promise<Worktree
     branch: await currentBranch(worktreePath),
     head: (await readHead(worktreePath).catch(() => '')) || null,
   };
-}
-
-export async function deleteLocalBranch(repoPath: string, branch: string): Promise<void> {
-  assertSafeBranch(branch);
-  await assertCloneRoot(repoPath);
-  if (!(await refExists(repoPath, `refs/heads/${branch}`))) {
-    throw new BranchNotFoundException(branch);
-  }
-  const checkedOut = await listCheckedOutBranches(repoPath);
-  const occupied = checkedOut.find((entry) => entry.branch === branch);
-  if (occupied) {
-    throw new GitOperationException(`branch is checked out at ${occupied.path}: ${branch}`);
-  }
-  await runGit(['branch', '-D', '--', branch], repoPath);
 }

@@ -6,9 +6,10 @@ import type {
 } from '../../../../../domain/source/git-vcs.port.ts';
 import { GitVcsPort } from '../../../../../domain/source/git-vcs.port.ts';
 import type {
-  GitBranch,
+  GitBranches,
   GitCommitDetail,
   GitCommitSummary,
+  GitCompareResponse,
   GitDiffResponse,
   GitFileStatusResponse,
   GitHeadCommit,
@@ -35,7 +36,15 @@ import { execGit, execGitTrim } from './git-exec.ts';
 import { deleteHook, getHook, getHooks, putHook, setHooksConfig } from './git-hooks.ts';
 import { getHeadCommitMessage, getLog, getShow, revertCommit } from './git-log.ts';
 import { readMachineInfo, writeGlobalIdentity } from './git-machine.ts';
-import { fetchRemote, pullRemote, pushRemote } from './git-remote.ts';
+import { compareRefs, deleteTag, rebaseBranch, renameBranch } from './git-ref-actions.ts';
+import {
+  deleteRemoteBranch,
+  fetchRemote,
+  pullRemote,
+  pushRef,
+  pushRemote,
+  updateLocalBranch,
+} from './git-remote.ts';
 import { type GitStatusCache, getFileStatus, getStatus, refreshFileStatus } from './git-status.ts';
 import { getSummaryMeta } from './git-summary-meta.ts';
 
@@ -93,10 +102,7 @@ export class GitCliAdapter extends GitVcsPort {
     return getSummaryMeta(safeCwd);
   }
 
-  async listBranches(cwd: string): Promise<{
-    local: GitBranch[];
-    recent: GitBranch[];
-  }> {
+  async listBranches(cwd: string): Promise<GitBranches> {
     const safeCwd = await this.resolveCwd(cwd);
     return listBranches(safeCwd);
   }
@@ -238,6 +244,47 @@ export class GitCliAdapter extends GitVcsPort {
   async validateBranchName(cwd: string, name: string): Promise<boolean> {
     const safeCwd = await this.resolveCwd(cwd);
     return validateBranchName(safeCwd, name);
+  }
+
+  async renameBranch(cwd: string, oldName: string, newName: string): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await renameBranch(safeCwd, oldName, newName);
+    this.statusCache.clear();
+  }
+
+  async deleteTag(cwd: string, tag: string): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await deleteTag(safeCwd, tag);
+    this.statusCache.clear();
+  }
+
+  async rebase(cwd: string, onto: string): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await rebaseBranch(safeCwd, onto);
+    this.statusCache.clear();
+  }
+
+  async compare(cwd: string, ref: string, against?: string): Promise<GitCompareResponse> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return compareRefs(safeCwd, ref, against);
+  }
+
+  async pushRef(cwd: string, input: { ref: string; tag?: boolean }): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await pushRef(safeCwd, input);
+    this.statusCache.clear();
+  }
+
+  async deleteRemoteBranch(cwd: string, remote: string, branch: string): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await deleteRemoteBranch(safeCwd, remote, branch);
+    this.statusCache.clear();
+  }
+
+  async updateBranch(cwd: string, branch: string): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await updateLocalBranch(safeCwd, branch);
+    this.statusCache.clear();
   }
 
   private async getVersion(): Promise<string | null> {

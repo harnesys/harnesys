@@ -32,11 +32,18 @@ export interface GitSwitchBranchInput {
   worktreePath: string;
   branch: string;
   createFrom?: string;
+  track?: string;
 }
 
 export interface GitSwitchBranchResult {
   branch: string;
   head: string;
+}
+
+export interface GitCheckoutDetachedInput {
+  repoPath: string;
+  worktreePath: string;
+  ref: string;
 }
 
 export interface GitCreateBranchInput {
@@ -94,6 +101,8 @@ export abstract class SourceDriverPort {
   abstract refresh(input: GitRefreshInput): Promise<void>;
 
   abstract switchBranch(input: GitSwitchBranchInput): Promise<GitSwitchBranchResult>;
+
+  abstract checkoutDetached(input: GitCheckoutDetachedInput): Promise<{ head: string }>;
 
   abstract createBranch(input: GitCreateBranchInput): Promise<GitCreateBranchResult>;
 

@@ -1,6 +1,6 @@
 import { countGitFileStatuses } from '@harnesys/studio-shared';
 import type {
-  GitBranch,
+  GitBranches,
   GitFileStatusMap,
   GitFileStatusResponse,
   GitStatusResponse,
@@ -33,10 +33,7 @@ export async function getStatus(
     behind: number;
   }>,
   getVersion: () => Promise<string | null>,
-  listBranches: (cwd: string) => Promise<{
-    local: GitBranch[];
-    recent: GitBranch[];
-  }>,
+  listBranches: (cwd: string) => Promise<GitBranches>,
 ): Promise<GitStatusResponse> {
   const inside = await execGitTrim(safeCwd, ['rev-parse', '--is-inside-work-tree']).catch(() => '');
   if (inside !== 'true') {
@@ -59,8 +56,10 @@ export async function getStatus(
   const counts = countGitFileStatuses(parsePorcelain(porcelain));
   const dirtyCount = Object.values(counts).reduce((a, b) => a + b, 0);
   const branches = await listBranches(safeCwd).catch(() => ({
-    local: [] as GitBranch[],
-    recent: [] as GitBranch[],
+    local: [],
+    recent: [],
+    remotes: [],
+    tags: [],
   }));
   return {
     isGit: true,

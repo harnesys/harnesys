@@ -48,6 +48,8 @@ export type WorktreePreviewResponse = z.infer<typeof WorktreePreviewResponseSche
 export const SwitchWorktreeBranchBodySchema = z.object({
   branch: z.string().min(1),
   createFrom: z.string().min(1).optional(),
+  track: z.string().min(1).optional(),
+  detach: z.boolean().optional(),
   releaseIssue: z.boolean().optional(),
 });
 export type SwitchWorktreeBranchBody = z.infer<typeof SwitchWorktreeBranchBodySchema>;

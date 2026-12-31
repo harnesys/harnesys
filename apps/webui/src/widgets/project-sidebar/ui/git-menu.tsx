@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { PlusIcon, RefreshCwIcon } from 'lucide-react';
+import { useProjects } from '@/entities/project';
 import {
   gitDirtyFileCount,
   useGitActions,
@@ -46,24 +47,53 @@ export function GitTitle() {
 }
 export function GitSectionActions() {
   const changes = useGitChanges();
+  const projects = useProjects().data ?? [];
   const entry = changes.length === 1 ? changes[0] : undefined;
+  const initiable = projects.filter(
+    (project) => !project.hasGit && project.capabilities.git && project.driver === 'host-bound',
+  );
+  const sections = [];
+  if (entry) {
+    sections.push({
+      id: 'repository',
+      render: <GitRepoMenuItems projectId={entry.project.id} sourceName={entry.project.name} />,
+    });
+  }
+  if (initiable.length > 0) {
+    sections.push({
+      id: 'initialize',
+      render: <GitInitProjectsItems projects={initiable} />,
+    });
+  }
   return (
     <SidebarMenu
       config={{
         trigger: { label: 'Git actions', testId: 'git-section-menu' },
         search: 'git',
-        sections: entry
-          ? [
-              {
-                id: 'repository',
-                render: (
-                  <GitRepoMenuItems projectId={entry.project.id} sourceName={entry.project.name} />
-                ),
-              },
-            ]
-          : [],
+        sections,
       }}
     />
+  );
+}
+
+function GitInitProjectsItems({ projects }: { projects: { id: string; name: string }[] }) {
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Initialize repository</DropdownMenuLabel>
+      {projects.map((project) => (
+        <GitInitProjectItem key={project.id} projectId={project.id} name={project.name} />
+      ))}
+    </DropdownMenuGroup>
+  );
+}
+
+function GitInitProjectItem({ projectId, name }: { projectId: string; name: string }) {
+  const { initMutation } = useGitActions(projectId);
+  return (
+    <DropdownMenuItem disabled={initMutation.isPending} onClick={() => initMutation.mutate()}>
+      <PlusIcon className="size-3" />
+      {name}
+    </DropdownMenuItem>
   );
 }
 export function GitRepoMenuItems({

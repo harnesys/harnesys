@@ -1,12 +1,9 @@
-import type { GitFileStatus, ProjectFileEntry } from '@harnesys/studio-shared';
+import type { ProjectFileEntry } from '@harnesys/studio-shared';
 import {
-  ArrowDownToLineIcon,
-  ArrowUpFromLineIcon,
   BrainCircuitIcon,
   ClipboardIcon,
   CopyIcon,
   DownloadIcon,
-  FileDiffIcon,
   FileIcon,
   FolderIcon,
   PenLineIcon,
@@ -16,13 +13,11 @@ import {
   ShieldCheckIcon,
   SquareTerminalIcon,
   Trash2Icon,
-  Undo2Icon,
 } from 'lucide-react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import type { useOpenNewTerminal } from '@/features/ide';
 import { openGuardFileCheckDialog } from '@/features/manage-content-guard';
 import { openSemanticSearchDialog } from '@/features/semantic-search';
-import { useGitActions, useGitDiscard, useOpenGitDiff } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { shortcutLabel } from '@/shared/config/shortcuts';
 import { projectDirname } from '@/shared/lib/project-path.ts';
@@ -43,13 +38,9 @@ type EntryActions = ReturnType<typeof useEntryActions>;
 export interface FileRowMenuProps {
   projectId: string;
   worktreeId?: string;
-  worktreeHostId?: string;
   entry: ProjectFileEntry;
   fullPath: string;
   isDir: boolean;
-  gitEnabled?: boolean;
-  gitStatus?: GitFileStatus;
-  gitStaged?: boolean;
   openNewTerminal: OpenNewTerminal;
   entryActions: EntryActions;
   onOpen: (fullPath: string) => void;
@@ -61,13 +52,9 @@ export interface FileRowMenuProps {
 export function FileRowMenuItems({
   projectId,
   worktreeId,
-  worktreeHostId,
   entry,
   fullPath,
   isDir,
-  gitEnabled = false,
-  gitStatus,
-  gitStaged = false,
   openNewTerminal,
   entryActions,
   onOpen,
@@ -77,11 +64,6 @@ export function FileRowMenuItems({
 }: FileRowMenuProps) {
   const start = useExplorerDraftStore((state) => state.start);
   const viewerCreates = useViewerCreates();
-  const scope = worktreeId && worktreeHostId ? { hostId: worktreeHostId, worktreeId } : undefined;
-  const { stageMutation, unstageMutation } = useGitActions(projectId, scope);
-  const { discard, isPending: discardPending } = useGitDiscard(scope);
-  const openDiff = useOpenGitDiff();
-  const showGitActions = Boolean(gitEnabled && gitStatus && gitStatus !== 'ignored');
   const createParent = isDir ? fullPath : projectDirname(fullPath);
   const templateItems = viewerCreates.map((template) => (
     <DropdownMenuItem
@@ -135,109 +117,53 @@ export function FileRowMenuItems({
           <FolderIcon className="size-3.5" />
           New folder
         </DropdownMenuItem>
-        {isDir ? (
+        {isDir && !worktreeId ? (
           <>
-            {!worktreeId ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  data-testid="folder-find-in-files"
-                  onClick={() => {
-                    void openFindInFilesDialog({ sourceId: projectId, dir: fullPath });
-                  }}
-                >
-                  <SearchIcon className="size-3.5" />
-                  Find in Folder
-                  <DropdownMenuShortcut>{shortcutLabel('files.find')}</DropdownMenuShortcut>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  data-testid="folder-replace-in-files"
-                  onClick={() => {
-                    void openReplaceInFilesDialog({ sourceId: projectId, dir: fullPath });
-                  }}
-                >
-                  <ReplaceIcon className="size-3.5" />
-                  Replace in Folder
-                  <DropdownMenuShortcut>{shortcutLabel('files.replace')}</DropdownMenuShortcut>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  data-testid="folder-semantic-search"
-                  onClick={() => {
-                    void openSemanticSearchDialog({ sourceId: projectId, dir: fullPath });
-                  }}
-                >
-                  <BrainCircuitIcon className="size-3.5" />
-                  Semantic Search in Folder
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  data-testid="folder-open-terminal"
-                  onClick={() => {
-                    void openNewTerminal(projectId, fullPath).catch(() => undefined);
-                  }}
-                >
-                  <SquareTerminalIcon className="size-3.5" />
-                  Terminal
-                </DropdownMenuItem>
-              </>
-            ) : null}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              data-testid="folder-find-in-files"
+              onClick={() => {
+                void openFindInFilesDialog({ sourceId: projectId, dir: fullPath });
+              }}
+            >
+              <SearchIcon className="size-3.5" />
+              Find in Folder
+              <DropdownMenuShortcut>{shortcutLabel('files.find')}</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid="folder-replace-in-files"
+              onClick={() => {
+                void openReplaceInFilesDialog({ sourceId: projectId, dir: fullPath });
+              }}
+            >
+              <ReplaceIcon className="size-3.5" />
+              Replace in Folder
+              <DropdownMenuShortcut>{shortcutLabel('files.replace')}</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid="folder-semantic-search"
+              onClick={() => {
+                void openSemanticSearchDialog({ sourceId: projectId, dir: fullPath });
+              }}
+            >
+              <BrainCircuitIcon className="size-3.5" />
+              Semantic Search in Folder
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              data-testid="folder-open-terminal"
+              onClick={() => {
+                void openNewTerminal(projectId, fullPath).catch(() => undefined);
+              }}
+            >
+              <SquareTerminalIcon className="size-3.5" />
+              Terminal
+            </DropdownMenuItem>
           </>
         ) : null}
         {templateItems.length > 0 ? <DropdownMenuSeparator /> : null}
         {templateItems}
       </DropdownMenuGroup>
-      {showGitActions && gitStatus ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {!isDir ? (
-              <DropdownMenuItem onClick={() => openDiff(projectId, fullPath, scope)}>
-                <FileDiffIcon className="size-3.5" />
-                Show Diff
-              </DropdownMenuItem>
-            ) : null}
-            {gitStaged ? (
-              <DropdownMenuItem
-                disabled={unstageMutation.isPending}
-                onClick={() => unstageMutation.mutate([fullPath])}
-              >
-                <ArrowDownToLineIcon className="size-3.5" />
-                Unstage
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem
-                disabled={stageMutation.isPending}
-                onClick={() => stageMutation.mutate([fullPath])}
-              >
-                <ArrowUpFromLineIcon className="size-3.5" />
-                Stage
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={discardPending}
-              onClick={() => {
-                void discard([
-                  {
-                    projectId,
-                    files: [
-                      {
-                        path: fullPath,
-                        status: gitStatus,
-                        staged: gitStaged,
-                        unstaged: !gitStaged,
-                      },
-                    ],
-                  },
-                ]);
-              }}
-            >
-              <Undo2Icon className="size-3.5" />
-              Discard changes…
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </>
-      ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
         <DropdownMenuItem onClick={() => onStartRename(fullPath)}>
@@ -273,5 +199,3 @@ export function FileRowMenuItems({
     </>
   );
 }
-
-export type { GitFileStatus };

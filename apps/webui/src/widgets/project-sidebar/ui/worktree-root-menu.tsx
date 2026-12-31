@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ClipboardIcon, MoreHorizontalIcon, ScanSearchIcon, Trash2Icon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useIdeStore } from '@/features/ide';
-import { useGitStatus } from '@/features/source-control';
 import { revealProjectEntry } from '@/shared/api/files';
 import { invalidateGitQueries } from '@/shared/api/git';
 import {
@@ -20,7 +19,6 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
-import { GitActiveRepoMenuItems } from './git-active-menu';
 import { SidebarCardAction } from './sidebar-card-action';
 import { worktreeFilesTreeQueryKey } from './worktree-tree-key';
 
@@ -28,14 +26,13 @@ export interface WorktreeRootMenuProps {
   projectId: string;
   orgId: string;
   worktree: RepositoryWorktree;
-  onRefresh: () => void;
 }
 
 interface WorktreeRootMenuItemsProps extends WorktreeRootMenuProps {
   onDone?: () => void;
 }
 
-export function WorktreeRootMenu({ projectId, orgId, worktree, onRefresh }: WorktreeRootMenuProps) {
+export function WorktreeRootMenu({ projectId, orgId, worktree }: WorktreeRootMenuProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -54,7 +51,6 @@ export function WorktreeRootMenu({ projectId, orgId, worktree, onRefresh }: Work
           projectId={projectId}
           orgId={orgId}
           worktree={worktree}
-          onRefresh={onRefresh}
           onDone={() => setMenuOpen(false)}
         />
       </DropdownMenuContent>
@@ -66,15 +62,9 @@ export function WorktreeRootMenuItems({
   projectId,
   orgId,
   worktree,
-  onRefresh,
   onDone,
 }: WorktreeRootMenuItemsProps) {
   const qc = useQueryClient();
-  const scope = useMemo(
-    () => ({ hostId: worktree.hostId, worktreeId: worktree.id }),
-    [worktree.hostId, worktree.id],
-  );
-  const status = useGitStatus(projectId, scope);
   const [confirming, setConfirming] = useState(false);
   const deleteMutation = useMutation({
     mutationFn: async () => {
@@ -106,10 +96,6 @@ export function WorktreeRootMenuItems({
       });
     },
   });
-  const refresh = () => {
-    invalidateGitQueries(qc, projectId);
-    onRefresh();
-  };
   const copyText = async (text: string, okTitle: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -140,17 +126,6 @@ export function WorktreeRootMenuItems({
   }
   return (
     <>
-      {status ? (
-        <GitActiveRepoMenuItems
-          projectId={projectId}
-          status={status}
-          refresh={refresh}
-          scope={scope}
-        />
-      ) : (
-        <DropdownMenuItem disabled>Loading git status...</DropdownMenuItem>
-      )}
-      <DropdownMenuSeparator />
       <DropdownMenuGroup>
         <DropdownMenuItem onClick={() => void revealProjectEntry(projectId, '', worktree.id)}>
           <ScanSearchIcon className="size-3.5" />

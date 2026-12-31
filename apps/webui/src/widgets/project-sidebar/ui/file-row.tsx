@@ -2,7 +2,6 @@ import type { GitFileStatus, GitFileStatusMap, ProjectFileEntry } from '@harnesy
 import { ChevronRightIcon } from 'lucide-react';
 import { memo } from 'react';
 import { useOpenNewTerminal } from '@/features/ide';
-import { isStagedStatus } from '@/features/source-control';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
@@ -140,13 +139,10 @@ export const FileRow = memo(function FileRow({
   depth,
   projectId,
   worktreeId,
-  worktreeHostId,
   isExpanded,
   renamePath,
   gitMap,
-  gitEnabled,
   gitDecorationsEnabled = true,
-  gitStagedPaths,
   onToggle,
   onSelect,
   onOpen,
@@ -163,7 +159,6 @@ export const FileRow = memo(function FileRow({
   depth: number;
   projectId: string;
   worktreeId?: string;
-  worktreeHostId?: string;
   isExpanded: boolean;
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
@@ -271,13 +266,9 @@ export const FileRow = memo(function FileRow({
   const menuProps: FileRowMenuProps = {
     projectId,
     worktreeId,
-    worktreeHostId,
     entry,
     fullPath,
     isDir,
-    gitEnabled: Boolean(gitEnabled && git.status !== 'ignored'),
-    gitStatus: git.status,
-    gitStaged: Boolean(git.status && (gitStagedPaths?.has(fullPath) || isStagedStatus(git.status))),
     openNewTerminal,
     entryActions,
     onOpen,

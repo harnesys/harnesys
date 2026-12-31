@@ -43,8 +43,8 @@ export function GitPane({ projectId }: { projectId: string }) {
       >
         {!isGit ? (
           <p className="rounded-md border border-dashed px-3 py-2.5 text-muted-foreground text-sm">
-            This source is not a git worktree. Use Initialize repository in the source menu, or
-            attach a git URL for multi-host agents.{' '}
+            This source is not a git worktree. Initialize the repository from the Git section
+            actions, or attach a git URL for multi-host agents.{' '}
             {status && 'gitVersion' in status && (status.gitVersion as string | null)
               ? `Git ${status.gitVersion as string}`
               : 'Git not found on server.'}

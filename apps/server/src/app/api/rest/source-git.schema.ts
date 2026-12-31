@@ -123,3 +123,42 @@ export const SetGitHooksConfigBodySchema = z
     message: 'path is required for custom hooks mode',
   });
 export type SetGitHooksConfigBody = z.infer<typeof SetGitHooksConfigBodySchema>;
+
+export const GitCompareQuerySchema = GitHostWorktreeQuerySchema.extend({
+  ref: z.string().min(1).max(255),
+  against: z.string().min(1).max(255).optional(),
+});
+export type GitCompareQuery = z.infer<typeof GitCompareQuerySchema>;
+
+export const PushGitBodySchema = HostWorktreeBodySchema.extend({
+  ref: z.string().min(1).max(255).optional(),
+  tag: z.boolean().optional(),
+});
+export type PushGitBody = z.infer<typeof PushGitBodySchema>;
+
+export const RebaseGitBodySchema = HostWorktreeBodySchema.extend({
+  onto: z.string().min(1).max(255),
+});
+export type RebaseGitBody = z.infer<typeof RebaseGitBodySchema>;
+
+export const RenameGitBranchBodySchema = HostWorktreeBodySchema.extend({
+  oldName: z.string().min(1).max(255),
+  newName: z.string().min(1).max(255),
+});
+export type RenameGitBranchBody = z.infer<typeof RenameGitBranchBodySchema>;
+
+export const UpdateGitBranchBodySchema = HostWorktreeBodySchema.extend({
+  branch: z.string().min(1).max(255),
+});
+export type UpdateGitBranchBody = z.infer<typeof UpdateGitBranchBodySchema>;
+
+export const DeleteGitTagBodySchema = HostWorktreeBodySchema.extend({
+  tag: z.string().min(1).max(255),
+});
+export type DeleteGitTagBody = z.infer<typeof DeleteGitTagBodySchema>;
+
+export const DeleteRemoteBranchBodySchema = HostWorktreeBodySchema.extend({
+  remote: z.string().min(1).max(255),
+  branch: z.string().min(1).max(255),
+});
+export type DeleteRemoteBranchBody = z.infer<typeof DeleteRemoteBranchBodySchema>;

@@ -29,9 +29,9 @@ The **General** tab contains several sections, each saving independently.
 
 ## Git
 
-The **Git** tab is read-only diagnostics; branch actions live in the source root menu in the sidebar rather than here.
+The **Git** tab is read-only diagnostics; Git actions live in the sidebar Git section rather than here.
 
-- If the folder is not a Git worktree, the pane says so and either reports the server's Git version or `Git not found on server.`, and points to **Initialize repository** in the source menu or attaching a Git URL for multi-host agents.
+- If the folder is not a Git worktree, the pane says so and either reports the server's Git version or `Git not found on server.`, and points to **Initialize repository** in the Git section actions or attaching a Git URL for multi-host agents.
 - For a Git repository it shows the current branch label (including `<branch> (no commits)` and `detached at <sha>`), a `clean` badge or `dirty · <count>` badge, sync values (**Ahead**, **Behind**, **Remote**, **Git** version), author configuration (`user.name`, `user.email`), and branch counts (`<n> local, <n> recent`).
 - **File decorations** selects how the file tree colors Git states: **Auto (large repo off)**, **On**, or **Off**. The preference is stored per browser in `localStorage` under `git-decorations`. Auto disables per-file colors when `git status` takes more than 800 ms on a large repository; folders still load lazily when expanded.
 

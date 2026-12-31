@@ -39,7 +39,7 @@ Controls on the composer:
 - **Auto-read replies** toggles reading replies aloud for the current organization using the voice configured in Settings → Chat.
 - **Voice input** records from the microphone when a transcription source is configured; click to start/stop or hold to record, `Escape` cancels, and the transcribed text is inserted.
 - **Context ring** shows token usage and opens the context usage card with compaction thresholds, breakdown, tool counts, last step, run/thread/subagent rollups, and a link to model requests.
-- **Thread binding bar** chooses the execution profile, workspace, branch/worktree, and displays lock reasons. Binding is locked while a run is active or when an issue worktree is attached.
+- **Thread binding bar** chooses the execution profile and workspace/worktree, shows the current branch as a read-only label (Git actions live in the sidebar Git section), and displays lock reasons. Binding is locked while a run is active or when an issue worktree is attached.
 
 Keyboard hints below the composer show `Shift+Enter newline`, `/ commands`, and `# attachments`. Slash commands are:
 

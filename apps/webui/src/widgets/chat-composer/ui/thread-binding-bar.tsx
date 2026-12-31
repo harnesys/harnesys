@@ -145,12 +145,7 @@ export function ThreadBindingBar({
           }
         }}
       />
-      <BranchControl
-        gitSource={gitSource}
-        profileLocked={profileLocked}
-        disabled={disabled}
-        branchLabel={gitStatus?.branch ?? 'branch'}
-      />
+      <BranchControl gitSource={gitSource} branchLabel={gitStatus?.branch ?? 'branch'} />
       <BindingLockBadge
         workspaceLocked={workspaceLocked}
         profileLocked={profileLocked}

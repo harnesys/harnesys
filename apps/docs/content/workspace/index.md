@@ -10,7 +10,7 @@ The workspace is organized around **sources**: folders, Git repositories, SSH di
 
 Each source has a distribution type, a host, a folder path, a visibility setting, and a capability set (`files`, `watch`, `git`, `lsp`, `knowledge`, `agentRuns`, `terminal`). Every organization also has one default source; if none exists, listing sources provisions a managed source named **Workspace** on the local machine. The Sources section shows only sources visible on the current machine: sources with **Entire org** visibility, plus host-only sources bound to this host. See [Projects and sources](/workspace/projects/) for adding, configuring, detaching, and relocating sources.
 
-To add a source, open the **Sources** actions menu and choose **Add source**, or use the empty-state **Add source** button. The same menu contains **Semantic search**, **Find in files**, per-source visibility switches, **Show all sources**, and the **Files → Show hidden files** toggle. Right-clicking a source root opens its context menu (new file/folder, search, terminal, Git actions, Settings).
+To add a source, open the **Sources** actions menu and choose **Add source**, or use the empty-state **Add source** button. The same menu contains **Semantic search**, **Find in files**, per-source visibility switches, **Show all sources**, and the **Files → Show hidden files** toggle. Right-clicking a source root opens its context menu (new file/folder, search, terminal, copy path, reveal, refresh, Settings).
 
 ## Layout
 
@@ -34,7 +34,7 @@ Keyboard shortcuts cover opening shortcuts, settings, toggling the theme and sid
 
 ## Files and editor
 
-Expand a source root to load its tree. Git sources that have ready worktrees show an active-branch folder (`<branch> (active)`) and one folder per ready worktree; non-Git sources and sources without extra worktrees show the tree directly. Trees load directories lazily, remember expanded folders, and display Git status decorations per file and folder. Right-clicking a file or folder offers open, new file/folder, find/replace, semantic search, terminal, rename, duplicate, reveal, download, delete, and Git staging/discard actions where applicable. See [Files and folders](/workspace/files/) for selection, create/move/rename, paste, download, and search behaviour.
+Expand a source root to load its tree. Git sources that have ready worktrees show an active-branch folder (`<branch> (active)`) and one folder per ready worktree; non-Git sources and sources without extra worktrees show the tree directly. Trees load directories lazily, remember expanded folders, and display Git status decorations per file and folder. Right-clicking a file or folder offers open, new file/folder, find/replace, semantic search, terminal, rename, duplicate, reveal, download, and delete where applicable. See [Files and folders](/workspace/files/) for selection, create/move/rename, paste, download, and search behaviour.
 
 Clicking or opening a file creates or focuses a file tab. Text files open in Monaco with save/auto-save, language detection and overrides, LSP status, hover/definition/reference navigation, and editor settings from the Settings window. Markdown, SVG, and CSV/TSV files open in a rendered preview mode with a toggle to edit the source; HTML files and empty documents open in edit mode with a toggle to preview. Images, PDF, DOCX/XLSX, DXF, video, and audio files use dedicated viewers. Language support and LSP configuration are covered in [Languages and LSP](/workspace/languages/), editor options in [Editor](/workspace/editor/), and add-on file creators/viewers in [Add-ons](/integrations/addons/).
 
@@ -48,7 +48,7 @@ A preview tab opens from **Open browser** on the IDE home screen or a **New page
 
 ## Source control
 
-Git actions are available in two places: the sidebar **Git** section (change lists, commit composer, fetch/pull/push, branch switcher, history) and source/folder context menus (**Initialize repository**, branches, stage/unstage/discard, diff, publish, worktree visibility). The source root menu also offers **Add remote…** when a Git source has no remote, **Publish** when it does, and **Show/Hide worktrees**. Diffs and commit history open as tabs. Commit message generation, diagnostics, and status colors are configured under Settings → VCS. Full workflows are documented in [Source control](/workspace/source-control/).
+Git actions live only in the sidebar **Git** section: change lists, commit composer, fetch/pull/push, branch switcher, history, the **Git actions** menu (commit, push, update, fetch, history, hooks, add/unstage/discard, **New Branch…**, **Refresh**, **Add remote…**, **Initialize repository** for non-Git sources, and branch lists). Source, folder, file, and worktree context menus keep file and worktree management actions without Git operations. Diffs and commit history open as tabs. Commit message generation, diagnostics, and status colors are configured under Settings → VCS. Full workflows are documented in [Source control](/workspace/source-control/).
 
 ## Settings
 

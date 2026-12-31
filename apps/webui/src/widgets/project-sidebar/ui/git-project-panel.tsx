@@ -141,6 +141,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       onPull={() => pullMutation.mutate()}
       onPush={() => pushMutation.mutate()}
       onHistory={() => openHistory(projectId, scope)}
+      onCommit={() => useGitPanelStore.getState().requestCommitFocus(projectId, worktreeId)}
       onHooks={() =>
         openGitHooksDialog({
           sourceId: projectId,

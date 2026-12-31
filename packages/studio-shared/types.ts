@@ -130,26 +130,7 @@ export type {
 export { parseThreadEventText, THREAD_EVENT_KINDS, threadEventText } from './src/event-prompt.ts';
 export * from './src/events-watch.ts';
 export * from './src/feeds.ts';
-export type {
-  GitBranch,
-  GitCheckoutRequest,
-  GitCommitAuthor,
-  GitCommitDetail,
-  GitCommitFileChange,
-  GitCommitSummary,
-  GitCreateBranchRequest,
-  GitDiffResponse,
-  GitFileStatus,
-  GitFileStatusMap,
-  GitFileStatusResponse,
-  GitHeadCommit,
-  GitMachineInfo,
-  GitOrgFileStatus,
-  GitSourceSummary,
-  GitStatusBase,
-  GitStatusCounts,
-  GitStatusResponse,
-} from './src/git.ts';
+export type * from './src/git.ts';
 export {
   COMMIT_MESSAGE_DELTA_EVENT,
   COMMIT_MESSAGE_DONE_EVENT,

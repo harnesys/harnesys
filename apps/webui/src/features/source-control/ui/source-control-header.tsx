@@ -24,6 +24,7 @@ interface SourceControlHeaderProps {
   onPush: () => void;
   onHistory?: () => void;
   onHooks?: () => void;
+  onCommit?: () => void;
 }
 
 export function SourceControlHeader({
@@ -40,10 +41,16 @@ export function SourceControlHeader({
   onPush,
   onHistory,
   onHooks,
+  onCommit,
 }: SourceControlHeaderProps) {
   return (
     <div className="flex min-w-0 max-w-full items-center gap-0.5 py-1">
-      <BranchSwitcherPopover sourceId={sourceId} worktreeId={worktreeId} currentBranch={branch}>
+      <BranchSwitcherPopover
+        sourceId={sourceId}
+        worktreeId={worktreeId}
+        currentBranch={branch}
+        {...(onCommit ? { onCommit } : {})}
+      >
         <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate font-mono text-[12px]">
           {branch ?? (detached ? 'HEAD' : 'No branch')}

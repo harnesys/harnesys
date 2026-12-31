@@ -5,6 +5,7 @@ import {
   type EnsureMaterializedInput,
   type EnsureMaterializedResult,
   type GitCheckedOutBranch,
+  type GitCheckoutDetachedInput,
   type GitCreateBranchInput,
   type GitCreateBranchResult,
   type GitCreateStandaloneWorktreeInput,
@@ -20,16 +21,19 @@ import {
 import { applyCredentialHelper } from './git-credential-helper.ts';
 import {
   createBranchRef,
-  deleteLocalBranch,
   ensureMaterialized,
-  listCheckedOutBranches,
-  listLocalBranches,
   observeWorktreeGit,
   refreshWorktree,
   switchWorktreeBranch,
 } from './git-engine.ts';
 import { createStandaloneWorktree, removeStandaloneWorktree } from './git-standalone-worktree.ts';
 import { repairWorktrees } from './git-worktree-repair.ts';
+import {
+  checkoutDetachedRef,
+  deleteLocalBranch,
+  listCheckedOutBranches,
+  listLocalBranches,
+} from './vcs/git-worktree-ops.ts';
 
 @Injectable()
 export class GitDriver extends SourceDriverPort {
@@ -49,6 +53,10 @@ export class GitDriver extends SourceDriverPort {
 
   switchBranch(input: GitSwitchBranchInput): Promise<GitSwitchBranchResult> {
     return switchWorktreeBranch(input);
+  }
+
+  checkoutDetached(input: GitCheckoutDetachedInput): Promise<{ head: string }> {
+    return checkoutDetachedRef(input);
   }
 
   createBranch(input: GitCreateBranchInput): Promise<GitCreateBranchResult> {

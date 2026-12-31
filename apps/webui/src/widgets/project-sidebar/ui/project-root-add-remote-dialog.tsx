@@ -2,37 +2,39 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { invalidateGitQueries, setGitRemote } from '@/shared/api/git';
 import { projectQueryKey } from '@/shared/api/projects';
+import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/ui/dialog';
+import { DialogFooter } from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
 
-export function AddRemoteDialog({
-  projectId,
-  open,
-  onClose,
-}: {
+export interface AddRemoteDialogData {
   projectId: string;
-  open: boolean;
-  onClose: () => void;
-}) {
+}
+
+export function openAddRemoteDialog(projectId: string) {
+  return dialog.open(AddRemoteDialog, {
+    title: 'Add remote origin',
+    layoutKey: 'project-root-add-remote',
+    className: 'sm:max-w-md',
+    data: { projectId },
+  });
+}
+
+export function AddRemoteDialog({
+  data,
+  onResolve,
+}: DialogComponentProps<boolean, AddRemoteDialogData>) {
+  const projectId = data?.projectId ?? '';
   const qc = useQueryClient();
   const [url, setUrl] = useState('');
   const save = useMutation({
     mutationFn: () => setGitRemote(projectId, { url: url.trim() }),
     onSuccess: async () => {
-      onClose();
-      setUrl('');
       invalidateGitQueries(qc, projectId);
       await qc.invalidateQueries({ queryKey: projectQueryKey });
       toast.add({ title: 'Remote added' });
+      onResolve?.(true);
     },
     onError: (err: unknown) => {
       toast.add({
@@ -42,40 +44,34 @@ export function AddRemoteDialog({
     },
   });
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          onClose();
-          setUrl('');
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (url.trim() && !save.isPending) {
+          save.mutate();
         }
       }}
     >
-      <DialogContent layoutKey="project-root-add-remote">
-        <DialogHeader>
-          <DialogTitle>Add remote origin</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <Input
-            data-testid="project-add-remote-url"
-            value={url}
-            placeholder="https://github.com/user/repo.git"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            data-testid="project-add-remote-save"
-            disabled={!url.trim() || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <Input
+        data-testid="project-add-remote-url"
+        value={url}
+        placeholder="https://github.com/user/repo.git"
+        autoFocus
+        onChange={(event) => setUrl(event.target.value)}
+      />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => onResolve?.()}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          data-testid="project-add-remote-save"
+          disabled={!url.trim() || save.isPending}
+        >
+          Save
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

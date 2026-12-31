@@ -81,7 +81,7 @@ export function GitSection() {
       {changes.length === 0 ? (
         <SidebarEmpty
           title="No Git repositories"
-          hint="Initialize Git from the source menu to track changes."
+          hint="Use Git actions to initialize a repository."
           icon={GitBranchIcon}
           testId="git-empty"
         />

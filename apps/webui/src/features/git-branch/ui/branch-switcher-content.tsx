@@ -1,270 +1,284 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { GitBranchIcon, Loader2Icon, SearchIcon } from 'lucide-react';
-import { useState } from 'react';
-import { getActiveOrgId } from '@/shared/api/active-org';
-import { revealProjectEntry } from '@/shared/api/files';
-import { selfNodeCached } from '@/shared/api/fleet';
-import { invalidateGitQueries, mergeGitBranch } from '@/shared/api/git';
-import { switchWorktreeBranch } from '@/shared/api/repository-worktrees';
-import { deleteGitBranch } from '@/shared/api/sources';
-import { Button } from '@/shared/ui/button';
-import { Checkbox } from '@/shared/ui/checkbox';
+import { SearchIcon } from 'lucide-react';
+import { type KeyboardEvent as ReactKeyboardEvent, useMemo, useRef, useState } from 'react';
 import { Input } from '@/shared/ui/input';
-import { toast } from '@/shared/ui/toast';
-import { openNewBranchDialog } from '../model/new-branch-dialog';
+import type { BranchActionContext, BranchActionId } from '../model/branch-actions';
+import { buildBranchActions } from '../model/branch-actions';
+import {
+  type BranchRef,
+  localRef,
+  visibleLocalRefs,
+  visibleRemoteRefs,
+  visibleTagTree,
+} from '../model/branch-tree';
 import { useBranchCheckout } from '../model/use-branch-checkout';
-import { BranchSwitcherRowItem } from './branch-switcher-row';
+import { useBranchMenu } from '../model/use-branch-menu';
+import { BranchMenuFooter } from './branch-menu-footer';
+import { BranchMenuTree } from './branch-menu-tree';
+import { BranchSubmenu } from './branch-submenu';
+import { BranchTopActions } from './branch-top-actions';
+import { BranchTypedCheckout } from './branch-typed-checkout';
 
 export interface BranchSwitcherContentProps {
   sourceId: string;
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
-  onDone?: (branch: string) => void;
+  onCommit?: () => void;
+  onDone?: (branch?: string) => void;
 }
 
 export function BranchSwitcherContent({
   sourceId,
   worktreeId,
-  currentBranch,
   initialBranch,
+  onCommit,
   onDone,
 }: BranchSwitcherContentProps) {
-  const qc = useQueryClient();
   const checkout = useBranchCheckout(sourceId, worktreeId);
+  const menu = useBranchMenu({
+    sourceId,
+    ...(worktreeId ? { worktreeId } : {}),
+    checkout,
+    ...(onDone ? { onDone } : {}),
+  });
+  const rootRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(initialBranch ?? '');
-  const [releaseConfirmed, setReleaseConfirmed] = useState(false);
-  const [expandedKey, setExpandedKey] = useState<string | null>(null);
-  const [confirmKey, setConfirmKey] = useState<string | null>(null);
-  const current = checkout.currentBranch ?? currentBranch ?? null;
-  const filter = query.trim().toLowerCase();
-  const filterBranch = (branch: string) => !filter || branch.toLowerCase().includes(filter);
-  const localBranches = checkout.branches.filter(filterBranch);
-  const recentBranches = checkout.recentBranches.filter(filterBranch);
-  const typedBranch = query.trim();
-  const checkoutTyped =
-    typedBranch.length > 0 &&
-    ![...checkout.branches, ...checkout.recentBranches].some(
-      (branch) => branch.toLowerCase() === typedBranch.toLowerCase(),
-    );
-  const typedElsewhere = typedBranch ? checkout.branchElsewhere(typedBranch) : null;
-  const needsRelease = checkout.reservationTitle !== null;
-  const blocked = needsRelease && !releaseConfirmed;
-  const checkoutMutation = useMutation({
-    mutationFn: (branch: string) => {
-      if (!checkout.target) {
-        throw new Error('Checkout is not ready');
-      }
-      return switchWorktreeBranch(sourceId, checkout.target.id, {
-        branch,
-        ...(checkout.target.issueId ? { releaseIssue: true } : {}),
-      });
-    },
-    onSuccess: (_result, branch) => {
-      invalidateGitQueries(qc, sourceId);
-      onDone?.(branch);
-    },
-    onError: (error: unknown) => {
-      toast.add({
-        title: 'Checkout failed',
-        description: errorText(error),
-        type: 'error',
-      });
-    },
-  });
-  const mergeMutation = useMutation({
-    mutationFn: (branch: string) => mergeGitBranch(sourceId, branch),
-    onSuccess: (_result, branch) => {
-      invalidateGitQueries(qc, sourceId);
-      toast.add({ title: `Merged '${branch}'` });
-    },
-    onError: (error: unknown) => {
-      toast.add({ title: 'Merge failed', description: errorText(error) });
-    },
-  });
-  const deleteMutation = useMutation({
-    mutationFn: (branch: string) => {
-      const orgId = getActiveOrgId();
-      const hostId = selfNodeCached();
-      if (!orgId || !hostId) {
-        throw new Error('No active org or host');
-      }
-      return deleteGitBranch(orgId, sourceId, branch, hostId);
-    },
-    onSuccess: () => {
-      invalidateGitQueries(qc, sourceId);
-      toast.add({ title: 'Branch deleted' });
-    },
-    onError: (error: unknown) => {
-      toast.add({ title: 'Delete branch failed', description: errorText(error) });
-    },
-  });
-  const runCheckout = (branch: string) => {
-    if (!blocked) {
-      checkoutMutation.mutate(branch);
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
+  const current = checkout.currentBranch;
+  const currentUpstream =
+    checkout.localBranches.find((branch) => branch.name === current)?.upstream ?? null;
+  const localView = useMemo(
+    () => visibleLocalRefs(checkout.localBranches, checkout.recentBranchEntries, query),
+    [checkout.localBranches, checkout.recentBranchEntries, query],
+  );
+  const remoteView = useMemo(
+    () => visibleRemoteRefs(checkout.remotes, query, currentUpstream),
+    [checkout.remotes, query, currentUpstream],
+  );
+  const tagsTree = useMemo(() => visibleTagTree(checkout.tags, query), [checkout.tags, query]);
+  const recentRefs = useMemo(() => localView.recent.map(localRef), [localView.recent]);
+  const treeHasItems =
+    recentRefs.length > 0 ||
+    localView.tree.length > 0 ||
+    remoteView.remotes.length > 0 ||
+    tagsTree.length > 0;
+  const typed = query.trim();
+  const checkoutTyped = isTypedCheckout(query, checkout);
+  const typedElsewhere = checkoutTyped ? checkout.branchElsewhere(typed) : null;
+  const typedBlocked = menu.blockState.checkoutBlocked || menu.pending !== null || !checkout.target;
+  const focusRow = (rowKey: string) => {
+    requestAnimationFrame(() => {
+      const row = rootRef.current?.querySelector<HTMLButtonElement>(
+        `[data-git-menu-row="${CSS.escape(rowKey)}"]`,
+      );
+      row?.focus();
+    });
+  };
+  const closeSubmenuAndFocus = () => {
+    const rowKey = menu.submenu?.rowKey;
+    menu.closeSubmenu();
+    if (rowKey) {
+      focusRow(rowKey);
     }
   };
-  const toggleBranch = (key: string) => {
-    setExpandedKey((prev) => (prev === key ? null : key));
-    setConfirmKey(null);
+  const updateQuery = (next: string) => {
+    setQuery(next);
+    menu.closeSubmenu();
   };
-  const renderRow = (group: 'recent' | 'local', branch: string) => {
-    const key = `${group}:${branch}`;
-    const isCurrent = branch === current;
-    const elsewhere = checkout.branchElsewhere(branch);
-    const deleting = deleteMutation.isPending && deleteMutation.variables === branch;
-    return (
-      <BranchSwitcherRowItem
-        key={key}
-        branch={branch}
-        current={isCurrent}
-        elsewhere={elsewhere}
-        checkoutPending={checkoutMutation.isPending && checkoutMutation.variables === branch}
-        checkoutDisabled={
-          blocked || checkoutMutation.isPending || !checkout.target || Boolean(elsewhere)
-        }
-        expanded={expandedKey === key}
-        confirmingDelete={confirmKey === key}
-        deletePending={deleting}
-        mergePending={mergeMutation.isPending && mergeMutation.variables === branch}
-        onToggle={() => toggleBranch(key)}
-        onCheckout={() => runCheckout(branch)}
-        onOpenElsewhere={() => {
-          if (elsewhere) {
-            void revealProjectEntry(sourceId, '', elsewhere.id);
-          }
-        }}
-        onMerge={() => mergeMutation.mutate(branch)}
-        onNewBranch={() =>
-          void openNewBranchDialog({
-            sourceId,
-            ...(worktreeId ? { worktreeId } : {}),
-            from: branch,
-          })
-        }
-        onRequestDelete={() => setConfirmKey(key)}
-        onCancelDelete={() => setConfirmKey(null)}
-        onConfirmDelete={() => {
-          deleteMutation.mutate(branch);
-          setConfirmKey(null);
-        }}
-      />
-    );
+  const actionContext = (ref: BranchRef): BranchActionContext => ({
+    currentBranch: current,
+    hasRemote: checkout.hasRemote,
+    checkoutBlocked: menu.blockState.checkoutBlocked,
+    checkoutBlockReason: menu.blockState.checkoutBlockReason,
+    elsewherePath: ref.kind === 'local' ? (checkout.branchElsewhere(ref.name)?.path ?? null) : null,
+    pending: menu.pending !== null,
+  });
+  const submenuGroups = menu.submenu
+    ? buildBranchActions(menu.submenu.ref, actionContext(menu.submenu.ref))
+    : [];
+  const pendingActionId =
+    menu.submenu && menu.pending && menu.pending.refKey === menu.submenu.ref.key
+      ? (menu.pending.actionId as BranchActionId)
+      : null;
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('[data-git-submenu-root]')) {
+      return;
+    }
+    if (event.key === 'Escape' && menu.submenu) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeSubmenuAndFocus();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      return;
+    }
+    const items = [
+      ...(rootRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[data-git-menu-item]:not(:disabled)',
+      ) ?? []),
+    ];
+    if (items.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const activeIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    const nextIndex = nextMenuIndex(activeIndex, items.length, event.key === 'ArrowDown' ? 1 : -1);
+    items[nextIndex]?.focus();
   };
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="border-border/60 border-b p-2">
+    <div
+      ref={rootRef}
+      role="menu"
+      aria-label="Branches and actions"
+      data-git-menu-root="true"
+      className="flex min-w-0 flex-col"
+      onKeyDown={handleKeyDown}
+    >
+      <div className="shrink-0 border-border/60 border-b p-2">
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search branches"
+            onChange={(event) => updateQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query.length > 0) {
+                event.preventDefault();
+                event.stopPropagation();
+                updateQuery('');
+              }
+            }}
+            placeholder="Search for branches and actions"
             autoFocus
-            aria-label="Search branches"
-            className="h-7 pl-7 text-xs"
+            aria-label="Search for branches and actions"
+            className="h-8 pl-8 text-[13px]"
           />
         </div>
       </div>
-      <div className="max-h-80 overflow-y-auto p-1">
+      <BranchTopActions
+        sourceId={sourceId}
+        {...(worktreeId ? { worktreeId } : {})}
+        {...(menu.scope ? { scope: menu.scope } : {})}
+        query={query}
+        hasRemote={checkout.hasRemote}
+        hasTarget={checkout.target !== null}
+        pending={menu.pending}
+        onBeforeAction={() => {
+          menu.closeSubmenu();
+          onDone?.();
+        }}
+        onUpdate={menu.updateProject}
+        onPush={menu.pushProject}
+        {...(onCommit
+          ? {
+              onCommit: () => {
+                onCommit();
+                onDone?.();
+              },
+            }
+          : {})}
+      />
+      <div
+        className="max-h-[min(28rem,70vh)] min-h-0 overflow-y-auto p-1"
+        onScroll={menu.closeSubmenu}
+      >
         {checkout.isPending ? (
-          <p className="px-2 py-1.5 text-muted-foreground text-xs">Loading branches...</p>
+          <p className="px-2 py-1.5 text-[13px] text-muted-foreground">Loading branches...</p>
         ) : null}
-        {!checkout.isPending && recentBranches.length > 0 ? (
-          <div>
-            <p className="px-2 pt-1 pb-0.5 font-medium text-[10px] text-muted-foreground uppercase">
-              Recent
-            </p>
-            {recentBranches.map((branch) => renderRow('recent', branch))}
-          </div>
+        {!checkout.isPending && checkoutTyped ? (
+          <BranchTypedCheckout
+            sourceId={sourceId}
+            typed={typed}
+            elsewhere={typedElsewhere}
+            blocked={typedBlocked}
+            blockedReason={menu.blockState.checkoutBlockReason}
+            pending={menu.pending?.refKey === 'typed'}
+            onCheckout={() => menu.checkoutTyped(typed)}
+          />
         ) : null}
-        {!checkout.isPending ? (
-          <div>
-            <p className="px-2 pt-1 pb-0.5 font-medium text-[10px] text-muted-foreground uppercase">
-              Local
-            </p>
-            {localBranches.length === 0 ? (
-              <p className="px-2 py-1.5 text-muted-foreground text-xs">No branches</p>
-            ) : (
-              localBranches.map((branch) => renderRow('local', branch))
-            )}
-          </div>
-        ) : null}
-        {checkoutTyped ? (
-          <div>
-            {typedElsewhere ? (
-              <div className="flex min-w-0 flex-col gap-1 px-2 py-1.5">
-                <div className="flex min-w-0 items-center gap-2 text-xs">
-                  <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
-                    {typedBranch}
-                  </span>
-                </div>
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5 pl-5">
-                  <span className="min-w-0 break-all text-[10px] text-muted-foreground">
-                    Open in {typedElsewhere.path}
-                  </span>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => void revealProjectEntry(sourceId, '', typedElsewhere.id)}
-                  >
-                    Open
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={blocked || checkoutMutation.isPending || !checkout.target}
-                  onClick={() => runCheckout(typedBranch)}
-                  className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
-                    Checkout &apos;{typedBranch}&apos;
-                  </span>
-                  {checkoutMutation.isPending && checkoutMutation.variables === typedBranch ? (
-                    <Loader2Icon className="size-3 shrink-0 animate-spin" />
-                  ) : null}
-                </button>
-                <p className="px-2 pb-1 pl-7 text-[10px] text-muted-foreground">
-                  Local tracking branch is created when the name exists on the remote.
-                </p>
-              </>
-            )}
-          </div>
+        {!checkout.isPending && (!checkoutTyped || treeHasItems) ? (
+          <BranchMenuTree
+            sections={{
+              recent: recentRefs,
+              local: localView.tree,
+              remotes: remoteView.remotes,
+              tags: tagsTree,
+            }}
+            query={query}
+            collapsedSections={collapsedSections}
+            collapsedFolders={collapsedFolders}
+            onToggleSection={(key) => {
+              menu.closeSubmenu();
+              setCollapsedSections((previous) => toggleSet(previous, key));
+            }}
+            onToggleFolder={(key) => {
+              menu.closeSubmenu();
+              setCollapsedFolders((previous) => toggleSet(previous, key));
+            }}
+            selectedRowKey={menu.submenu?.rowKey ?? null}
+            pendingRefKey={menu.pending?.refKey ?? null}
+            onPrimaryAction={menu.primaryAction}
+            onOpenSubmenu={menu.toggleSubmenu}
+          />
         ) : null}
       </div>
-      {checkout.reservationTitle ? (
-        <div className="border-border/60 border-t px-2 py-1.5 text-[11px]">
-          <label className="flex items-center gap-2" htmlFor="git-branch-switch-release">
-            <Checkbox
-              id="git-branch-switch-release"
-              checked={releaseConfirmed}
-              onCheckedChange={(value) => setReleaseConfirmed(value === true)}
-            />
-            <span className="min-w-0">
-              Release reservation for {checkout.reservationTitle} and switch
-            </span>
-          </label>
-        </div>
+      <BranchMenuFooter
+        blockState={menu.blockState}
+        reservationTitle={checkout.reservationTitle}
+        onReleaseChange={menu.setReleaseConfirmed}
+      />
+      {menu.submenu ? (
+        <BranchSubmenu
+          key={menu.submenu.rowKey}
+          anchor={menu.submenu.anchor}
+          groups={submenuGroups}
+          pendingActionId={pendingActionId}
+          onSelect={menu.executeAction}
+          resolveSubmenu={(action) =>
+            action.submenu
+              ? buildBranchActions(action.submenu, actionContext(action.submenu))
+              : null
+          }
+          onClose={closeSubmenuAndFocus}
+        />
       ) : null}
-      {checkoutMutation.error ? (
-        <p className="border-border/60 border-t px-2 py-1.5 text-[11px] text-destructive">
-          Checkout failed: {errorText(checkoutMutation.error)}
-        </p>
-      ) : null}
-      <p className="border-border/60 border-t px-2 py-1.5 text-[10px] text-muted-foreground">
-        Files in this checkout may change under running shells. Terminal working directories do not
-        move.
-      </p>
     </div>
   );
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : 'Request failed';
+function isTypedCheckout(query: string, checkout: ReturnType<typeof useBranchCheckout>): boolean {
+  const typed = query.trim().toLowerCase();
+  if (!typed) {
+    return false;
+  }
+  if (checkout.localBranches.some((branch) => branch.name.toLowerCase() === typed)) {
+    return false;
+  }
+  if (checkout.recentBranchEntries.some((branch) => branch.name.toLowerCase() === typed)) {
+    return false;
+  }
+  if (checkout.tags.some((tag) => tag.name.toLowerCase() === typed)) {
+    return false;
+  }
+  return !checkout.remotes.some((remote) =>
+    remote.branches.some((branch) => `${remote.name}/${branch.name}`.toLowerCase() === typed),
+  );
+}
+
+function nextMenuIndex(activeIndex: number, count: number, direction: 1 | -1): number {
+  if (activeIndex < 0) {
+    return direction > 0 ? 0 : count - 1;
+  }
+  return (activeIndex + direction + count) % count;
+}
+
+function toggleSet(source: Set<string>, key: string): Set<string> {
+  const next = new Set(source);
+  if (next.has(key)) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  return next;
 }

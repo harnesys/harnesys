@@ -237,7 +237,8 @@ export function IssueSourceFields({
       {selected && selected.vcs == null ? (
         <div className="space-y-1">
           <p className="text-muted-foreground text-xs">
-            Git not detected — Initialize repository in the source menu to use worktrees.
+            Git not detected — initialize the repository from the Git section actions to use
+            worktrees.
           </p>
           <p className="text-muted-foreground text-xs" data-testid="issue-run-location">
             Every run on this issue, by any agent, works in{' '}

@@ -63,6 +63,29 @@ export interface GitHeadCommit {
 export interface GitBranch {
   name: string;
   current: boolean;
+  upstream?: string | null;
+  ahead?: number;
+  behind?: number;
+  gone?: boolean;
+}
+export interface GitRemoteBranches {
+  name: string;
+  branches: GitBranch[];
+}
+export interface GitTag {
+  name: string;
+}
+export interface GitBranches {
+  local: GitBranch[];
+  recent: GitBranch[];
+  remotes: GitRemoteBranches[];
+  tags: GitTag[];
+}
+export interface GitCompareResponse {
+  ref: string;
+  against: string | null;
+  patch: string;
+  truncated: boolean;
 }
 
 export interface GitStatusCounts {
@@ -99,10 +122,7 @@ export type GitStatusResponse = GitStatusBase & {
     email: string | null;
   } | null;
   remote?: string | null;
-  branches?: {
-    local: GitBranch[];
-    recent: GitBranch[];
-  };
+  branches?: GitBranches;
 };
 
 export interface GitDiffResponse {

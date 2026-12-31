@@ -1,5 +1,5 @@
 import type { RepositoryWorktree } from '@harnesys/contracts';
-import type { GitFileStatus } from '@harnesys/studio-shared';
+import type { GitBranch, GitFileStatus, GitRemoteBranches, GitTag } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { selfNodeCached } from '@/shared/api/fleet';
@@ -19,8 +19,15 @@ export interface BranchCheckoutState {
   target: RepositoryWorktree | null;
   isPending: boolean;
   branches: string[];
+  localBranches: GitBranch[];
   recentBranches: string[];
+  recentBranchEntries: GitBranch[];
+  remotes: GitRemoteBranches[];
+  tags: GitTag[];
   currentBranch: string | null;
+  head: string | null;
+  detached: boolean;
+  hasRemote: boolean;
   trackedChanges: string[];
   reservationTitle: string | null;
   hasActiveRun: boolean;
@@ -86,12 +93,21 @@ export function useBranchCheckout(sourceId: string, worktreeId?: string): Branch
     .filter(([, status]) => TRACKED_BLOCKING_STATUSES.has(status))
     .map(([path]) => path)
     .sort((a, b) => a.localeCompare(b));
+  const localBranches = uniqueBranches(status?.branches?.local);
+  const recentBranchEntries = uniqueBranches(status?.branches?.recent);
   return {
     target,
     isPending: worktreesQuery.isPending || statusQuery.isPending,
-    branches: branchNames(status?.branches?.local),
-    recentBranches: branchNames(status?.branches?.recent),
-    currentBranch: status?.branch ?? target?.branch ?? null,
+    branches: localBranches.map((entry) => entry.name),
+    localBranches,
+    recentBranches: recentBranchEntries.map((entry) => entry.name),
+    recentBranchEntries,
+    remotes: status?.branches?.remotes ?? [],
+    tags: status?.branches?.tags ?? [],
+    currentBranch: status ? status.branch : (target?.branch ?? null),
+    head: status?.head ?? target?.baseCommit?.slice(0, 7) ?? null,
+    detached: status?.detached === true,
+    hasRemote: Boolean(status?.remote),
     trackedChanges,
     reservationTitle: issueId ? (issueQuery.data?.issue.title ?? 'Unavailable') : null,
     hasActiveRun: Boolean(target?.activeRunId),
@@ -100,15 +116,15 @@ export function useBranchCheckout(sourceId: string, worktreeId?: string): Branch
   };
 }
 
-function branchNames(rows?: { name: string }[]): string[] {
+function uniqueBranches(rows?: GitBranch[]): GitBranch[] {
   const seen = new Set<string>();
-  const names: string[] = [];
+  const entries: GitBranch[] = [];
   for (const row of rows ?? []) {
     if (seen.has(row.name)) {
       continue;
     }
     seen.add(row.name);
-    names.push(row.name);
+    entries.push(row);
   }
-  return names;
+  return entries;
 }

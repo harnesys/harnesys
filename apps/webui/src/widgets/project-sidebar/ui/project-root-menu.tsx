@@ -2,12 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   BrainCircuitIcon,
   ClipboardIcon,
-  CloudUploadIcon,
-  EyeIcon,
-  EyeOffIcon,
   FileIcon,
   FolderIcon,
-  LinkIcon,
   RefreshCwIcon,
   ReplaceIcon,
   ScanSearchIcon,
@@ -19,7 +15,6 @@ import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find
 import { useOpenNewTerminal } from '@/features/ide';
 import { openProjectSettingsDialog } from '@/features/manage-project-settings';
 import { openSemanticSearchDialog } from '@/features/semantic-search';
-import { useGitActions } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { refreshOrgAddonSource } from '@/shared/api/addon-sources';
 import { revealProjectEntry, sourceFilesTreeQueryKey } from '@/shared/api/files';
@@ -37,35 +32,19 @@ import { IconRef } from '@/shared/ui/icon';
 import { toast } from '@/shared/ui/toast';
 import { useExplorerDraftStore } from '../model/explorer-draft.store';
 import { useViewerCreates } from '../model/viewer-creates';
-import {
-  useWorktreesHidden,
-  useWorktreesVisibilityStore,
-} from '../model/worktrees-visibility.store';
-import { GitRepoMenuItems } from './git-menu';
 
 export interface ProjectRootMenuProps {
   projectId: string;
   dirPath: string;
   project?: BridgedProject;
-  onAddRemote: () => void;
 }
 
-export function ProjectRootMenuItems({
-  projectId,
-  dirPath,
-  project,
-  onAddRemote,
-}: ProjectRootMenuProps) {
+export function ProjectRootMenuItems({ projectId, dirPath, project }: ProjectRootMenuProps) {
   const start = useExplorerDraftStore((state) => state.start);
   const viewerCreates = useViewerCreates();
   const queryClient = useQueryClient();
   const openNewTerminal = useOpenNewTerminal();
   const isRoot = dirPath === '';
-  const hasGit = project?.hasGit === true;
-  const hasRemote = project?.gitRemote != null;
-  const mayHaveGit = project
-    ? project.capabilities.git && (project.driver === 'host-bound' || hasGit)
-    : false;
   const canRefreshManually = project
     ? project.capabilities.files && !project.capabilities.watch
     : false;
@@ -243,32 +222,6 @@ export function ProjectRootMenuItems({
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuGroup>
-      {isRoot && mayHaveGit ? (
-        <>
-          <DropdownMenuSeparator />
-          <GitRepoMenuItems
-            projectId={projectId}
-            sourceName={project?.name}
-            includeRemoteRefresh={hasGit && hasRemote}
-            remoteRefreshPending={refreshMutation.isPending}
-            onRemoteRefresh={hasGit && hasRemote ? () => refreshMutation.mutate() : undefined}
-          />
-          {hasGit && !hasRemote ? (
-            <DropdownMenuItem
-              data-testid="project-add-remote"
-              onClick={(event) => {
-                event.stopPropagation();
-                onAddRemote();
-              }}
-            >
-              <LinkIcon className="size-3.5" />
-              Add remote…
-            </DropdownMenuItem>
-          ) : null}
-          {hasGit && hasRemote ? <PublishMenuItem projectId={projectId} /> : null}
-          {hasGit ? <WorktreesToggleItem projectId={projectId} /> : null}
-        </>
-      ) : null}
       {isRoot && isCloud ? (
         <>
           <DropdownMenuSeparator />
@@ -301,39 +254,5 @@ export function ProjectRootMenuItems({
         </>
       ) : null}
     </>
-  );
-}
-
-function WorktreesToggleItem({ projectId }: { projectId: string }) {
-  const worktreesHidden = useWorktreesHidden(projectId);
-  const toggleWorktrees = useWorktreesVisibilityStore((state) => state.toggle);
-  return (
-    <DropdownMenuItem
-      data-testid="project-toggle-worktrees"
-      onClick={(event) => {
-        event.stopPropagation();
-        toggleWorktrees(projectId);
-      }}
-    >
-      {worktreesHidden ? <EyeIcon className="size-3.5" /> : <EyeOffIcon className="size-3.5" />}
-      {worktreesHidden ? 'Show worktrees' : 'Hide worktrees'}
-    </DropdownMenuItem>
-  );
-}
-
-function PublishMenuItem({ projectId }: { projectId: string }) {
-  const { pushMutation } = useGitActions(projectId);
-  return (
-    <DropdownMenuItem
-      data-testid="project-publish"
-      disabled={pushMutation.isPending}
-      onClick={(event) => {
-        event.stopPropagation();
-        pushMutation.mutate();
-      }}
-    >
-      <CloudUploadIcon className="size-3.5" />
-      Publish
-    </DropdownMenuItem>
   );
 }

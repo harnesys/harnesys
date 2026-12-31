@@ -8,6 +8,7 @@ export interface BranchSwitcherDialogData {
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
+  onCommit?: () => void;
 }
 
 export function BranchSwitcherDialog({
@@ -21,6 +22,7 @@ export function BranchSwitcherDialog({
         worktreeId={data?.worktreeId}
         currentBranch={data?.currentBranch}
         initialBranch={data?.initialBranch}
+        {...(data?.onCommit ? { onCommit: data.onCommit } : {})}
         onDone={(branch) => onResolve?.(branch)}
       />
       <DialogFooter>

@@ -17,7 +17,6 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
-import { GitRepoMenuItems } from '@/widgets/project-sidebar/ui/git-menu';
 import { type DirSource, LockedBadge } from './thread-binding-parts';
 import { WorkspacePopoverBody } from './thread-workspace-popover';
 
@@ -144,34 +143,23 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
 
 export function BranchControl({
   gitSource,
-  profileLocked,
-  disabled,
   branchLabel,
 }: {
   gitSource: Source | undefined;
-  profileLocked: boolean;
-  disabled?: boolean;
   branchLabel: string;
 }) {
   if (!gitSource) {
     return null;
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={disabled || profileLocked}
-        className={cn(CHIP_TRIGGER_CLASS, 'max-w-32 shrink-0')}
-        aria-label="Source git actions"
-        data-testid="thread-binding-branch"
-      >
-        <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="max-w-40 truncate">{branchLabel}</span>
-        <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
-        <GitRepoMenuItems projectId={gitSource.id} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <span
+      className={cn(CHIP_TRIGGER_CLASS, 'max-w-32 shrink-0 cursor-default')}
+      title={branchLabel}
+      data-testid="thread-binding-branch"
+    >
+      <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="max-w-40 truncate">{branchLabel}</span>
+    </span>
   );
 }
 

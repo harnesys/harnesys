@@ -14,12 +14,12 @@ import type {
 import {
   assertCloneRoot,
   assertSafeBranch,
-  listCheckedOutBranches,
   observeWorktreeGit,
   refExists,
   resolveStartPoint,
 } from './git-engine.ts';
 import { runGit } from './git-run.ts';
+import { listCheckedOutBranches } from './vcs/git-worktree-ops.ts';
 
 async function pathExists(path: string): Promise<boolean> {
   try {

@@ -1,13 +1,20 @@
 import { dialog } from '@/shared/services/overlay';
 import { BranchSwitcherDialog } from '../ui/branch-switcher-dialog';
 
-export { openNewBranchDialog } from './new-branch-dialog';
+export {
+  openCheckoutRefDialog,
+  openCompareDialog,
+  openNewBranchDialog,
+  openNewWorktreeDialog,
+  openRenameBranchDialog,
+} from './branch-action-dialogs';
 
 export function openBranchSwitcherDialog(input: {
   sourceId: string;
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
+  onCommit?: () => void;
 }) {
   return dialog.open(BranchSwitcherDialog, {
     title: 'Switch branch',

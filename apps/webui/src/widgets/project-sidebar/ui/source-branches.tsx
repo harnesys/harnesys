@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { useOrgGitSummaries } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import type { BridgedProject } from '@/shared/api/projects';
@@ -11,11 +10,9 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui
 import { SIDEBAR_ROW_INDENT, SidebarRow } from '@/shared/ui/sidebar-row';
 import { Spinner } from '@/shared/ui/spinner';
 import { useExplorerExpandStore } from '../model/explorer-expand.store';
-import { useWorktreesHidden } from '../model/worktrees-visibility.store';
 import { BranchFolderLabel } from './branch-folder-label';
 import { ACTIVE_BRANCH_KEY } from './branch-keys';
 import { ExplorerContent } from './explorer-content';
-import { AddRemoteDialog } from './project-root-add-remote-dialog';
 import { ProjectRootMenuItems } from './project-root-menu';
 import { WorktreeSection } from './worktree-section';
 
@@ -33,18 +30,17 @@ export function SourceBranches({
   depthOffset?: number;
 }) {
   const orgId = getActiveOrgId() ?? '';
-  const hidden = useWorktreesHidden(projectId);
   const { data, isPending } = useQuery({
     queryKey: repositoryWorktreesQueryKey(orgId, projectId),
     queryFn: () => listRepositoryWorktrees(orgId, projectId),
-    enabled: Boolean(orgId && hasGit && !hidden),
+    enabled: Boolean(orgId && hasGit),
     staleTime: 15000,
   });
   const summaries = useOrgGitSummaries();
   const activeBranch =
     summaries?.find((row) => row.sourceId === projectId && row.isGit)?.branch ?? null;
   const ready = (data?.worktrees ?? []).filter((row) => row.state === 'ready' && !row.isPrimary);
-  if (!hasGit || hidden) {
+  if (!hasGit) {
     return <ExplorerContent projectId={projectId} depthOffset={depthOffset} />;
   }
   if (isPending) {
@@ -101,7 +97,6 @@ function ActiveBranchFolder({
     Boolean(s.branches[projectId]?.includes(ACTIVE_BRANCH_KEY)),
   );
   const toggleBranch = useExplorerExpandStore((s) => s.toggleBranch);
-  const [addRemoteOpen, setAddRemoteOpen] = useState(false);
   const toggle = () => {
     toggleBranch(projectId, ACTIVE_BRANCH_KEY);
   };
@@ -142,23 +137,9 @@ function ActiveBranchFolder({
           </SidebarRow>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
-          <ProjectRootMenuItems
-            projectId={projectId}
-            dirPath=""
-            project={project}
-            onAddRemote={() => {
-              setAddRemoteOpen(true);
-            }}
-          />
+          <ProjectRootMenuItems projectId={projectId} dirPath="" project={project} />
         </ContextMenuContent>
       </ContextMenu>
-      <AddRemoteDialog
-        projectId={projectId}
-        open={addRemoteOpen}
-        onClose={() => {
-          setAddRemoteOpen(false);
-        }}
-      />
       {open ? <ExplorerContent projectId={projectId} depthOffset={depthOffset + 1} /> : null}
     </div>
   );

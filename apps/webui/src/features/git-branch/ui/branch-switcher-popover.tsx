@@ -10,6 +10,7 @@ export interface BranchSwitcherPopoverProps {
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
+  onCommit?: () => void;
   className?: string;
   children: ReactNode;
 }
@@ -19,6 +20,7 @@ export function BranchSwitcherPopover({
   worktreeId,
   currentBranch,
   initialBranch,
+  onCommit,
   className,
   children,
 }: BranchSwitcherPopoverProps) {
@@ -41,12 +43,18 @@ export function BranchSwitcherPopover({
       >
         {children}
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" sideOffset={6} className="w-80 p-0">
+      <PopoverContent
+        align="start"
+        side="top"
+        sideOffset={6}
+        className="flex max-h-(--available-height) w-[min(24rem,calc(100vw-1rem))] flex-col overflow-hidden p-0"
+      >
         <BranchSwitcherContent
           sourceId={sourceId}
           worktreeId={worktreeId}
           currentBranch={currentBranch}
           initialBranch={initialBranch}
+          {...(onCommit ? { onCommit } : {})}
           onDone={() => setOpen(false)}
         />
       </PopoverContent>

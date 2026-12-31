@@ -106,8 +106,10 @@ export class SourceWorktreesController {
       sourceId,
       worktreeId,
       branch: body.branch,
-      createFrom: body.createFrom,
-      releaseIssue: body.releaseIssue,
+      ...(body.createFrom ? { createFrom: body.createFrom } : {}),
+      ...(body.track ? { track: body.track } : {}),
+      ...(body.detach ? { detach: body.detach } : {}),
+      ...(body.releaseIssue ? { releaseIssue: body.releaseIssue } : {}),
     });
   }
 

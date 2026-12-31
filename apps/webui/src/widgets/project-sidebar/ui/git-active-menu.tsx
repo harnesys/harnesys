@@ -4,6 +4,7 @@ import {
   GitBranchIcon,
   GitCommitVerticalIcon,
   HistoryIcon,
+  LinkIcon,
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
@@ -36,6 +37,7 @@ import { useFileSelectionStore } from '../model/file-selection.store';
 import { focusGitComposer } from '../model/focus-git';
 import { BranchRow } from './branch-row';
 import { formatCountsShort } from './git-counts';
+import { openAddRemoteDialog } from './project-root-add-remote-dialog';
 
 function BranchSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
@@ -216,6 +218,15 @@ export function GitActiveRepoMenuItems({
           <RefreshCwIcon className="size-3" />
           Fetch
         </DropdownMenuItem>
+        {!hasRemote ? (
+          <DropdownMenuItem
+            data-testid="git-menu-add-remote"
+            onClick={() => void openAddRemoteDialog(projectId)}
+          >
+            <LinkIcon className="size-3" />
+            Add remote…
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onClick={() => openHistory(projectId, scope)}>
           <HistoryIcon className="size-3" />
           Show History
@@ -317,6 +328,7 @@ export function GitActiveRepoMenuItems({
             ...(scope ? { worktreeId: scope.worktreeId } : {}),
             currentBranch: status.branch,
             initialBranch: name,
+            onCommit: () => focusGitComposer(projectId, scope?.worktreeId),
           })
         }
         onNewBranch={handleNewBranch}

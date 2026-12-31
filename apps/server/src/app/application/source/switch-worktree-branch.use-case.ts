@@ -5,7 +5,6 @@ import type { SwitchWorktreeBranchResponse } from '@harnesys/contracts';
 import { HostOfflineException } from '../../domain/content/content.error.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
-import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -22,10 +21,7 @@ import {
   SourceMutationUnsupportedException,
   SourceNotFoundException,
   WorktreeBranchInUseException,
-  WorktreeBusyException,
-  WorktreeNotCleanException,
   WorktreeNotFoundException,
-  WorktreeReservedException,
   WorktreeSourceNotReadyException,
 } from '../../domain/source/source.error.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -34,7 +30,14 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
-import { type CheckoutEntry, rowPatchFor, switchTarget } from './switch-worktree-branch.helpers.ts';
+import {
+  assertCleanWorktree,
+  assertSwitchAllowed,
+  type CheckoutEntry,
+  dispatchRemoteSwitch,
+  rowPatchFor,
+  switchTarget,
+} from './switch-worktree-branch.helpers.ts';
 import { resolveReadySourcePath } from './worktree-source-path.ts';
 
 export interface SwitchWorktreeBranchInput {
@@ -43,6 +46,8 @@ export interface SwitchWorktreeBranchInput {
   worktreeId: string;
   branch: string;
   createFrom?: string;
+  track?: string;
+  detach?: boolean;
   releaseIssue?: boolean;
 }
 
@@ -67,6 +72,47 @@ export class SwitchWorktreeBranchUseCase {
   ) {}
 
   async execute(input: SwitchWorktreeBranchInput): Promise<SwitchWorktreeBranchResponse> {
+    const { row, branch, localHost } = await this.resolveRequest(input);
+    const repoPath = await this.repoRoot(input, row.hostId);
+    const lockId = randomUUID();
+    await this.locks.acquire({
+      orgId: input.orgId,
+      hostId: row.hostId,
+      operationId: lockId,
+      kind: 'switch',
+      sourceId: input.sourceId,
+      worktreeId: input.worktreeId,
+      now: new Date().toISOString(),
+    });
+    try {
+      if (!localHost) {
+        if (input.detach === true || input.track) {
+          throw new BranchNameInvalidException(branch);
+        }
+        return await dispatchRemoteSwitch({
+          input,
+          row,
+          repoPath,
+          branch,
+          operationId: lockId,
+          commands: this.commands,
+          hub: this.hub,
+          locks: this.locks,
+        });
+      }
+      return await this.switchGuarded(input, row, repoPath, branch);
+    } finally {
+      if (localHost) {
+        await this.locks.release(input.orgId, row.hostId, lockId);
+      }
+    }
+  }
+
+  private async resolveRequest(input: SwitchWorktreeBranchInput): Promise<{
+    row: RepositoryWorktree;
+    branch: string;
+    localHost: boolean;
+  }> {
     const branch = input.branch.trim();
     if (!branch) {
       throw new BranchNameInvalidException(input.branch);
@@ -92,59 +138,25 @@ export class SwitchWorktreeBranchUseCase {
     if (!localHost && !this.hub.hasPeer(input.orgId, row.hostId)) {
       throw new HostOfflineException(row.hostId);
     }
+    await this.validateTarget(input, row, branch, localHost);
+    return { row, branch, localHost };
+  }
+
+  private async validateTarget(
+    input: SwitchWorktreeBranchInput,
+    row: RepositoryWorktree,
+    branch: string,
+    localHost: boolean,
+  ): Promise<void> {
+    if (input.detach === true) {
+      if (branch.startsWith('-') || /[\0\r\n\s]/.test(branch)) {
+        throw new BranchNameInvalidException(branch);
+      }
+      return;
+    }
     if (localHost && !(await this.git.validateBranchName(row.path, branch))) {
       throw new BranchNameInvalidException(branch);
     }
-    const repoPath = await this.repoRoot(input, row.hostId);
-    const lockId = randomUUID();
-    await this.locks.acquire({
-      orgId: input.orgId,
-      hostId: row.hostId,
-      operationId: lockId,
-      kind: 'switch',
-      sourceId: input.sourceId,
-      worktreeId: input.worktreeId,
-      now: new Date().toISOString(),
-    });
-    try {
-      if (!localHost) {
-        return await this.dispatchRemote(input, row, repoPath, branch, lockId);
-      }
-      return await this.switchGuarded(input, row, repoPath, branch);
-    } finally {
-      if (localHost) {
-        await this.locks.release(input.orgId, row.hostId, lockId);
-      }
-    }
-  }
-
-  private async dispatchRemote(
-    input: SwitchWorktreeBranchInput,
-    row: RepositoryWorktree,
-    repoPath: string,
-    branch: string,
-    operationId: string,
-  ): Promise<SwitchWorktreeBranchResponse> {
-    if (!row.baseCommit) {
-      await this.locks.release(input.orgId, row.hostId, operationId).catch(() => undefined);
-      throw new BranchHasNoCommitsException(repoPath, branch);
-    }
-    const command: WorkerCommand = {
-      type: 'SOURCE_SWITCH_BRANCH',
-      operationId,
-      repoPath,
-      worktreePath: row.path,
-      branch,
-      ...(input.createFrom ? { createFrom: input.createFrom } : {}),
-    };
-    try {
-      await this.commands.enqueue(input.orgId, row.hostId, command);
-      await this.hub.routeCommand(input.orgId, row.hostId, command);
-    } catch (err) {
-      await this.locks.release(input.orgId, row.hostId, operationId).catch(() => undefined);
-      throw err;
-    }
-    return { branch, head: row.baseCommit, path: row.path };
   }
 
   private async switchGuarded(
@@ -155,7 +167,12 @@ export class SwitchWorktreeBranchUseCase {
   ): Promise<SwitchWorktreeBranchResponse> {
     const checkedOut = await this.driver.listCheckedOutBranches(repoPath);
     const observation = await this.driver.observeWorktree(row.path);
-    await this.assertSwitchAllowed(input, row);
+    await assertSwitchAllowed({
+      input,
+      row,
+      executions: this.executions,
+      issues: this.issues,
+    });
     const releaseIssue = input.releaseIssue === true;
     if (!input.createFrom && observation.branch === branch) {
       return await this.completeSameBranch({
@@ -167,14 +184,37 @@ export class SwitchWorktreeBranchUseCase {
         observation,
       });
     }
-    await this.assertClean(input.worktreeId, row.path, observation.dirty);
+    await assertCleanWorktree(input.worktreeId, row.path, observation.dirty, this.git);
     const occupant = checkedOut.find(
       (entry) => entry.branch === branch && resolve(entry.path) !== resolve(row.path),
     );
     if (occupant) {
       throw new WorktreeBranchInUseException(branch, occupant.path);
     }
-    const result = await switchTarget(this.driver, row.path, repoPath, branch, input.createFrom);
+    if (input.detach === true) {
+      const result = await this.driver.checkoutDetached({
+        repoPath,
+        worktreePath: row.path,
+        ref: branch,
+      });
+      const after = await this.driver.listCheckedOutBranches(repoPath);
+      await this.persist({
+        input,
+        target: row,
+        checkedOut: after,
+        branch: 'HEAD',
+        head: result.head,
+        issueId: releaseIssue ? null : row.issueId,
+      });
+      return { branch: 'HEAD', head: result.head, path: row.path };
+    }
+    const result = await switchTarget(this.driver, {
+      worktreePath: row.path,
+      repoPath,
+      branch,
+      ...(input.createFrom ? { createFrom: input.createFrom } : {}),
+      ...(input.track ? { track: input.track } : {}),
+    });
     const after = await this.driver.listCheckedOutBranches(repoPath);
     await this.persist({
       input,
@@ -185,24 +225,6 @@ export class SwitchWorktreeBranchUseCase {
       issueId: releaseIssue ? null : row.issueId,
     });
     return { branch: result.branch, head: result.head, path: row.path };
-  }
-  private async assertSwitchAllowed(
-    input: SwitchWorktreeBranchInput,
-    row: RepositoryWorktree,
-  ): Promise<void> {
-    const active = (await this.executions.listActive(input.orgId)).find(
-      (execution) => execution.worktreeId === input.worktreeId,
-    );
-    if (row.activeRunId || active) {
-      throw new WorktreeBusyException(
-        input.worktreeId,
-        row.activeRunId ?? 'active issue execution',
-      );
-    }
-    if (row.issueId && input.releaseIssue !== true) {
-      const issue = await this.issues.findById(input.orgId, row.issueId);
-      throw new WorktreeReservedException(input.worktreeId, issue?.title ?? null);
-    }
   }
   private async completeSameBranch(params: {
     input: SwitchWorktreeBranchInput;
@@ -220,18 +242,6 @@ export class SwitchWorktreeBranchUseCase {
     const issueId = input.releaseIssue === true ? null : row.issueId;
     await this.persist({ input, target: row, checkedOut, branch, head, issueId });
     return { branch, head, path: row.path };
-  }
-
-  private async assertClean(worktreeId: string, path: string, dirty: boolean): Promise<void> {
-    if (!dirty) {
-      return;
-    }
-    const status = await this.git.getFileStatus(path);
-    const files = [...(status.stagedPaths ?? []), ...(status.unstagedPaths ?? [])];
-    throw new WorktreeNotCleanException(
-      worktreeId,
-      `tracked changes${files.length > 0 ? `: ${files.join(', ')}` : ''}`,
-    );
   }
 
   private async persist(params: {

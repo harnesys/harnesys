@@ -24,7 +24,6 @@ import { useFileSelectionStore } from '../model/file-selection.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { useHiddenSourceIds, useSourceVisibilityStore } from '../model/source-visibility.store';
 import { useSourceIndexStatus } from '../model/use-source-index-status';
-import { AddRemoteDialog } from './project-root-add-remote-dialog';
 import { ProjectRootMenuItems } from './project-root-menu';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
@@ -69,7 +68,6 @@ function ProjectRoot({
   indexing: boolean;
 }) {
   const moveMutation = useMoveProjectFiles(projectId);
-  const [addRemoteOpen, setAddRemoteOpen] = useState(false);
   const summaries = useOrgGitSummaries();
   const summary = project ? summaries?.find((row) => row.sourceId === project.id) : undefined;
   const [dropState, setDropState] = useState<RootDropState>(null);
@@ -107,119 +105,102 @@ function ProjectRoot({
       moveMutation.moveFiles(items, { confirmReplace: true });
     }
   };
-  const openAddRemote = () => {
-    setAddRemoteOpen(true);
-  };
   return (
-    <>
-      <ContextMenu>
-        <ContextMenuTrigger className="block" onContextMenu={onSelect}>
-          <SidebarRow
-            height={SIDEBAR_FILE_ROW_HEIGHT}
-            hover="text"
-            className={cn(
-              dropState === 'valid' && 'bg-live/15 ring-1 ring-live ring-inset',
-              dropState === 'invalid' && 'cursor-not-allowed opacity-60',
-            )}
-            selected={selected}
-            aria-expanded={open}
-            data-drop={dropState ?? undefined}
-            draggable
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'copy';
-              setEntityRefDrag(event.dataTransfer, { kind: 'source', id: projectId, name });
-            }}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            onPointerDown={(event) => {
-              if (event.button !== 0) {
-                return;
-              }
-              if ((event.target as Element | null)?.closest?.('[data-root-chevron]')) {
-                onToggle();
-                return;
-              }
-              onSelect();
-            }}
-            onClick={(event) => {
-              if (event.detail !== 0) {
-                return;
-              }
-              if ((event.target as Element | null)?.closest?.('[data-root-chevron]')) {
-                onToggle();
-                return;
-              }
-              onSelect();
-            }}
-            onDoubleClick={(event) => {
-              if (!(event.target as Element | null)?.closest?.('[data-root-chevron]')) {
-                onToggle();
-              }
-            }}
-            trailing={
-              indexingEnabled || summary?.isGit ? (
-                <>
-                  {summary?.isGit ? (
-                    <span
-                      className={cn(
-                        'text-[9px]',
-                        summary.remote ? 'text-status-live' : 'text-muted-foreground',
-                      )}
-                    >
-                      {syncLabel(summary)}
-                    </span>
-                  ) : null}
-                  <SourceIndexIndicator
-                    indexingEnabled={indexingEnabled}
-                    watchEnabled={watchEnabled}
-                    indexing={indexing}
-                  />
-                </>
-              ) : null
+    <ContextMenu>
+      <ContextMenuTrigger className="block" onContextMenu={onSelect}>
+        <SidebarRow
+          height={SIDEBAR_FILE_ROW_HEIGHT}
+          hover="text"
+          className={cn(
+            dropState === 'valid' && 'bg-live/15 ring-1 ring-live ring-inset',
+            dropState === 'invalid' && 'cursor-not-allowed opacity-60',
+          )}
+          selected={selected}
+          aria-expanded={open}
+          data-drop={dropState ?? undefined}
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'copy';
+            setEntityRefDrag(event.dataTransfer, { kind: 'source', id: projectId, name });
+          }}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onPointerDown={(event) => {
+            if (event.button !== 0) {
+              return;
             }
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                data-root-chevron={projectId}
-                className="flex size-4 shrink-0 cursor-pointer items-center justify-center"
-              >
-                <ChevronRightIcon
-                  className={cn(
-                    'size-3.5 text-sidebar-foreground/50 transition-transform',
-                    open && 'rotate-90',
-                  )}
+            if ((event.target as Element | null)?.closest?.('[data-root-chevron]')) {
+              onToggle();
+              return;
+            }
+            onSelect();
+          }}
+          onClick={(event) => {
+            if (event.detail !== 0) {
+              return;
+            }
+            if ((event.target as Element | null)?.closest?.('[data-root-chevron]')) {
+              onToggle();
+              return;
+            }
+            onSelect();
+          }}
+          onDoubleClick={(event) => {
+            if (!(event.target as Element | null)?.closest?.('[data-root-chevron]')) {
+              onToggle();
+            }
+          }}
+          trailing={
+            indexingEnabled || summary?.isGit ? (
+              <>
+                {summary?.isGit ? (
+                  <span
+                    className={cn(
+                      'text-[9px]',
+                      summary.remote ? 'text-status-live' : 'text-muted-foreground',
+                    )}
+                  >
+                    {syncLabel(summary)}
+                  </span>
+                ) : null}
+                <SourceIndexIndicator
+                  indexingEnabled={indexingEnabled}
+                  watchEnabled={watchEnabled}
+                  indexing={indexing}
                 />
-              </span>
-              <SourceRootIcon
-                driver={project?.driver}
-                hasGit={project?.hasGit === true}
-                hasRemote={project?.gitRemote != null}
-                isDefault={project?.isDefault === true}
-                isLocal={project?.hostId != null && project.hostId === selfNodeCached()}
-                open={open}
+              </>
+            ) : null
+          }
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span
+              data-root-chevron={projectId}
+              className="flex size-4 shrink-0 cursor-pointer items-center justify-center"
+            >
+              <ChevronRightIcon
+                className={cn(
+                  'size-3.5 text-sidebar-foreground/50 transition-transform',
+                  open && 'rotate-90',
+                )}
               />
-              <SidebarRowTitle>{name}</SidebarRowTitle>
             </span>
-          </SidebarRow>
-        </ContextMenuTrigger>
-        <ContextMenuContent onClick={(event) => event.stopPropagation()}>
-          <ProjectRootMenuItems
-            projectId={projectId}
-            dirPath=""
-            project={project}
-            onAddRemote={openAddRemote}
-          />
-        </ContextMenuContent>
-      </ContextMenu>
-      <AddRemoteDialog
-        projectId={projectId}
-        open={addRemoteOpen}
-        onClose={() => {
-          setAddRemoteOpen(false);
-        }}
-      />
-    </>
+            <SourceRootIcon
+              driver={project?.driver}
+              hasGit={project?.hasGit === true}
+              hasRemote={project?.gitRemote != null}
+              isDefault={project?.isDefault === true}
+              isLocal={project?.hostId != null && project.hostId === selfNodeCached()}
+              open={open}
+            />
+            <SidebarRowTitle>{name}</SidebarRowTitle>
+          </span>
+        </SidebarRow>
+      </ContextMenuTrigger>
+      <ContextMenuContent onClick={(event) => event.stopPropagation()}>
+        <ProjectRootMenuItems projectId={projectId} dirPath="" project={project} />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {

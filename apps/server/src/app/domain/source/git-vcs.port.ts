@@ -1,7 +1,8 @@
 import type {
-  GitBranch,
+  GitBranches,
   GitCommitDetail,
   GitCommitSummary,
+  GitCompareResponse,
   GitDiffResponse,
   GitFileStatusResponse,
   GitHeadCommit,
@@ -40,14 +41,18 @@ export abstract class GitVcsPort {
   abstract getSummaryMeta(cwd: string): Promise<GitSummaryMeta | null>;
   abstract getDiff(cwd: string, filePath: string): Promise<GitDiffResponse>;
   abstract getCommitDiff(cwd: string, paths: string[]): Promise<string>;
-  abstract listBranches(cwd: string): Promise<{
-    local: GitBranch[];
-    recent: GitBranch[];
-  }>;
+  abstract listBranches(cwd: string): Promise<GitBranches>;
   abstract checkout(cwd: string, branch: string): Promise<void>;
   abstract merge(cwd: string, branch: string): Promise<void>;
   abstract createBranch(cwd: string, name: string, checkout: boolean, from?: string): Promise<void>;
   abstract validateBranchName(cwd: string, name: string): Promise<boolean>;
+  abstract renameBranch(cwd: string, oldName: string, newName: string): Promise<void>;
+  abstract deleteTag(cwd: string, tag: string): Promise<void>;
+  abstract rebase(cwd: string, onto: string): Promise<void>;
+  abstract compare(cwd: string, ref: string, against?: string): Promise<GitCompareResponse>;
+  abstract pushRef(cwd: string, input: { ref: string; tag?: boolean }): Promise<void>;
+  abstract deleteRemoteBranch(cwd: string, remote: string, branch: string): Promise<void>;
+  abstract updateBranch(cwd: string, branch: string): Promise<void>;
   abstract stage(cwd: string, paths: string[]): Promise<void>;
   abstract unstage(cwd: string, paths: string[]): Promise<void>;
   abstract discard(cwd: string, paths: string[], untrackedPaths: string[]): Promise<void>;

@@ -8,10 +8,7 @@ import {
   sameMoveScope,
   setMoveDrag,
 } from '@/features/move-project-files';
-import {
-  type RepositoryWorktree,
-  repositoryWorktreesQueryKey,
-} from '@/shared/api/repository-worktrees';
+import type { RepositoryWorktree } from '@/shared/api/repository-worktrees';
 import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
@@ -101,10 +98,6 @@ export function WorktreeSection({
     }
     setVisiblePaths(visiblePaths);
   }, [visiblePaths, selectionProjectId, selectionScope, projectId, worktree.id, setVisiblePaths]);
-  const invalidateTree = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: worktreeFilesTreeQueryKey(projectId, worktree.id) });
-    void qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, projectId) });
-  }, [qc, projectId, worktree.id, orgId]);
   const ensureLazyChildren = useCallback(
     (dirPath: string) => {
       ensurePrunedChildren({
@@ -279,14 +272,7 @@ export function WorktreeSection({
             depth={depthOffset}
             variant="card"
             hover="text"
-            actions={
-              <WorktreeRootMenu
-                projectId={projectId}
-                orgId={orgId}
-                worktree={worktree}
-                onRefresh={invalidateTree}
-              />
-            }
+            actions={<WorktreeRootMenu projectId={projectId} orgId={orgId} worktree={worktree} />}
             className={cn(
               rootDrop === 'valid' && 'bg-live/15 ring-1 ring-live ring-inset',
               rootDrop === 'invalid' && 'cursor-not-allowed opacity-60',
@@ -313,12 +299,7 @@ export function WorktreeSection({
           </SidebarRow>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
-          <WorktreeRootMenuItems
-            projectId={projectId}
-            orgId={orgId}
-            worktree={worktree}
-            onRefresh={invalidateTree}
-          />
+          <WorktreeRootMenuItems projectId={projectId} orgId={orgId} worktree={worktree} />
         </ContextMenuContent>
       </ContextMenu>
       {expanded ? (

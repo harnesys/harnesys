@@ -29,7 +29,6 @@ export interface NewBranchDialogData {
   from?: string;
 }
 
-const COMMIT_TARGET = /^[0-9a-f]{7,40}$/i;
 const TRACKED_PREVIEW_LIMIT = 5;
 
 export function NewBranchDialog({
@@ -260,10 +259,10 @@ function checkoutTargetBlocker(input: {
   if (!input.from || input.branches.includes(input.from)) {
     return null;
   }
-  if (COMMIT_TARGET.test(input.from)) {
-    return 'A branch created from a commit cannot be checked out here. Uncheck "Checkout after create".';
+  if (input.from.startsWith('-') || /[\0\r\n\s]/.test(input.from)) {
+    return `'${input.from}' is not a valid start point.`;
   }
-  return `'${input.from}' is not a local branch. Uncheck "Checkout after create" or pick a branch.`;
+  return null;
 }
 
 function Blocker({ children }: { children: ReactNode }) {

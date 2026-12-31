@@ -8,6 +8,8 @@ export interface PushGitInput {
   sourceId: string;
   hostId: string;
   worktreeId: string;
+  ref?: string;
+  tag?: boolean;
 }
 
 export interface PushGitResult {
@@ -27,7 +29,14 @@ export class PushGitUseCase {
       worktreeId: input.worktreeId,
     });
     try {
-      await this.git.push(cwd);
+      if (input.ref) {
+        await this.git.pushRef(cwd, {
+          ref: input.ref,
+          ...(input.tag === true ? { tag: true } : {}),
+        });
+      } else {
+        await this.git.push(cwd);
+      }
       return { ok: true };
     } catch (err) {
       return mapGitVcsError(err);
