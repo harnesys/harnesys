@@ -196,7 +196,7 @@ export function PickerRow<T extends PickerOption>({
           title={edit.label}
           data-testid={edit.testId}
           tabIndex={-1}
-          className="mt-1.5 shrink-0"
+          className="mt-1.5 shrink-0 text-muted-foreground"
           onMouseEnter={onActive}
           onClick={edit.onClick}
         >
