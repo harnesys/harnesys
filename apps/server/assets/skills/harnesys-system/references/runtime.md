@@ -159,7 +159,7 @@ when declared, platform or add-on),
 `automation_create` without `addonId`/`kind` creates a platform `subscription` (config
 `{ events: comma-separated glob patterns, filters? }`, target = thread wake or notify
 channel), and `automation_logs` (`action: "fires"`) reads the per-fire journal (7 days):
-`{ instanceId, runKey, outcome, reason, runId, firedAt }` with outcomes
+`{ instanceId, runKey, outcome, reason, runId, title, summary, firedAt }` with outcomes
 `fired`/`queued`/`notified`/`script-only`/`script-running`/`failed`/`suppressed`. A
 subscription to a busy thread journals `queued` and serializes through the thread queue
 above; `script-running` means a detached script job was accepted and is still running

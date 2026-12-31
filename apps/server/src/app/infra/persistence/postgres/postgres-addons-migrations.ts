@@ -78,6 +78,8 @@ const ORG_ADDON_TRIGGERS_MIGRATION: PostgresMigration = {
   outcome text,
   reason text,
   run_id text,
+  title text,
+  summary text,
   PRIMARY KEY (org_id, instance_id, run_key)
 )`,
     `CREATE TABLE IF NOT EXISTS addon_trigger_script_runs (
@@ -198,10 +200,19 @@ const ORG_ADDON_TRIGGER_ONCE_ARCHIVE_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_ADDON_TRIGGER_FIRE_DETAILS_MIGRATION: PostgresMigration = {
+  version: '0108_addon_trigger_fire_details',
+  statements: [
+    `ALTER TABLE addon_trigger_fires ADD COLUMN IF NOT EXISTS title text`,
+    `ALTER TABLE addon_trigger_fires ADD COLUMN IF NOT EXISTS summary text`,
+  ],
+};
+
 export const ORG_ADDONS_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_ADDONS_ORG_MIGRATION,
   ORG_ADDON_TRIGGERS_MIGRATION,
   ORG_ADDON_TRANSPORT_MIGRATION,
   ORG_ADDON_TRIGGER_CLIENT_KEY_MIGRATION,
   ORG_ADDON_TRIGGER_ONCE_ARCHIVE_MIGRATION,
+  ORG_ADDON_TRIGGER_FIRE_DETAILS_MIGRATION,
 ];

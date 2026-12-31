@@ -317,6 +317,9 @@ export function AutomationSurface({
             orgId={orgId}
             addonId={automation.integrationId}
             instanceId={automation.id}
+            projectId={automation.projectId}
+            threadId={automation.threadId}
+            targetKind={automation.targetKind}
           />
           <TriggerScriptRunsHistory
             orgId={orgId}

@@ -41,6 +41,11 @@ export interface TriggerFireListFilter {
   sinceMs?: number;
 }
 
+export interface TriggerFireRecordDetails {
+  title?: string | null;
+  summary?: string | null;
+}
+
 export interface TriggerFireCompletion {
   orgId: string;
   instanceId: string;
@@ -83,7 +88,12 @@ export abstract class TriggerInstanceRepositoryPort {
 
   abstract removeAddon(orgId: string, addonId: string): Promise<void>;
 
-  abstract recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean>;
+  abstract recordFire(
+    instanceId: string,
+    runKey: string,
+    firedAt: number,
+    details?: TriggerFireRecordDetails,
+  ): Promise<boolean>;
 
   completeFire(_completion: TriggerFireCompletion): Promise<void> {
     return Promise.resolve();

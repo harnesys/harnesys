@@ -160,10 +160,7 @@ describe('FeedDailyDigestService', () => {
     expect(entry?.facets.tags).toEqual(['daily', '2026-03-10']);
     expect(entry?.occurredAt).toBe(NOW.toISOString());
     expect(entry?.refs).toEqual(emptyRefs());
-    expect(entry?.body).toContain('Open issues: 2');
-    expect(entry?.body).toContain('Pending approvals: 1');
-    expect(entry?.body).toContain('Failed runs (24h): 2');
-    expect(entry?.body).toContain('Completed (24h): 3');
+    expect(entry?.body).toBe('');
 
     expect(entry?.blocks[0]).toEqual({
       type: 'status',
@@ -263,7 +260,7 @@ describe('FeedDailyDigestService', () => {
       ],
     });
     expect(entry?.blocks.filter((block) => block.type === 'fields')).toHaveLength(0);
-    expect(entry?.body).toContain('Open issues: 0');
+    expect(entry?.body).toBe('');
   });
 
   test('uses the org timezone for local date and dedupe key', async () => {

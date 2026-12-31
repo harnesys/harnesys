@@ -1,16 +1,21 @@
 import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { ZapIcon } from 'lucide-react';
+import { ArrowUpRightIcon, ZapIcon } from 'lucide-react';
+import { Link } from 'react-router';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { orgAddonTriggerFiresQuery } from '@/shared/api/addon-trigger-fires';
+import { orgAddonTriggersQuery } from '@/shared/api/addon-triggers';
+import { studioPath } from '@/shared/config/routes';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
-import { Card } from '@/shared/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
+import { CopyIdButton } from './copy-id-button';
+
+type AutomationTargetKind = 'thread' | 'script' | 'notify' | 'workflow';
 
 const OUTCOME_TONES: Record<string, StatusDotTone> = {
   fired: 'ok',
@@ -68,6 +73,42 @@ function fireOutcomeLabel(outcome: string | null): string {
   return OUTCOME_LABELS[outcome] ?? outcome;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function workflowIdOfTarget(target: unknown): string | null {
+  const record = asRecord(target);
+  return typeof record?.workflowId === 'string' ? record.workflowId : null;
+}
+
+function fireDestination(input: {
+  orgId: string;
+  projectId: string;
+  threadId: string | null;
+  targetKind: AutomationTargetKind;
+  workflowId: string | null;
+  runId: string | null;
+}): { to: string; label: string } | null {
+  if (input.targetKind === 'workflow' && input.workflowId !== null) {
+    return input.runId !== null
+      ? {
+          to: studioPath.workflowRun(input.orgId, input.workflowId, input.runId),
+          label: 'Open run',
+        }
+      : { to: studioPath.workflow(input.orgId, input.workflowId), label: 'Open workflow' };
+  }
+  if (input.threadId !== null) {
+    return {
+      to: studioPath.thread(input.orgId, input.projectId, input.threadId),
+      label: 'Open thread',
+    };
+  }
+  return null;
+}
+
 const HISTORY_LIMIT = 50;
 
 /** Run history rows for a trigger instance; legacy rows carry a NULL outcome. */
@@ -75,14 +116,26 @@ export function TriggerFiresHistory({
   orgId,
   addonId,
   instanceId,
+  projectId,
+  threadId,
+  targetKind,
 }: {
   orgId: string;
   addonId: string;
   instanceId: string;
+  projectId: string;
+  threadId: string | null;
+  targetKind: AutomationTargetKind;
 }) {
   const timeZone = useOrgTimeZone();
   const fires = useQuery(orgAddonTriggerFiresQuery(orgId, addonId, instanceId, HISTORY_LIMIT));
+  const triggers = useQuery({
+    ...orgAddonTriggersQuery(orgId, addonId),
+    enabled: Boolean(orgId && addonId) && targetKind === 'workflow',
+  });
   const items = fires.data?.items ?? [];
+  const targetView = triggers.data?.items.find((item) => item.instanceId === instanceId);
+  const workflowId = targetKind === 'workflow' ? workflowIdOfTarget(targetView?.target) : null;
 
   if (fires.isPending) {
     return (
@@ -139,43 +192,93 @@ export function TriggerFiresHistory({
       <h2 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
         Run history
       </h2>
-      <Card size="sm" className="gap-0 divide-y divide-border/50 py-0" data-testid="trigger-fires">
+      <div className="flex flex-col gap-4" data-testid="trigger-fires">
         {items.map((fire) => (
-          <TriggerFireRow key={fire.runKey} fire={fire} timeZone={timeZone} />
+          <TriggerFireRow
+            key={fire.runKey}
+            fire={fire}
+            timeZone={timeZone}
+            destination={fireDestination({
+              orgId,
+              projectId,
+              threadId,
+              targetKind,
+              workflowId,
+              runId: fire.runId,
+            })}
+          />
         ))}
-      </Card>
+      </div>
     </section>
   );
 }
 
-function TriggerFireRow({ fire, timeZone }: { fire: TriggerFireLogEntry; timeZone: string }) {
+function TriggerFireRow({
+  fire,
+  timeZone,
+  destination,
+}: {
+  fire: TriggerFireLogEntry;
+  timeZone: string;
+  destination: { to: string; label: string } | null;
+}) {
   const label = fireOutcomeLabel(fire.outcome);
+  const title = fire.title?.trim() || null;
+  const summary = fire.summary?.trim() || null;
   return (
     <article
-      className="flex min-w-0 items-start gap-3 px-3.5 py-2.5"
+      className="flex min-w-0 items-start gap-3 rounded-xl bg-card/50 px-4 py-3.5"
       data-testid={`trigger-fire-${fire.runKey}`}
     >
       <span className="mt-1 flex size-3 shrink-0 items-center justify-center">
         <StatusDot tone={fireOutcomeTone(fire.outcome)} label={label} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="shrink-0 font-medium text-sm leading-5">{label}</span>
-          {fire.reason ? (
-            <span className="min-w-0 truncate text-muted-foreground text-sm leading-5">
-              {fireReasonLabel(fire.reason)}
-            </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="shrink-0 font-medium text-sm leading-5">{label}</span>
+              {fire.reason ? (
+                <span className="min-w-0 truncate text-muted-foreground text-sm leading-5">
+                  {fireReasonLabel(fire.reason)}
+                </span>
+              ) : null}
+            </div>
+            {title ? <div className="mt-1 break-words text-sm leading-snug">{title}</div> : null}
+            {summary ? (
+              <p className="mt-0.5 line-clamp-2 break-words text-muted-foreground text-xs leading-relaxed">
+                {summary}
+              </p>
+            ) : null}
+          </div>
+          {destination ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              nativeButton={false}
+              render={<Link to={destination.to} />}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              {destination.label}
+              <ArrowUpRightIcon aria-hidden />
+            </Button>
           ) : null}
         </div>
-        <div className="text-muted-foreground text-xs">{relativeTimeText(fire.firedAt)}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs">
+          <time
+            className="shrink-0 tabular-nums"
+            dateTime={new Date(fire.firedAt).toISOString()}
+            title={new Date(fire.firedAt).toLocaleString()}
+          >
+            {formatDayTime(fire.firedAt, timeZone)}
+          </time>
+          <span className="shrink-0">{relativeTimeText(fire.firedAt)}</span>
+          {fire.runId ? (
+            <CopyIdButton label="Run ID" value={fire.runId} display={fire.runId.slice(0, 8)} />
+          ) : null}
+          <CopyIdButton label="Event key" value={fire.runKey} />
+        </div>
       </div>
-      <time
-        className="mt-0.5 shrink-0 whitespace-nowrap text-muted-foreground text-xs tabular-nums"
-        dateTime={new Date(fire.firedAt).toISOString()}
-        title={new Date(fire.firedAt).toLocaleString()}
-      >
-        {formatDayTime(fire.firedAt, timeZone)}
-      </time>
     </article>
   );
 }

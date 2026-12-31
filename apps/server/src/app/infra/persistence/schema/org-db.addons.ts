@@ -64,6 +64,8 @@ export interface AddonTriggerFiresTable {
   outcome: string | null;
   reason: string | null;
   run_id: string | null;
+  title: string | null;
+  summary: string | null;
 }
 
 export interface AddonTriggerScriptRunsTable {

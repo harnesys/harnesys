@@ -5,7 +5,10 @@ import { type ThreadEventNote, type TriggerTaskField } from '@harnesys/studio-sh
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { ContributionRegistryPort } from '../../../domain/addons/ports/contribution-registry.port.ts';
 import { NotificationDispatchPort } from '../../../domain/addons/ports/notification-dispatch.port.ts';
-import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type {
+  TriggerFireRecordDetails,
+  TriggerInstanceRow,
+} from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import { ContentGuardFactoryPort } from '../../../domain/content-guard/content-guard-factory.port.ts';
@@ -105,7 +108,14 @@ export class FireTriggerUseCase {
         ? await this.notificationTargets.resolve(resolved.orgId, notifyTarget.recipient)
         : null;
     const now = Date.now();
-    if (!(await this.triggers.recordFire(resolved.instanceId, resolved.runKey, now))) {
+    if (
+      !(await this.triggers.recordFire(
+        resolved.instanceId,
+        resolved.runKey,
+        now,
+        fireJournalDetails(resolved, instance),
+      ))
+    ) {
       return this.refused(resolved, 'dedup');
     }
     const suppressedReason = await resolveFireSuppression({
@@ -369,6 +379,45 @@ export class FireTriggerUseCase {
     );
     return { outcome: 'suppressed' };
   }
+}
+
+const FIRE_TITLE_MAX = 200;
+const FIRE_SUMMARY_MAX = 600;
+
+function fireJournalDetails(
+  input: FireTriggerInput,
+  instance: TriggerInstanceRow,
+): TriggerFireRecordDetails {
+  const rawTitle = compactFireText(input.title);
+  const title =
+    rawTitle !== '' && rawTitle !== compactFireText(instance.label)
+      ? clipFireText(rawTitle, FIRE_TITLE_MAX)
+      : null;
+  const fields = (input.fields ?? [])
+    .filter((field) => field.href === undefined && field.value.trim() !== '')
+    .slice(0, 4)
+    .map((field) => `${compactFireText(field.label)}: ${compactFireText(field.value)}`);
+  const text = compactFireText(input.text);
+  const parts = [...fields];
+  if (text !== '' && !looksLikeJson(text)) {
+    parts.push(text);
+  }
+  const summary = clipFireText(parts.join(' · '), FIRE_SUMMARY_MAX);
+  return { title, summary: summary === '' ? null : summary };
+}
+
+function compactFireText(value: string | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function clipFireText(value: string, max: number): string {
+  return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
+}
+
+function looksLikeJson(value: string): boolean {
+  return (
+    (value.startsWith('{') && value.endsWith('}')) || (value.startsWith('[') && value.endsWith(']'))
+  );
 }
 
 function triggerEventGuardText(input: FireTriggerInput): string {

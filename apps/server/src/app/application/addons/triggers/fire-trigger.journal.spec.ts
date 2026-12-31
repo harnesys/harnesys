@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { TriggerFireCompletion } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type {
+  TriggerFireCompletion,
+  TriggerFireRecordDetails,
+} from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
 import {
   FakeDispatch,
@@ -18,6 +21,17 @@ import { fakeTriggerOnce } from './trigger-once.fakes.ts';
 
 class JournalingTriggers extends InMemoryTriggers {
   readonly completions: TriggerFireCompletion[] = [];
+  readonly details: Array<{ runKey: string; details: TriggerFireRecordDetails | undefined }> = [];
+
+  override async recordFire(
+    instanceId: string,
+    runKey: string,
+    firedAt: number,
+    details?: TriggerFireRecordDetails,
+  ): Promise<boolean> {
+    this.details.push({ runKey, details });
+    return await super.recordFire(instanceId, runKey, firedAt);
+  }
 
   override async completeFire(completion: TriggerFireCompletion): Promise<void> {
     this.completions.push(completion);
@@ -127,6 +141,28 @@ describe('FireTriggerUseCase fire journal', () => {
     ).toEqual([
       ['k1', 'fired', undefined],
       ['k2', 'suppressed', 'limits'],
+    ]);
+  });
+
+  test('the journal keeps the event headline and readable summary', async () => {
+    const { useCase, triggers } = build();
+    await useCase.execute({
+      orgId: 'org1',
+      addonId: 'acme.tool',
+      instanceId: 'inst1',
+      runKey: 'k1',
+      title: 'New mail',
+      text: 'Hello from the inbox',
+      fields: [
+        { label: 'From', value: 'Alice' },
+        { label: 'Link', value: 'Open', href: 'https://example.test' },
+      ],
+    });
+    expect(triggers.details).toEqual([
+      {
+        runKey: 'k1',
+        details: { title: 'New mail', summary: 'From: Alice · Hello from the inbox' },
+      },
     ]);
   });
 

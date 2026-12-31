@@ -3,6 +3,7 @@ import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type {
   TriggerFireCompletion,
   TriggerFireListFilter,
+  TriggerFireRecordDetails,
   TriggerInstanceListFilter,
   TriggerInstancePatch,
   TriggerInstanceRow,
@@ -147,7 +148,12 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
     );
   }
 
-  override async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
+  override async recordFire(
+    instanceId: string,
+    runKey: string,
+    firedAt: number,
+    details?: TriggerFireRecordDetails,
+  ): Promise<boolean> {
     const orgId = orgIdOfTriggerInstanceKey(instanceId);
     if (!orgId) {
       return false;
@@ -160,6 +166,7 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
           instanceId,
           runKey,
           firedAt,
+          details,
         );
       },
       'trigger fire record',

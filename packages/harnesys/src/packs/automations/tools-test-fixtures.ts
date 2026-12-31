@@ -130,6 +130,8 @@ export class FakeAutomations extends AutomationAdminPort {
         outcome: 'fired',
         reason: null,
         runId: 'run-9',
+        title: 'Example trigger title',
+        summary: 'Example trigger summary',
         firedAt: 1000,
       },
     ]);

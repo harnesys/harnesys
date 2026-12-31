@@ -6,6 +6,8 @@ export const TriggerFireLogEntrySchema = z.object({
   outcome: z.string().nullable().default(null),
   reason: z.string().nullable().default(null),
   runId: z.string().nullable().default(null),
+  title: z.string().nullable().default(null),
+  summary: z.string().nullable().default(null),
   firedAt: z.number().int(),
 });
 export type TriggerFireLogEntry = z.infer<typeof TriggerFireLogEntrySchema>;

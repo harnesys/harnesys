@@ -136,13 +136,6 @@ export class FeedDailyDigestService {
     const attention = pendingApprovals.length + failed.length;
     const severity: FeedSeverity = attention > 0 ? 'warning' : 'info';
     const title = `Daily digest — ${localDate}`;
-    const body = digestBody({
-      localDate,
-      openIssues: openIssues.length,
-      pendingApprovals: pendingApprovals.length,
-      failed: failed.length,
-      completed: completed.length,
-    });
 
     const result = await this.publisher.execute({
       orgId,
@@ -151,7 +144,7 @@ export class FeedDailyDigestService {
       actorLabel: 'Daily digest',
       eventType: 'digest.daily',
       title,
-      body,
+      body: '',
       blocks: digestBlocks({
         orgId,
         openIssues,
@@ -168,23 +161,6 @@ export class FeedDailyDigestService {
 
     return { created: result.created, entryId: result.entryId, localDate };
   }
-}
-
-function digestBody(metrics: {
-  localDate: string;
-  openIssues: number;
-  pendingApprovals: number;
-  failed: number;
-  completed: number;
-}): string {
-  return [
-    `# Daily digest — ${metrics.localDate}`,
-    '',
-    `- Open issues: ${metrics.openIssues}`,
-    `- Pending approvals: ${metrics.pendingApprovals}`,
-    `- Failed runs (24h): ${metrics.failed}`,
-    `- Completed (24h): ${metrics.completed}`,
-  ].join('\n');
 }
 
 function digestBlocks(input: {

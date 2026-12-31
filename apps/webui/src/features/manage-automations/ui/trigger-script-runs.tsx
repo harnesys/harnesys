@@ -8,10 +8,10 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { orgAddonTriggerScriptRunsQuery } from '@/shared/api/addon-trigger-scripts';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
-import { Card } from '@/shared/ui/card';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
+import { CopyIdButton } from './copy-id-button';
 
 const HISTORY_LIMIT = 50;
 
@@ -84,11 +84,11 @@ export function TriggerScriptRunsHistory({
       <h2 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
         Script runs
       </h2>
-      <Card size="sm" className="gap-0 divide-y divide-border/50 py-0">
+      <div className="flex flex-col gap-4">
         {items.map((run) => (
           <TriggerScriptRunRow key={run.id} run={run} timeZone={timeZone} />
         ))}
-      </Card>
+      </div>
     </section>
   );
 }
@@ -100,7 +100,7 @@ function TriggerScriptRunRow({ run, timeZone }: { run: TriggerScriptRunView; tim
   const statusLabel = STATUS_LABELS[run.status];
   return (
     <article
-      className="flex min-w-0 items-start gap-3 px-3.5 py-2.5"
+      className="flex min-w-0 items-start gap-3 rounded-xl bg-card/50 px-4 py-3.5"
       data-testid={`trigger-script-run-${run.id}`}
     >
       <span className="mt-1 flex size-3 shrink-0 items-center justify-center">
@@ -116,7 +116,7 @@ function TriggerScriptRunRow({ run, timeZone }: { run: TriggerScriptRunView; tim
             {run.summary ?? (run.status === 'running' ? 'Running…' : '')}
           </span>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-muted-foreground text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground text-xs">
           <span className="shrink-0">{STAGE_LABELS[run.stage]} script</span>
           <span className="shrink-0">{relativeTimeText(run.createdAt)}</span>
           {run.exitCode !== null ? <span>exit {run.exitCode}</span> : null}
@@ -125,6 +125,7 @@ function TriggerScriptRunRow({ run, timeZone }: { run: TriggerScriptRunView; tim
           <span className="min-w-0 truncate font-mono text-[11px] opacity-70" title={run.cwd}>
             {run.cwd}
           </span>
+          <CopyIdButton label="Script run ID" value={run.id} display={run.id.slice(0, 8)} />
         </div>
         {output.length > 0 ? (
           <pre className="mt-1.5 max-h-32 overflow-auto rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-4">

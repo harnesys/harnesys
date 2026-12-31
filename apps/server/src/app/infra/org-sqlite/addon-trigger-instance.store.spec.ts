@@ -34,7 +34,12 @@ describe('AddonTriggerInstanceStore fire journal', () => {
   test('completeFire writes outcome, reason and run_id on the recorded row', async () => {
     const { db } = openDb();
     const store = new AddonTriggerInstanceStore(db);
-    expect(await store.recordFire('org-1/inst-1', 'run-1', 1000)).toBe(true);
+    expect(
+      await store.recordFire('org-1/inst-1', 'run-1', 1000, {
+        title: 'New mail',
+        summary: 'From: Alice · Hello',
+      }),
+    ).toBe(true);
     await store.completeFire({
       orgId: 'org-1',
       instanceId: 'org-1/inst-1',
@@ -58,6 +63,8 @@ describe('AddonTriggerInstanceStore fire journal', () => {
         outcome: 'suppressed',
         reason: 'limits',
         runId: null,
+        title: null,
+        summary: null,
         firedAt: 2000,
       },
       {
@@ -66,6 +73,8 @@ describe('AddonTriggerInstanceStore fire journal', () => {
         outcome: 'fired',
         reason: null,
         runId: 'run-7',
+        title: 'New mail',
+        summary: 'From: Alice · Hello',
         firedAt: 1000,
       },
     ]);

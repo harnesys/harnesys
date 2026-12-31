@@ -123,7 +123,9 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    protection). A notify fire runs no agent and journals outcome `notified`; scripts are
    rejected on notify targets.
 4. Verify with `automation_logs` (`action: "fires"`) — the per-fire journal, kept 7 days:
-   `{ instanceId, runKey, outcome, reason, runId, firedAt }`. Outcomes: `fired` (an agent
+   `{ instanceId, runKey, outcome, reason, runId, title, summary, firedAt }` (title is the
+   event headline such as an email subject when it differs from the instance label; summary
+   is a short preview of the event fields and text). Outcomes: `fired` (an agent
    run started), `queued` (the thread was busy; the wake serializes through the thread
    queue and is delivered later), `notified` (delivered to the channel), `script-only`
    (the script job finished without an agent), `script-running` (a detached script job is

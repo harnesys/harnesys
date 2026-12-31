@@ -28,6 +28,8 @@ describe('automation_logs tool', () => {
       instanceId: 'org-1/ti-1',
       outcome: 'fired',
       runId: 'run-9',
+      title: 'Example trigger title',
+      summary: 'Example trigger summary',
     });
     await logs?.execute({ action: 'fires' }, ctx);
     expect(port.firesInputs[1]).toEqual({ limit: 20 });

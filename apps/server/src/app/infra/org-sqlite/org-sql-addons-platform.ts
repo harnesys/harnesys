@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS addon_trigger_fires (
   outcome     TEXT,
   reason      TEXT,
   run_id      TEXT,
+  title       TEXT,
+  summary     TEXT,
   PRIMARY KEY (org_id, instance_id, run_key)
 );
 `;
@@ -241,6 +243,12 @@ export function migrateTriggerFireJournalColumns(
   }
   if (!present.has('run_id')) {
     exec(`ALTER TABLE addon_trigger_fires ADD COLUMN run_id TEXT`);
+  }
+  if (!present.has('title')) {
+    exec(`ALTER TABLE addon_trigger_fires ADD COLUMN title TEXT`);
+  }
+  if (!present.has('summary')) {
+    exec(`ALTER TABLE addon_trigger_fires ADD COLUMN summary TEXT`);
   }
   if (!present.has('org_id')) {
     exec(`ALTER TABLE addon_trigger_fires ADD COLUMN org_id TEXT NOT NULL DEFAULT ''`);

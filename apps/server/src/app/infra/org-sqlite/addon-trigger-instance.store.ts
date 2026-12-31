@@ -3,6 +3,7 @@ import type { Selectable } from 'kysely';
 import type {
   TriggerFireCompletion,
   TriggerFireListFilter,
+  TriggerFireRecordDetails,
   TriggerInstanceListFilter,
   TriggerInstancePatch,
   TriggerInstanceRow,
@@ -128,7 +129,12 @@ export class AddonTriggerInstanceStore {
       .execute();
   }
 
-  async recordFire(instanceId: string, runKey: string, firedAt: number): Promise<boolean> {
+  async recordFire(
+    instanceId: string,
+    runKey: string,
+    firedAt: number,
+    details?: TriggerFireRecordDetails,
+  ): Promise<boolean> {
     const orgId = orgIdOfTriggerInstanceKey(instanceId);
     if (orgId === null) {
       return false;
@@ -143,6 +149,8 @@ export class AddonTriggerInstanceStore {
         outcome: null,
         reason: null,
         run_id: null,
+        title: details?.title ?? null,
+        summary: details?.summary ?? null,
       })
       .onConflict((oc) => oc.columns(['org_id', 'instance_id', 'run_key']).doNothing())
       .returning('run_key')
@@ -181,7 +189,16 @@ export class AddonTriggerInstanceStore {
   ): Promise<TriggerFireLogEntry[]> {
     let query = this.db
       .selectFrom('addon_trigger_fires')
-      .select(['instance_id', 'run_key', 'fired_at', 'outcome', 'reason', 'run_id'])
+      .select([
+        'instance_id',
+        'run_key',
+        'fired_at',
+        'outcome',
+        'reason',
+        'run_id',
+        'title',
+        'summary',
+      ])
       .where('org_id', '=', orgId);
     if (instanceId !== undefined) {
       query = query.where('instance_id', '=', triggerInstanceKey(orgId, instanceId));
@@ -203,6 +220,8 @@ export class AddonTriggerInstanceStore {
       outcome: record.outcome,
       reason: record.reason,
       runId: record.run_id,
+      title: record.title,
+      summary: record.summary,
       firedAt: record.fired_at,
     }));
   }

@@ -129,7 +129,7 @@ export function FeedTimeline({
     );
   } else {
     body = (
-      <div className="flex flex-col gap-4" data-testid="feed-entries">
+      <div className="flex flex-col gap-6" data-testid="feed-entries">
         {groups.map((group) => (
           <section key={group.key} className="flex flex-col gap-2">
             <div
@@ -140,7 +140,7 @@ export function FeedTimeline({
               <span>{group.label}</span>
               <span className="h-px flex-1 bg-border" />
             </div>
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-4">
               {group.entries.map((entry) => (
                 <FeedEntryCard key={entry.id} entry={entry} orgId={orgId} />
               ))}

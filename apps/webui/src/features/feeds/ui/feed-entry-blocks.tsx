@@ -174,14 +174,13 @@ export function FeedBlockView({
       );
     case 'metrics':
       return (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
           {block.items.map((item, index) => (
-            <div
-              key={`${index}:${item.label}:${item.value}`}
-              className="min-w-0 rounded-lg border border-border/60 bg-muted/20 px-3 py-2"
-            >
+            <div key={`${index}:${item.label}:${item.value}`} className="min-w-0">
               <div className="truncate text-muted-foreground text-xs">{item.label}</div>
-              <div className="mt-0.5 truncate font-medium text-sm tabular-nums">{item.value}</div>
+              <div className="mt-0.5 truncate font-medium text-lg tabular-nums leading-tight">
+                {item.value}
+              </div>
               {item.hint ? (
                 <div className="truncate text-[11px] text-muted-foreground">{item.hint}</div>
               ) : null}
@@ -193,14 +192,16 @@ export function FeedBlockView({
       return (
         <SafeHrefLink
           href={block.href}
-          className={cn(
-            'flex items-start gap-2.5 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 transition-colors',
-            isSafeHref(block.href) && 'hover:bg-muted/50',
-          )}
+          className={cn('flex items-start gap-2.5', isSafeHref(block.href) && 'group')}
         >
           <LinkIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 font-medium text-sm">
+            <span
+              className={cn(
+                'flex items-center gap-1.5 font-medium text-sm',
+                isSafeHref(block.href) && 'hover:underline',
+              )}
+            >
               <span className="min-w-0 truncate">{block.label}</span>
               {isSafeHref(block.href) ? (
                 <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />

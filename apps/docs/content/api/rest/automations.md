@@ -22,7 +22,7 @@ The Scheduler add-on (`harnesys.scheduler`, trigger kind `scheduler.cron`) store
 | `POST` | `/orgs/:orgId/addons/:addonId/triggers/:tid/restore` | None | Restores an archived instance. |
 | `POST` | `/orgs/:orgId/addons/:addonId/triggers/:tid/enable` | None | Enables the trigger. |
 | `POST` | `/orgs/:orgId/addons/:addonId/triggers/:tid/disable` | None | Pauses the trigger. |
-| `GET` | `/orgs/:orgId/addons/:addonId/triggers/:tid/fires?limit=` | `limit` 1..100 default 20 | `{ items: TriggerFireLogEntry[] }` (`instanceId`, `runKey`, `outcome`, `reason`, `runId`, `firedAt`). |
+| `GET` | `/orgs/:orgId/addons/:addonId/triggers/:tid/fires?limit=` | `limit` 1..100 default 20 | `{ items: TriggerFireLogEntry[] }` (`instanceId`, `runKey`, `outcome`, `reason`, `runId`, `title`, `summary`, `firedAt`; `title`/`summary` are null for legacy rows). |
 | `GET` | `/orgs/:orgId/addons/:addonId/triggers/:tid/script-runs?limit=` | `limit` 1..100 default 20 (admin guard) | `TriggerScriptRunList`. |
 | `POST` | `/orgs/:orgId/addons/:addonId/triggers/:tid/scripts/test` | `TriggerScriptTestRequest` (admin guard) | Script test result. |
 
