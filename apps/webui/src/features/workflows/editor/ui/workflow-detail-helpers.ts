@@ -3,6 +3,32 @@ import { defaultWorkflowSpec } from '../model/workflow-catalog';
 
 export type DetailTab = 'graph' | 'runs' | 'settings';
 
+export type WorkflowSaveAction = 'save' | 'publish' | 'saved';
+
+export interface WorkflowSaveActionState {
+  draft?: { contentHash: string } | null;
+  activeVersion?: { contentHash: string } | null;
+}
+
+export function workflowSaveActionOf(
+  dirty: boolean,
+  definition: WorkflowSaveActionState,
+  draftVersion: { contentHash: string } | undefined,
+): WorkflowSaveAction {
+  if (dirty) {
+    return 'save';
+  }
+  const draft = definition.draft ?? draftVersion ?? null;
+  if (draft === null) {
+    return 'saved';
+  }
+  const activeHash = definition.activeVersion?.contentHash;
+  if (activeHash !== undefined && draft.contentHash === activeHash) {
+    return 'saved';
+  }
+  return 'publish';
+}
+
 export function definitionSpecKey(
   definition: WorkflowDefinition,
   draftVersionHash: string | undefined,

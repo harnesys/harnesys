@@ -6,7 +6,7 @@ import type {
   WorkflowVersion,
 } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   initialWorkflowInputs,
   type JsonSchema,
@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
+import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
 import {
   buildWorkflowStartBody,
@@ -75,48 +76,77 @@ function formatEstimateCost(estimate: WorkflowEstimate): string {
   return 'unknown';
 }
 
+function publishedVersionOf(
+  data: WorkflowRunDialogData | undefined,
+  versionId: string,
+): WorkflowVersion | undefined {
+  if (!data) {
+    return undefined;
+  }
+  const published = data.versions.filter((version) => version.status === 'published');
+  if (versionId === 'active') {
+    return data.definition.activeVersion ?? published[0];
+  }
+  return published.find((version) => version.id === versionId);
+}
+
+function inputSchemaForVersion(
+  data: WorkflowRunDialogData | undefined,
+  versionId: string,
+): JsonSchema {
+  return (
+    publishedVersionOf(data, versionId)?.inputSchema ??
+    data?.definition.activeVersion?.inputSchema ??
+    data?.inputSchema ??
+    {}
+  );
+}
+
 function PreflightPreview({ preflight }: { preflight: WorkflowPreflightResponse }) {
   return (
-    <div
-      className="flex flex-col gap-1.5 rounded-lg border bg-muted/20 p-2.5"
-      data-testid="workflow-preflight"
-    >
-      <div className="grid grid-cols-3 gap-2 text-[11px]">
-        <div>
-          <span className="block text-muted-foreground">Steps</span>
-          <span className="font-mono">{formatEstimate(preflight.steps)}</span>
+    <section className="flex flex-col gap-1.5" aria-label="Preflight">
+      <span className="font-medium text-xs">Preflight</span>
+      <div
+        className="flex flex-col gap-1.5 rounded-lg border bg-muted/20 p-2.5"
+        data-testid="workflow-preflight"
+      >
+        <div className="grid grid-cols-3 gap-2 text-[11px]">
+          <div>
+            <span className="block text-muted-foreground">Steps</span>
+            <span className="font-mono">{formatEstimate(preflight.steps)}</span>
+          </div>
+          <div>
+            <span className="block text-muted-foreground">Agent calls</span>
+            <span className="font-mono">{formatEstimate(preflight.agentCalls)}</span>
+          </div>
+          <div>
+            <span className="block text-muted-foreground">Cost</span>
+            <span className="font-mono">{formatEstimateCost(preflight.costUsd)}</span>
+          </div>
         </div>
-        <div>
-          <span className="block text-muted-foreground">Agent calls</span>
-          <span className="font-mono">{formatEstimate(preflight.agentCalls)}</span>
-        </div>
-        <div>
-          <span className="block text-muted-foreground">Cost</span>
-          <span className="font-mono">{formatEstimateCost(preflight.costUsd)}</span>
-        </div>
+        {preflight.scripts.length > 0 ? (
+          <p className="truncate text-[11px] text-muted-foreground">
+            Scripts: {preflight.scripts.map((script) => script.nodeId).join(', ')}
+          </p>
+        ) : null}
+        {preflight.warnings.length > 0 ? (
+          <ul className="flex flex-col gap-0.5">
+            {preflight.warnings.map((warning, index) => (
+              <li
+                key={`${index}-${warning.code}`}
+                className={
+                  warning.severity === 'error'
+                    ? 'text-[11px] text-destructive'
+                    : 'text-[11px] text-amber-600 dark:text-amber-400'
+                }
+              >
+                {warning.message}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
-      {preflight.scripts.length > 0 ? (
-        <p className="truncate text-[11px] text-muted-foreground">
-          Scripts: {preflight.scripts.map((script) => script.nodeId).join(', ')}
-        </p>
-      ) : null}
-      {preflight.warnings.length > 0 ? (
-        <ul className="flex flex-col gap-0.5">
-          {preflight.warnings.map((warning, index) => (
-            <li
-              key={`${index}-${warning.code}`}
-              className={
-                warning.severity === 'error'
-                  ? 'text-[11px] text-destructive'
-                  : 'text-[11px] text-amber-600 dark:text-amber-400'
-              }
-            >
-              {warning.message}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -126,13 +156,16 @@ function WorkflowRunDialog({
 }: DialogComponentProps<WorkflowRun | null, WorkflowRunDialogData>) {
   const orgId = data?.orgId ?? '';
   const definition = data?.definition;
-  const schema = data?.inputSchema ?? {};
   const versions = data?.versions ?? [];
   const publishedVersions = versions.filter((version) => version.status === 'published');
+  const activeVersion = publishedVersionOf(data, 'active');
+  const hasPublishedVersion = activeVersion !== undefined;
   const [versionId, setVersionId] = useState('active');
+  const schema = inputSchemaForVersion(data, versionId);
   const [inputs, setInputs] = useState<Record<string, unknown>>(() =>
-    initialWorkflowInputs(schema),
+    initialWorkflowInputs(inputSchemaForVersion(data, 'active')),
   );
+  const formId = useId();
   const [confirmed, setConfirmed] = useState(false);
   const [forceConfirmation, setForceConfirmation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -170,6 +203,7 @@ function WorkflowRunDialog({
   };
   const updateVersion = (nextVersionId: string) => {
     setVersionId(nextVersionId);
+    setInputs(initialWorkflowInputs(inputSchemaForVersion(data, nextVersionId)));
     setConfirmed(false);
     setSubmitError(null);
   };
@@ -244,20 +278,30 @@ function WorkflowRunDialog({
               </SelectGroup>
             </SelectContent>
           </Select>
-          {publishedVersions.length === 0 ? (
+          {!hasPublishedVersion ? (
             <p className="text-[10px] text-amber-600 dark:text-amber-400">
               No published version yet — publish a version before running.
             </p>
           ) : null}
         </div>
-        <WorkflowArgumentsForm
-          schema={schema}
-          submitLabel="Start run"
-          submitting={submitting}
-          testId="workflow-run-arguments"
-          onValuesChange={updateInputs}
-          onSubmit={submit}
-        />
+        <div className="flex flex-col gap-1.5">
+          <span className="font-medium text-xs">Inputs</span>
+          <WorkflowArgumentsForm
+            key={versionId}
+            formId={formId}
+            schema={schema}
+            submitting={submitting}
+            showSubmit={false}
+            testId="workflow-run-arguments"
+            onValuesChange={updateInputs}
+            onSubmit={submit}
+          />
+        </div>
+        {preflight.isPending ? (
+          <p className="text-[11px] text-muted-foreground" data-testid="workflow-preflight-loading">
+            Checking preflight…
+          </p>
+        ) : null}
         {preflight.data ? <PreflightPreview preflight={preflight.data} /> : null}
         {preflight.isError ? (
           <p className="text-[10px] text-muted-foreground">
@@ -286,6 +330,15 @@ function WorkflowRunDialog({
       <DialogFooter>
         <Button variant="ghost" onClick={() => onResolve?.(null)}>
           Cancel
+        </Button>
+        <Button
+          type="submit"
+          form={formId}
+          disabled={!hasPublishedVersion || submitting}
+          data-testid="workflow-run-arguments-submit"
+        >
+          {submitting ? <Spinner className="size-3.5" /> : null}
+          Start run
         </Button>
       </DialogFooter>
     </div>

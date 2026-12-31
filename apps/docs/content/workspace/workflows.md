@@ -12,7 +12,7 @@ The workspace Workflows area is a library and editor for durable workflow defini
 
 The library (`/o/:orgId/workflows`) has **Definitions** and **Runs** views, plus **Import** and **New workflow**. Definitions form a subflow tree: referenced workflows nest under parents with badges for active, draft, unpublished, or missing targets, a `cycle` tag, and `nested deeper` at depth 8. Search matches name, slug, description, and tags; the tag selector filters by tag; **Show archived** includes archived definitions. Deleting confirms and archives: the definition leaves the list, cannot start runs, and keeps runs and history. The **Runs** view has search, status/origin filters, sort, and an archived toggle.
 
-A definition page has a header with name, slug, version label, error count, and an `unsaved` badge while dirty. Actions are **Save draft**, **Publish**, **Run**, and **Delete**; tabs are **Graph**, **Runs**, and **Settings**. **New workflow** asks for a name, optional description, and **Starting point**: **Blank graph** (start and end joined by an edge) or a bundled/org template. **Import** accepts pasted or uploaded `harnesys.workflow` JSON.
+A definition page has a header with name, slug, version label, error count, and an `unsaved` badge while dirty. The header toolbar has icon-only **Save**/**Publish** and **Run** buttons plus a menu with **Delete**: the single save button shows **Save** while the graph has unsaved edits, **Publish** when a saved draft differs from the published version, and a disabled **Save** when the saved content is already published. Tabs are **Graph**, **Runs**, and **Settings**. **New workflow** asks for a name, optional description, and **Starting point**: **Blank graph** (start and end joined by an edge) or a bundled/org template. **Import** accepts pasted or uploaded `harnesys.workflow` JSON.
 
 ## Nodes and edges
 
@@ -32,7 +32,7 @@ Specs contain no schedules or event subscriptions. Settings states that triggers
 
 ## Running and inspecting
 
-**Run** lists **Active version (latest published)** and each published version (warning when none exist), an argument form from the input schema, and a preflight preview of estimated steps, agent calls, cost, scripts, and warnings. When preflight reports `confirmationRequired` (or is unavailable, since confirmation defaults to required), the user must check **I confirm this run with the selected version, agents and scripts.** before **Start run**. Success opens the run page.
+**Run** lists **Active version (latest published)** and each published version (warning and disabled **Start run** when none exist), editable **Inputs** from the selected version's input schema (free-form object inputs use a JSON field), and a **Preflight** preview of estimated steps, agent calls, cost, scripts, and warnings. When preflight reports `confirmationRequired` (or is unavailable, since confirmation defaults to required), the user must check **I confirm this run with the selected version, agents and scripts.** before **Start run** in the dialog footer. Success opens the run page.
 
 While a top-level run is active, the Graph tab mirrors step status on nodes from the run SSE stream. The status bar shows the active node; the view follows it until the user pans, then the active-node button resumes following. The **Runs** tab lists that workflow's runs with status, version, origin, time, duration, and cost.
 

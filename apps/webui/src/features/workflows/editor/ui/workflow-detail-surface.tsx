@@ -39,6 +39,7 @@ import {
   detailTabOf,
   mergeVersionFallback,
   resolveInitialSpec,
+  workflowSaveActionOf,
 } from './workflow-detail-helpers';
 import { type EditorSpecState, useWorkflowDetailMutations } from './workflow-detail-mutations';
 import { WorkflowGraphEditor } from './workflow-graph-editor';
@@ -174,6 +175,9 @@ export function WorkflowDetailSurface({
       void navigate(studioPath.workflowRun(orgId, workflowId, run.id));
     });
   };
+  const saveAction = workflowSaveActionOf(dirty, definition, draftVersionQuery.data);
+  const savePending = saveMutation.isPending;
+  const publishPending = publishMutation.isPending;
   const publish = () => {
     if (summary.errors > 0) {
       toast.add({
@@ -275,39 +279,52 @@ export function WorkflowDetailSurface({
             ],
           },
         ]}
+        actions={
+          <>
+            {saveAction === 'publish' ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title={publishPending ? 'Publishing…' : 'Publish'}
+                aria-label={publishPending ? 'Publishing…' : 'Publish'}
+                data-testid="workflow-publish"
+                className="text-muted-foreground"
+                disabled={publishPending}
+                onClick={publish}
+              >
+                <SendIcon />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title={savePending ? 'Saving…' : 'Save draft'}
+                aria-label={savePending ? 'Saving…' : 'Save draft'}
+                data-testid="workflow-save-draft"
+                className="text-muted-foreground"
+                disabled={saveAction === 'saved' || savePending}
+                onClick={() => saveMutation.mutate()}
+              >
+                <SaveIcon />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title="Run"
+              aria-label="Run"
+              data-testid="workflow-run"
+              className="text-muted-foreground"
+              onClick={runWorkflow}
+            >
+              <PlayIcon />
+            </Button>
+          </>
+        }
         menu={[
-          {
-            id: 'save-draft',
-            label: saveMutation.isPending ? 'Saving…' : 'Save draft',
-            icon: <SaveIcon />,
-            testId: 'workflow-save-draft',
-            section: 'primary',
-            toolbar: 'button',
-            variant: 'outline',
-            disabled: !dirty || saveMutation.isPending,
-            onClick: () => saveMutation.mutate(),
-          },
-          {
-            id: 'publish',
-            label: 'Publish',
-            icon: <SendIcon />,
-            testId: 'workflow-publish',
-            section: 'primary',
-            toolbar: 'button',
-            variant: 'outline',
-            disabled: publishMutation.isPending,
-            onClick: publish,
-          },
-          {
-            id: 'run',
-            label: 'Run',
-            icon: <PlayIcon />,
-            testId: 'workflow-run',
-            section: 'primary',
-            toolbar: 'button',
-            variant: 'default',
-            onClick: runWorkflow,
-          },
           {
             id: 'delete',
             label: 'Delete',

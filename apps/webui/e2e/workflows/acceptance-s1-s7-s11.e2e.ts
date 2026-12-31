@@ -47,13 +47,14 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     await inputs.fill(inputSchemaText());
     await expect(page.getByTestId('workflow-save-draft')).toBeEnabled();
     await page.getByTestId('workflow-save-draft').click();
-    await expect(page.getByTestId('workflow-save-draft')).toBeDisabled({ timeout: 15_000 });
+    await expect(page.getByTestId('workflow-publish')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('workflow-publish').click();
     await expect(page.getByTestId('workflow-publish-dialog')).toBeVisible();
     await page.getByTestId('workflow-publish-note').fill('Acceptance publish v1');
     await page.getByTestId('workflow-publish-confirm').click();
     await expect(page.getByTestId('workflow-publish-dialog')).toBeHidden();
+    await expect(page.getByTestId('workflow-save-draft')).toBeDisabled({ timeout: 15_000 });
     await expect(page.getByTestId('workflow-version-1')).toContainText('published', {
       timeout: 15_000,
     });
@@ -113,8 +114,10 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     await expect(overview).toContainText(/Validation \([1-9]/);
     await expect(overview).toContainText(/not reachable|unreachable/i);
 
-    await page.getByTestId('workflow-publish').click();
-    await expect(page.getByText('Fix validation errors before publishing')).toBeVisible();
+    await expect(page.getByTestId('workflow-publish')).toBeHidden();
+    await expect(page.getByTestId('workflow-save-draft')).toBeEnabled();
+    await page.getByTestId('workflow-save-draft').click();
+    await expect(page.getByText('Could not save draft')).toBeVisible();
     await expect(page.getByTestId('workflow-publish-dialog')).toBeHidden();
   });
 

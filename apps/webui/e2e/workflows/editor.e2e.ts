@@ -136,13 +136,14 @@ test.describe('Workflow editor', () => {
     await expect(page.getByTestId('workflow-node-start')).toContainText('Start here');
     await expect(page.getByTestId('workflow-save-draft')).toBeEnabled();
     await page.getByTestId('workflow-save-draft').click();
-    await expect(page.getByTestId('workflow-save-draft')).toBeDisabled({ timeout: 15_000 });
+    await expect(page.getByTestId('workflow-publish')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('workflow-publish').click();
     await expect(page.getByTestId('workflow-publish-dialog')).toBeVisible();
     await page.getByTestId('workflow-publish-note').fill('E2E published version');
     await page.getByTestId('workflow-publish-confirm').click();
     await expect(page.getByTestId('workflow-publish-dialog')).toBeHidden();
+    await expect(page.getByTestId('workflow-save-draft')).toBeDisabled({ timeout: 15_000 });
 
     await page.getByTestId('workflow-tab-settings').click();
     const version = page.getByTestId('workflow-version-1');
@@ -190,7 +191,7 @@ test.describe('Workflow editor', () => {
     await expect(page.getByTestId('workflow-node-each')).toContainText('Audit changed');
     await expect(page.getByTestId('workflow-save-draft')).toBeEnabled();
     await page.getByTestId('workflow-save-draft').click();
-    await expect(page.getByTestId('workflow-save-draft')).toBeDisabled({ timeout: 15_000 });
+    await expect(page.getByTestId('workflow-publish')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('workflow-publish').click();
     await expect(page.getByTestId('workflow-publish-dialog')).toBeVisible();

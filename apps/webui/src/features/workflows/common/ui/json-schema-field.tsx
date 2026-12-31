@@ -8,6 +8,7 @@ import {
   jsonSchemaDescription,
   jsonSchemaEffectiveFormSchema,
   jsonSchemaKind,
+  jsonSchemaObjectProperties,
   jsonSchemaTitle,
   resolvedJsonSchemaObject,
 } from '../model/json-schema-resolve';
@@ -38,6 +39,9 @@ export function JsonSchemaField(props: JsonSchemaFieldProps) {
   const formSchema = jsonSchemaEffectiveFormSchema(schema, root);
   const kind = jsonSchemaKind(formSchema, root);
   if (kind === 'object') {
+    if (depth > 0 && jsonSchemaObjectProperties(formSchema, root).length === 0) {
+      return <JsonSchemaJsonField {...props} depth={depth} />;
+    }
     return <JsonSchemaObjectField {...props} depth={depth} renderField={JsonSchemaField} />;
   }
   if (kind === 'array') {

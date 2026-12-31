@@ -72,7 +72,7 @@ export function JsonSchemaObjectField(props: JsonSchemaObjectFieldProps) {
   const body = (
     <div className="flex flex-col gap-3">
       {properties.length === 0 && depth === 0 ? (
-        <p className="text-muted-foreground text-xs">No fields.</p>
+        <p className="text-muted-foreground text-xs">No inputs required.</p>
       ) : null}
       {children}
       <JsonSchemaErrorList messages={messages} />

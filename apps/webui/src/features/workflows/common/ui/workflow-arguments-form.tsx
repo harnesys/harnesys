@@ -22,6 +22,7 @@ export interface WorkflowArgumentsFormProps {
   submitLabel?: string;
   submitTestId?: string;
   testId?: string;
+  formId?: string;
   idPrefix?: string;
   showSubmit?: boolean;
   onSubmit: (inputs: Record<string, unknown>) => void | Promise<void>;
@@ -37,6 +38,7 @@ export function WorkflowArgumentsForm({
   submitLabel = 'Run',
   submitTestId,
   testId = 'workflow-arguments-form',
+  formId,
   idPrefix,
   showSubmit = true,
   onSubmit,
@@ -85,6 +87,7 @@ export function WorkflowArgumentsForm({
   }
   return (
     <form
+      id={formId}
       className="flex min-w-0 flex-col gap-3"
       data-testid={testId}
       noValidate
