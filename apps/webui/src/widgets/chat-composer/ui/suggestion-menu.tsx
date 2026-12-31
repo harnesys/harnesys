@@ -108,7 +108,7 @@ export const SuggestionMenu = forwardRef<SuggestionMenuHandle, SuggestionMenuPro
     );
     return (
       <div
-        className="w-[30rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
+        className="w-fit max-w-[min(30rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
         data-testid="suggestion-menu"
       >
         <ul ref={listRef} className="max-h-56 overflow-y-auto py-1">
