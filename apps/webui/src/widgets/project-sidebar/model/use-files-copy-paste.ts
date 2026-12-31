@@ -17,6 +17,7 @@ import { joinProjectPath, projectDirname } from '@/shared/lib/project-path.ts';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { toast } from '@/shared/ui/toast';
 import { useExplorerHiddenStore } from './explorer-hidden.store';
+import { toastFileList } from './file-action-feedback';
 import { useFileSelectionStore } from './file-selection.store';
 import { filesClipboard, setFilesClipboard } from './files-clipboard.store';
 
@@ -66,7 +67,10 @@ function pasteInternalClipboard(qc: QueryClient, projectId: string, clipPaths: s
         projectId,
         result.copied.map((item) => ({ kind: 'create' as const, path: item.to })),
       );
-      toast.add({ title: `Pasted ${result.copied.length}` });
+      toastFileList(
+        'Pasted',
+        result.copied.map((item) => item.to),
+      );
     })
     .catch(toastPasteError);
 }
@@ -98,7 +102,10 @@ function pasteFromPasteboard(qc: QueryClient, projectId: string): void {
           projectId,
           result.imported.map((item) => ({ kind: 'create' as const, path: item.toRel })),
         );
-        toast.add({ title: `Pasted ${result.imported.length}` });
+        toastFileList(
+          'Pasted',
+          result.imported.map((item) => item.toRel),
+        );
       })
       .catch(toastPasteError);
   });
@@ -128,7 +135,7 @@ async function uploadPastedFiles(
       projectId,
       created.map((path) => ({ kind: 'create' as const, path })),
     );
-    toast.add({ title: `Pasted ${created.length}` });
+    toastFileList('Pasted', created);
   }
   if (skipped.length > 0) {
     toast.add({ title: 'Already exists', description: skipped.join(', ') });

@@ -7,6 +7,7 @@ import { invalidateGitQueries } from '@/shared/api/git';
 import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { toast } from '@/shared/ui/toast';
+import { confirmDeletePaths, toastFileList } from './file-action-feedback';
 import { useFileSelectionStore } from './file-selection.store';
 
 export function useFilesHotkey(projectId: string) {
@@ -36,23 +37,28 @@ export function useFilesHotkey(projectId: string) {
     if (roots.length === 0) {
       return;
     }
-    for (const path of roots) {
-      useIdeStore.getState().closeByEntity(projectId, 'file', path);
-    }
-    void Promise.all(roots.map((path) => deleteProjectFile(projectId, path)))
-      .then(() => {
-        invalidate();
-        refreshTreeAfterDelete(roots);
-        toast.add({ title: `Deleted ${roots.length}` });
-      })
-      .catch((err: unknown) => {
-        invalidate();
-        refreshTreeAfterDelete(roots);
-        toast.add({
-          title: 'Delete failed',
-          description: err instanceof Error ? err.message : 'Unknown error',
+    void (async () => {
+      if (!(await confirmDeletePaths(roots))) {
+        return;
+      }
+      for (const path of roots) {
+        useIdeStore.getState().closeByEntity(projectId, 'file', path);
+      }
+      await Promise.all(roots.map((path) => deleteProjectFile(projectId, path)))
+        .then(() => {
+          invalidate();
+          refreshTreeAfterDelete(roots);
+          toastFileList('Deleted', roots);
+        })
+        .catch((err: unknown) => {
+          invalidate();
+          refreshTreeAfterDelete(roots);
+          toast.add({
+            title: 'Delete failed',
+            description: err instanceof Error ? err.message : 'Unknown error',
+          });
         });
-      });
+    })();
   };
 
   useShortcut(

@@ -85,7 +85,10 @@ function ToastDescription({ className, ...props }: ToastPrimitive.Description.Pr
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn('text-muted-foreground text-sm', className)}
+      className={cn(
+        'max-h-40 overflow-y-auto whitespace-pre-line break-words text-muted-foreground text-sm',
+        className,
+      )}
       {...props}
     />
   );

@@ -104,7 +104,7 @@ function ProjectRoot({
     setMoveDrag(null);
     const items = buildMoveItems(drag.paths, '');
     if (items.length > 0) {
-      moveMutation.mutate(items);
+      moveMutation.moveFiles(items, { confirmReplace: true });
     }
   };
   const openAddRemote = () => {

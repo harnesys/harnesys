@@ -1,14 +1,25 @@
 import type { ProjectMoveItem } from '@harnesys/studio-shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { rememberProjectMoves, useIdeStore } from '@/features/ide';
-import { moveProjectFiles } from '@/shared/api/files';
+import { moveProjectFiles, projectEntryExists } from '@/shared/api/files';
 import { gitFileStatusQueryKey, gitStatusQueryKey } from '@/shared/api/git';
 import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { normalizeProjectPath, remapProjectPath } from '@/shared/lib/project-path.ts';
+import { alert } from '@/shared/services/overlay';
 import { toast } from '@/shared/ui/toast';
+
+export interface MoveFilesOptions {
+  confirmReplace?: boolean;
+}
+
+interface MoveFilesVariables {
+  items: ProjectMoveItem[];
+  overwrite?: boolean;
+}
 
 function migrateFileContentQueries(
   qc: ReturnType<typeof useQueryClient>,
@@ -69,13 +80,32 @@ function navigateIfFocusMoved(args: {
       : studioPath.diff(orgId, projectId, next);
   void navigate(to, { replace: true });
 }
+function describeConflicts(paths: string[]): string {
+  const shown = paths.slice(0, 3).join(', ');
+  return paths.length > 3 ? `${shown} and ${paths.length - 3} more` : shown;
+}
+
+async function confirmReplacement(conflicts: string[]): Promise<boolean> {
+  const multiple = conflicts.length > 1;
+  return alert.confirm({
+    title: multiple ? `Replace ${conflicts.length} existing items?` : 'Replace existing item?',
+    description: `${describeConflicts(conflicts)} already ${
+      multiple ? 'exist' : 'exists'
+    } at the destination. Replacing overwrites ${multiple ? 'them' : 'it'}.`,
+    confirmText: 'Replace',
+    variant: 'destructive',
+    testId: 'files-replace-dialog',
+  });
+}
+
 export function useMoveProjectFiles(projectId: string, worktreeId?: string) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const orgId = useOrgId();
   const location = useLocation();
-  return useMutation({
-    mutationFn: (items: ProjectMoveItem[]) => moveProjectFiles(projectId, items, worktreeId),
+  const mutation = useMutation({
+    mutationFn: ({ items, overwrite }: MoveFilesVariables) =>
+      moveProjectFiles(projectId, items, worktreeId, overwrite),
     onSuccess: (result) => {
       const moved = result.moved;
       if (!worktreeId) {
@@ -112,4 +142,35 @@ export function useMoveProjectFiles(projectId: string, worktreeId?: string) {
       });
     },
   });
+  const { mutate } = mutation;
+  const moveFiles = useCallback(
+    (items: ProjectMoveItem[], options?: MoveFilesOptions) => {
+      if (!options?.confirmReplace) {
+        mutate({ items });
+        return;
+      }
+      void (async () => {
+        let conflicts: string[];
+        try {
+          const exists = await Promise.all(
+            items.map((item) => projectEntryExists(projectId, item.to, worktreeId)),
+          );
+          conflicts = items.filter((_item, index) => exists[index]).map((item) => item.to);
+        } catch {
+          mutate({ items });
+          return;
+        }
+        if (conflicts.length === 0) {
+          mutate({ items });
+          return;
+        }
+        if (!(await confirmReplacement(conflicts))) {
+          return;
+        }
+        mutate({ items, overwrite: true });
+      })();
+    },
+    [mutate, projectId, worktreeId],
+  );
+  return { ...mutation, moveFiles };
 }

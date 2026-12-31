@@ -217,7 +217,7 @@ export function WorktreeSection({
     setMoveDrag(null);
     const moved = buildMoveItems(drag.paths, '');
     if (moved.length > 0) {
-      moveFiles(moved);
+      moveFiles(moved, { confirmReplace: true });
     }
   };
   const rowHandlers = useMemo<FileTreeRowHandlers>(

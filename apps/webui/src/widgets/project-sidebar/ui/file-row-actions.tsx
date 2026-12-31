@@ -25,6 +25,7 @@ import { openSemanticSearchDialog } from '@/features/semantic-search';
 import { useGitActions, useGitDiscard, useOpenGitDiff } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { shortcutLabel } from '@/shared/config/shortcuts';
+import { projectDirname } from '@/shared/lib/project-path.ts';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -81,10 +82,11 @@ export function FileRowMenuItems({
   const { discard, isPending: discardPending } = useGitDiscard(scope);
   const openDiff = useOpenGitDiff();
   const showGitActions = Boolean(gitEnabled && gitStatus && gitStatus !== 'ignored');
+  const createParent = isDir ? fullPath : projectDirname(fullPath);
   const templateItems = viewerCreates.map((template) => (
     <DropdownMenuItem
       key={template.viewerId}
-      onClick={() => start('file', fullPath, projectId, template)}
+      onClick={() => start('file', createParent, projectId, template)}
     >
       {template.icon === undefined ? (
         <FileIcon className="size-3.5" />
@@ -123,16 +125,16 @@ export function FileRowMenuItems({
             Check with Content guard
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem onClick={() => onStartCreate('file', createParent)}>
+          <FileIcon className="size-3.5" />
+          New file
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onStartCreate('dir', createParent)}>
+          <FolderIcon className="size-3.5" />
+          New folder
+        </DropdownMenuItem>
         {isDir ? (
           <>
-            <DropdownMenuItem onClick={() => onStartCreate('file', fullPath)}>
-              <FileIcon className="size-3.5" />
-              New file
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onStartCreate('dir', fullPath)}>
-              <FolderIcon className="size-3.5" />
-              New folder
-            </DropdownMenuItem>
             {!worktreeId ? (
               <>
                 <DropdownMenuSeparator />
@@ -177,10 +179,10 @@ export function FileRowMenuItems({
                 </DropdownMenuItem>
               </>
             ) : null}
-            {templateItems.length > 0 ? <DropdownMenuSeparator /> : null}
-            {templateItems}
           </>
         ) : null}
+        {templateItems.length > 0 ? <DropdownMenuSeparator /> : null}
+        {templateItems}
       </DropdownMenuGroup>
       {showGitActions && gitStatus ? (
         <>

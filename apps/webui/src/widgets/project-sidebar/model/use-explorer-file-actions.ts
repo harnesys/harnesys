@@ -13,6 +13,7 @@ import { gitFileStatusQueryKey } from '@/shared/api/git';
 import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { toast } from '@/shared/ui/toast';
 import type { ExplorerCreateDraft, ViewerCreateTemplate } from './explorer-draft.store';
+import { confirmDeletePaths, toastFileList } from './file-action-feedback';
 import { fetchViewerTemplate } from './viewer-creates';
 
 export function useExplorerFileActions({
@@ -31,7 +32,7 @@ export function useExplorerFileActions({
   const openFile = useOpenFile();
   const qc = useQueryClient();
   const moveMutation = useMoveProjectFiles(projectId);
-  const moveFiles = moveMutation.mutate;
+  const moveFiles = moveMutation.moveFiles;
   const invalidateGitStatus = useCallback(() => {
     void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
     void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'status'] });
@@ -65,6 +66,7 @@ export function useExplorerFileActions({
     onSuccess: (_data, path) => {
       void refreshSourceTreeChanges(qc, projectId, [{ kind: 'delete', path }]);
       invalidateGitStatus();
+      toastFileList('Deleted', [path]);
     },
   });
   const createFile = createMutation.mutate;
@@ -114,8 +116,13 @@ export function useExplorerFileActions({
   );
   const handleDelete = useCallback(
     (path: string) => {
-      deleteFile(path);
-      useIdeStore.getState().closeByEntity(projectId, 'file', path);
+      void (async () => {
+        if (!(await confirmDeletePaths([path]))) {
+          return;
+        }
+        deleteFile(path);
+        useIdeStore.getState().closeByEntity(projectId, 'file', path);
+      })();
     },
     [deleteFile, projectId],
   );
@@ -125,7 +132,7 @@ export function useExplorerFileActions({
       if (items.length === 0 || !canDropInto(paths, targetDir)) {
         return;
       }
-      moveFiles(items);
+      moveFiles(items, { confirmReplace: true });
     },
     [moveFiles],
   );

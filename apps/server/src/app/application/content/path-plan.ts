@@ -27,33 +27,48 @@ export interface PlanRelMovesInput {
   sourceId: string;
   items: ContentMoveItem[];
   worktreeId?: string;
+  overwrite?: boolean;
+}
+
+function validateRelMove(
+  verb: 'move' | 'copy',
+  fromRel: string,
+  toRel: string,
+  destinations: Set<string>,
+  overwrite: boolean,
+): void {
+  if (!fromRel || !toRel) {
+    throw new ValidationException('from and to are required');
+  }
+  if (fromRel === toRel) {
+    throw new ValidationException(`source and destination are the same: ${fromRel}`);
+  }
+  if (isInsideRel(fromRel, toRel)) {
+    throw new ConflictException(`cannot ${verb} ${fromRel} into itself`);
+  }
+  if (overwrite && isInsideRel(toRel, fromRel)) {
+    throw new ConflictException(`cannot replace a parent of ${fromRel}: ${toRel}`);
+  }
+  if (destinations.has(toRel)) {
+    throw new ConflictException(`duplicate destination: ${toRel}`);
+  }
+  destinations.add(toRel);
 }
 
 export async function planRelMoves(input: PlanRelMovesInput): Promise<ResolvedRelMove[]> {
   const { verb, port, orgId, sourceId, items } = input;
   const worktreeId = input.worktreeId;
+  const overwrite = verb === 'move' && input.overwrite === true;
   const moves: ResolvedRelMove[] = [];
   const destinations = new Set<string>();
   for (const item of items) {
     const fromRel = normalizeRel(item.from);
     const toRel = normalizeRel(item.to);
-    if (!fromRel || !toRel) {
-      throw new ValidationException('from and to are required');
-    }
-    if (fromRel === toRel) {
-      throw new ValidationException(`source and destination are the same: ${fromRel}`);
-    }
-    if (isInsideRel(fromRel, toRel)) {
-      throw new ConflictException(`cannot ${verb} ${fromRel} into itself`);
-    }
-    if (destinations.has(toRel)) {
-      throw new ConflictException(`duplicate destination: ${toRel}`);
-    }
-    destinations.add(toRel);
+    validateRelMove(verb, fromRel, toRel, destinations, overwrite);
     if (!(await hasPath(port, orgId, sourceId, fromRel, worktreeId))) {
       throw new ContentNotFoundException(fromRel);
     }
-    if (await hasPath(port, orgId, sourceId, toRel, worktreeId)) {
+    if (!overwrite && (await hasPath(port, orgId, sourceId, toRel, worktreeId))) {
       throw new ContentAlreadyExistsException(toRel);
     }
     moves.push({ fromRel, toRel });

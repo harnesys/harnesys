@@ -112,11 +112,16 @@ export async function moveProjectFiles(
   projectId: string,
   items: ProjectMoveItem[],
   worktreeId?: string,
+  overwrite?: boolean,
 ): Promise<ProjectMoveResult> {
   const orgId = requireOrgId();
   return apiJson<ProjectMoveResult>(`${contentBase(orgId, projectId)}/move`, {
     method: 'POST',
-    body: JSON.stringify({ items, ...(worktreeId ? { worktreeId } : {}) }),
+    body: JSON.stringify({
+      items,
+      ...(worktreeId ? { worktreeId } : {}),
+      ...(overwrite ? { overwrite: true } : {}),
+    }),
   });
 }
 

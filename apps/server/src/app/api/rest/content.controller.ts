@@ -179,6 +179,7 @@ export class ContentController {
       sourceId,
       items: body.items,
       worktreeId: body.worktreeId,
+      overwrite: body.overwrite,
     });
   }
 

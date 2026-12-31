@@ -84,6 +84,7 @@ export type ContentMoveItem = z.infer<typeof ContentMoveItemSchema>;
 export const ContentMoveBodySchema = z.object({
   items: z.array(ContentMoveItemSchema).min(1).max(500),
   worktreeId: ContentWorktreeIdSchema.optional(),
+  overwrite: z.boolean().optional(),
 });
 export type ContentMoveBody = z.infer<typeof ContentMoveBodySchema>;
 

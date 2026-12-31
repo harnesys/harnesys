@@ -186,7 +186,7 @@ export function ExplorerContent({
     });
   const { handleRootDrop, handleRootDragOver } = useRootDragDrop({
     projectId,
-    mutate: moveFiles,
+    mutate: (items) => moveFiles(items, { confirmReplace: true }),
   });
   const activateProject = useCallback(() => {
     setScope(projectId, null);

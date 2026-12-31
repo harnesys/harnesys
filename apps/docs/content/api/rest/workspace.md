@@ -98,7 +98,7 @@ Content routes are under `/orgs/:orgId/sources/:sourceId/content` and operate on
 | PUT | `.../content/write` | Query `path`, `worktreeId?`; body `{ content, encoding? }` (default `utf-8`); optional `If-Match` header | `{ path, etag }` |
 | POST | `.../content/mkdir` | `{ path, worktreeId? }` | `204` |
 | DELETE | `.../content/remove` | Query `path`, `worktreeId?` | `204` |
-| POST | `.../content/move` | `{ items: [{ from, to }] (1–500), worktreeId? }` | `{ moved: [{ from, to }] }` |
+| POST | `.../content/move` | `{ items: [{ from, to }] (1–500), worktreeId?, overwrite? }`; `overwrite: true` replaces existing destinations and restores them if the batch fails | `{ moved: [{ from, to }] }` |
 | POST | `.../content/copy` | Same shape as move | `{ copied: [{ from, to }] }` |
 | POST | `.../content/import` | `{ items: [{ fromAbs, toRel }] (1–500), worktreeId? }` | `{ imported: [{ fromAbs, toRel }] }` |
 | GET | `.../content/stat` | Query `path`, `worktreeId?` | `{ path, type, size, mtime, etag }` |

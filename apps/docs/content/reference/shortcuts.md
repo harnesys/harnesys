@@ -39,7 +39,7 @@ Shortcut registration rules (`useShortcut`): handlers default to `allowInEditabl
 | Find in files | `⇧⌘F` | `Ctrl+Shift+F` | Project focused; searches selected directory or selected project/source |
 | Replace in files | `⇧⌘R` | `Ctrl+Shift+R` | Opens Replace in Files for the same target |
 | Stage selected files | `⌥⌘A` | `Ctrl+Alt+A` | Explorer file selection active and not scoped to a worktree |
-| Delete selected files | `⌘⌫` | `Ctrl+Backspace` | Explorer file selection active and not worktree-scoped; closes affected tabs, confirms via delete API, shows `Deleted N` toast |
+| Delete selected files | `⌘⌫` | `Ctrl+Backspace` | Explorer file selection active and not worktree-scoped; confirms the deletion, closes affected tabs, and toasts the deleted paths |
 | Copy selected files | `⌘C` | `Ctrl+C` | Explorer selection active; stores project/path clipboard without preventing native copy |
 | Paste files | `⌘V` | `Ctrl+V` | Explorer selection active; pastes internal project clipboard, desktop pasteboard paths (`pasteboard_paths`), or browser-pasted files |
 | Create inline item | — | — | `Enter` submits, `Escape` cancels inline create inputs in the sidebar |

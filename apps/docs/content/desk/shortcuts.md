@@ -51,7 +51,7 @@ File shortcuts apply when the Sources explorer has an active file selection for 
 | Find in files | `⇧⌘F` | `Ctrl+Shift+F` | Opens **Find in Files** scoped to the focused project, or to the selected folder when files are selected. Does nothing if there is no project context. |
 | Replace in files | `⇧⌘R` | `Ctrl+Shift+R` | Opens **Replace in Files** with the same scope resolution. |
 | Stage selected files | `⌥⌘A` | `Ctrl+Alt+A` | Stages the selected paths in the Sources explorer when the file selection is active (not scoped to a worktree). |
-| Delete selected files | `⌘⌫` | `Ctrl+Backspace` | Deletes the selected file/folder roots from the project and closes affected tabs. Only when the file selection is active. |
+| Delete selected files | `⌘⌫` | `Ctrl+Backspace` | Asks for confirmation, deletes the selected file/folder roots from the project, and closes affected tabs. Only when the file selection is active. |
 | Copy selected files | `⌘C` | `Ctrl+C` | Copies selected paths into the internal file clipboard; the event is not consumed so the system clipboard also receives the normal copy. Only when the file selection is active. |
 | Paste files | `⌘V` | `Ctrl+V` | Pastes internal clipboard files within the same project, or pastes from the system pasteboard in the desktop app. Only when the file selection is active. |
 

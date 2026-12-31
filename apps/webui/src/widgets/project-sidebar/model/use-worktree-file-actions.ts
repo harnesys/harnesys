@@ -11,6 +11,7 @@ import {
 import { createProjectFile, deleteProjectFile } from '@/shared/api/files';
 import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { toast } from '@/shared/ui/toast';
+import { confirmDeletePaths, toastFileList } from './file-action-feedback';
 
 export interface WorktreeDraft {
   kind: 'file' | 'dir';
@@ -35,7 +36,7 @@ export function useWorktreeFileActions({
   const openFile = useOpenFile();
   const qc = useQueryClient();
   const moveMutation = useMoveProjectFiles(projectId, worktreeId);
-  const moveFiles = moveMutation.mutate;
+  const moveFiles = moveMutation.moveFiles;
   const finishCreate = useCallback(
     (name: string) => {
       if (!draft || !name.trim()) {
@@ -71,17 +72,25 @@ export function useWorktreeFileActions({
   );
   const handleDelete = useCallback(
     (path: string) => {
-      useIdeStore.getState().closeByEntity(projectId, 'file', path, worktreeId);
-      deleteProjectFile(projectId, path, worktreeId)
-        .then(() =>
-          refreshSourceTreeChanges(qc, projectId, [{ kind: 'delete', path }], { worktreeId }),
-        )
-        .catch((error: unknown) => {
-          toast.add({
-            title: 'Delete failed',
-            description: error instanceof Error ? error.message : undefined,
+      void (async () => {
+        if (!(await confirmDeletePaths([path]))) {
+          return;
+        }
+        useIdeStore.getState().closeByEntity(projectId, 'file', path, worktreeId);
+        deleteProjectFile(projectId, path, worktreeId)
+          .then(() => {
+            void refreshSourceTreeChanges(qc, projectId, [{ kind: 'delete', path }], {
+              worktreeId,
+            });
+            toastFileList('Deleted', [path]);
+          })
+          .catch((error: unknown) => {
+            toast.add({
+              title: 'Delete failed',
+              description: error instanceof Error ? error.message : undefined,
+            });
           });
-        });
+      })();
     },
     [projectId, worktreeId, qc],
   );
@@ -106,7 +115,7 @@ export function useWorktreeFileActions({
       if (items.length === 0 || !canDropInto(paths, targetDir)) {
         return;
       }
-      moveFiles(items);
+      moveFiles(items, { confirmReplace: true });
     },
     [moveFiles],
   );
