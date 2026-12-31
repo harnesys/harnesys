@@ -5,11 +5,14 @@ import { type ReactNode, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { deletePrompt, promptsQuery } from '@/shared/api';
 import { insertIntoComposer } from '@/shared/lib/composer-insert';
-import { cn } from '@/shared/lib/utils';
 import { alert } from '@/shared/services/overlay';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import { CategoryLandingList, CategoryLandingSectionLabel } from '@/shared/ui/category-landing';
+import {
+  CategoryLandingList,
+  CategoryLandingListItem,
+  CategoryLandingSectionLabel,
+} from '@/shared/ui/category-landing';
 import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
 import { openPromptEditor } from './prompt-editor-dialog';
@@ -139,81 +142,72 @@ function PromptListItem({
   const showControls =
     prompt.origin.kind === 'custom' && (prompt.canEdit || prompt.canDelete) && !deleting;
   return (
-    <li className="group relative">
-      <button
-        type="button"
-        data-testid={`prompt-list-item-${prompt.id}`}
-        onClick={onInsert}
-        className={cn(
-          'flex w-full items-start gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:border-border/70 hover:bg-background/60 focus-visible:border-live/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15',
-          showControls ? 'pr-16' : '',
-        )}
-      >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground [&_svg]:size-3.5">
-          <ScrollTextIcon />
+    <CategoryLandingListItem
+      icon={<ScrollTextIcon />}
+      data-testid={`prompt-list-item-${prompt.id}`}
+      onClick={onInsert}
+      title={
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 truncate">{prompt.name}</span>
+          {pluginName ? (
+            <Badge
+              variant="outline"
+              className="h-4 max-w-28 shrink-0 px-1 font-mono text-[9px]"
+              title={`Plugin: ${pluginName}`}
+            >
+              <span className="truncate">{pluginName}</span>
+            </Badge>
+          ) : null}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-sm leading-4">{prompt.name}</span>
-            {pluginName ? (
-              <Badge
-                variant="outline"
-                className="h-4 max-w-28 shrink-0 px-1 font-mono text-[9px]"
-                title={`Plugin: ${pluginName}`}
+      }
+      subtitle={prompt.summary}
+      actions={
+        showControls ? (
+          <>
+            {prompt.canEdit ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Edit ${prompt.name}`}
+                data-testid={`prompt-list-edit-${prompt.id}`}
+                onClick={onEdit}
               >
-                <span className="truncate">{pluginName}</span>
-              </Badge>
+                <PencilIcon />
+              </Button>
             ) : null}
-          </span>
-          <span className="block truncate font-mono text-[11px] text-muted-foreground leading-4">
-            {prompt.summary}
-          </span>
-          {prompt.skills.length > 0 ? (
-            <span className="mt-1 flex flex-wrap gap-1">
-              {prompt.skills.map((skill) => (
-                <Badge
-                  key={skill}
-                  variant="secondary"
-                  className="h-4 gap-1 px-1.5 py-0 font-normal text-[10px]"
-                  aria-label={`Skill ${skill}`}
-                >
-                  <ZapIcon className="size-2.5" />
-                  {skill}
-                </Badge>
-              ))}
-            </span>
-          ) : null}
+            {prompt.canDelete ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Delete ${prompt.name}`}
+                data-testid={`prompt-list-delete-${prompt.id}`}
+                disabled={deleting}
+                onClick={onDelete}
+              >
+                <Trash2Icon />
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {prompt.skills.length > 0 ? (
+        <span className="mt-1 flex flex-wrap gap-1">
+          {prompt.skills.map((skill) => (
+            <Badge
+              key={skill}
+              variant="secondary"
+              className="h-4 gap-1 px-1.5 py-0 font-normal text-[10px]"
+              aria-label={`Skill ${skill}`}
+            >
+              <ZapIcon className="size-2.5" />
+              {skill}
+            </Badge>
+          ))}
         </span>
-      </button>
-      {showControls ? (
-        <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-          {prompt.canEdit ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Edit ${prompt.name}`}
-              data-testid={`prompt-list-edit-${prompt.id}`}
-              onClick={onEdit}
-            >
-              <PencilIcon />
-            </Button>
-          ) : null}
-          {prompt.canDelete ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Delete ${prompt.name}`}
-              data-testid={`prompt-list-delete-${prompt.id}`}
-              disabled={deleting}
-              onClick={onDelete}
-            >
-              <Trash2Icon />
-            </Button>
-          ) : null}
-        </div>
       ) : null}
-    </li>
+    </CategoryLandingListItem>
   );
 }

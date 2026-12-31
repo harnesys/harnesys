@@ -82,7 +82,7 @@ export function CategoryLandingSectionLabel({
   );
 }
 const LANDING_ROW_CLASS =
-  'group flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15';
+  'group flex w-full items-start gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:bg-card/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15';
 const LANDING_ROW_ICON_CLASS =
   'flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground transition-colors [&_svg]:size-3.5 group-hover:bg-[color-mix(in_oklab,var(--live)_14%,transparent)] group-hover:text-live';
 interface ActionCardProps {
@@ -111,28 +111,53 @@ export function CategoryLandingList({ children }: { children: ReactNode }) {
 }
 interface ListItemProps {
   icon: ReactNode;
-  title: string;
-  subtitle: string;
+  title: ReactNode;
+  subtitle?: ReactNode;
   status?: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+  'data-testid'?: string;
   onClick: () => void;
 }
-export function CategoryLandingListItem({ icon, title, subtitle, status, onClick }: ListItemProps) {
+export function CategoryLandingListItem({
+  icon,
+  title,
+  subtitle,
+  status,
+  children,
+  actions,
+  'data-testid': testId,
+  onClick,
+}: ListItemProps) {
   return (
-    <li>
-      <button type="button" onClick={onClick} className={LANDING_ROW_CLASS}>
+    <li className="group relative">
+      <button
+        type="button"
+        onClick={onClick}
+        data-testid={testId}
+        className={cn(LANDING_ROW_CLASS, actions ? 'pr-14' : null)}
+      >
         <span className={LANDING_ROW_ICON_CLASS}>{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm leading-4 transition-colors group-hover:text-live">
             {title}
           </span>
-          <span className="block truncate font-mono text-[11px] text-muted-foreground leading-4">
-            {subtitle}
-          </span>
+          {subtitle ? (
+            <span className="block truncate font-mono text-[11px] text-muted-foreground leading-4">
+              {subtitle}
+            </span>
+          ) : null}
+          {children}
         </span>
         {status ? (
           <span className="shrink-0 font-mono text-[10px] leading-none">{status}</span>
         ) : null}
       </button>
+      {actions ? (
+        <div className="absolute top-1 right-1.5 flex items-center gap-0.5 text-muted-foreground opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          {actions}
+        </div>
+      ) : null}
     </li>
   );
 }
