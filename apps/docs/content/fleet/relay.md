@@ -57,6 +57,22 @@ Joining a worker to a relay is a three-value exchange: **relay URL**, **organiza
 4. The relay normalizes the code to uppercase, verifies the invite is active and unused, enforces a unique node name, inserts the node with role `worker`, marks the invite used, and returns `{ nodeId, token, ticketKey, orgId, orgName, description }`.
 5. The worker stores the identity in `nodes/<orgId>.json` (mode `0600`) and the machine org entry (role `worker`, relay URL), sets it active, and returns the worker role. The desk then shows the relay link page.
 
+```mermaid
+sequenceDiagram
+  participant RelayUI as Relay UI or CLI
+  participant Relay as Relay host
+  participant Worker as Worker host
+  RelayUI->>Relay: Invite worker
+  Relay-->>RelayUI: One-time invite code and join card
+  RelayUI->>Worker: Open Join with invite and enter relay URL, org id, code and machine name
+  Worker->>Relay: POST /api/fleet/enroll with X-Org-Id, code, nodeName and nodeId
+  Relay->>Relay: Verify invite and unique name, insert worker node, mark invite used
+  Relay-->>Worker: nodeId, token, ticketKey, orgId, orgName and description
+  Worker->>Worker: Store nodes/orgId.json with mode 0600 and worker machine org entry
+  Worker-->>RelayUI: Relay link page
+  Worker->>Relay: Authenticated fleet connection and heartbeats
+```
+
 The worker connects to the relay over its authenticated fleet connection and sends heartbeats. The relay lists it under **Settings → Hosts** and **Settings → Execution**. No SSH connection is required for an invited worker; an SSH connection can be attached later if you want to manage its service, read logs, or uninstall it.
 
 An SSH host can also be provisioned into a worker; that flow also opens an optional reverse tunnel and migrates SSH sources. It is described in [Fleet and workers](/fleet/fleet/#provision-over-ssh).

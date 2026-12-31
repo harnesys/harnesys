@@ -22,6 +22,31 @@ A fire has exactly one target kind:
 | Notification | Sends to a notification channel (`inbox`, `telegram`, `email`, `webhook`) with no agent run. Offered for every trigger kind in the WebUI and accepted by `automation_create`/`automation_update` for any trigger kind. |
 | Workflow | Starts a workflow run with resolved arguments; no agent run in this chat. See [Workflows](/automation/workflows/). |
 
+```mermaid
+flowchart TD
+  A["Trigger event arrives"] --> B{"Instance exists, matches add-on, enabled and not archived?"}
+  B -->|"no"| Refused["Refused: not_found, permission_denied, archived or disabled"]
+  B -->|"yes"| C{"Duplicate runKey?"}
+  C -->|"yes"| Dup["Refused: dedup"]
+  C -->|"no"| D{"Suppressed: archived thread, limits or once already fired?"}
+  D -->|"yes"| Sup["Journal suppressed with reason"]
+  D -->|"no"| G{"Content guard trigger_event blocks?"}
+  G -->|"yes"| SupG["Journal suppressed: content_guard"]
+  G -->|"no"| T{"Target kind"}
+  T -->|"notification"| N["Deliver to notification channel"]
+  T -->|"workflow"| W["Start workflow run"]
+  T -->|"script"| S["Run pre/post script job on host"]
+  T -->|"thread"| P["Resolve target and run optional pre script or gates"]
+  P -->|"blocked or unmatched gate"| SupP["Journal suppressed"]
+  P -->|"agent mode never or conditional"| J["Run detached script job"]
+  P -->|"agent mode always"| Ag["Dispatch agent run in target thread"]
+  N --> Out["Record fire outcome in journal"]
+  W --> Out
+  S --> Out
+  J --> Out
+  Ag --> Out
+```
+
 Every instance stores a label, kind config, target, optional instructions, optional pre/post scripts, `enabled`, and `once`. Config is validated against the kind's `configFields`, defaults are filled in, and errors read `config rejected: <path>: <reason>`. Kinds that declare a `connection` cannot be created until that account is connected on the add-on page. A one-shot instance (`once: true`) archives itself after the first accepted fire; suppressed fires do not consume it.
 
 In the WebUI, the **Automations** section in the sidebar lists instances grouped by kind. **New automation** opens the kind picker and then the configuration dialog; **Configure** on an automation page reopens it. The same subscription instances also appear under **Settings → Notifications → Subscriptions**, where **New subscription** opens the platform subscription form. Agents use the `automations` pack: the unified flat `automation` tool (`action`: `kind_list`, `list`, `get`, `create`, `update`, `invoke`, `set_enabled`, `archive`, `unarchive`, `delete`, `events`, `fires`, `script_runs`, `script_test`) or the equivalent standalone tools `automation_kind_list`, `automation_list`, `automation_get`, `automation_create` (single or `items` batch of 1–20), `automation_update`, `automation_action`, `automation_lifecycle`, `automation_logs`, and `automation_script_test`; both formats remain supported and forward to the same handlers. The unified tool's schema keeps the full structure and enums but strips field descriptions; its description is a compact action/fields cheat sheet and the `automations` skill `references/tool-reference.md` carries field meanings, nested object forms (`workspace`, `scripts`, `script`, `gate`, `recipient`, `args`), enums and limits. Creating with a `clientKey` is retry-safe and returns the stored instance with `deduplicated: true`.

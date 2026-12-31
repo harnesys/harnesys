@@ -33,6 +33,23 @@ The send pipeline (`SendThreadRunUseCase` → `SendThreadMessageUseCase`):
 5. Drains the thread queue. If a run was started, returns `{ status: 'queued', runId, threadId }`; if a run is active, returns `{ status: 'stored', reason: 'deferred', threadSeq }` (and the message is in the queue); if placement/capacity keeps the run waiting, returns `{ status: 'waiting', runId, threadId, waitingForProfileId }`.
 6. Records an audit `run_requested` row, publishes `platform:runs:started`, and applies derived title for a chat thread still named **New chat**.
 
+```mermaid
+flowchart TD
+  A["Send message request"] --> B["Authorize and check issue run gate"]
+  B --> C["Resolve responders"]
+  C -->|"no responder"| D["Store message only: stored / no_responder"]
+  C -->|"group thread"| E["Store message once and queue addressed agents"]
+  C -->|"single agent"| F["Validate agent, skills, attachments, workspace and budget"]
+  F --> G{"Placement and capacity available?"}
+  G -->|"no"| H["Waiting run: stored in the placement queue"]
+  G -->|"yes"| I{"Thread has an active run?"}
+  I -->|"yes"| J["Conflict: the desk reconciles or queues the message"]
+  I -->|"no"| K["Create run: queued"]
+  E --> L{"Thread has an active run?"}
+  L -->|"yes"| M["Queued message: stored / deferred"]
+  L -->|"no"| K
+```
+
 The desk sends messages optimistically: a local `user` event with the `clientEventId` is appended immediately, then the accepted `threadSeq` is attached and any queued copy is removed when the stored user event arrives. A 409 conflict whose body carries `runId` or `pendingAskId` reconciles the local state (adopting the existing run, or dropping the optimistic message when the thread has a pending ask); otherwise the send falls back to the queue; if that also fails the optimistic event is replaced by an error event and the composer reports "Could not send".
 
 Editing a user message (`edit`), reloading/retrying it, or deleting it uses the thread event endpoints: a user event delete **truncates the thread from that `threadSeq` onward** and returns `{ kind: 'truncated', fromThreadSeq, summary, cursor }`; deleting an error/`run.failed` event removes only that event and returns `{ kind: 'removed', threadSeq, summary, cursor }`. Only user and error events can be deleted. The client aborts any active local run before deleting a user message, clears reply targets, and applies the deletion range to its cached log.

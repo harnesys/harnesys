@@ -45,6 +45,22 @@ What a pass does, in order:
 7. After all agents, backfills missing embeddings for every agent that has the `semantic-memory` pack when its index stats show missing, stale, or failed vectors and a model name is resolvable. Backfill failures are logged and do not fail the pass.
 8. Saves `lastCrawlAt` and a summary string such as the pass totals; per-agent failures are reported as `status: "failed"` rows with the error while other agents continue.
 
+```mermaid
+flowchart TD
+  Start["Scheduled tick or Run now"] --> Purge["Purge archived facts older than 7 days and expired retrieval logs"]
+  Purge --> Select["Select crawlable agents"]
+  Select --> Each["For each agent"]
+  Each --> Consolidate["Consolidate pending thread events into long facts and advance the cursor"]
+  Consolidate --> Reflect{"Reflect due and session facts exist?"}
+  Reflect -->|"yes"| ReflectRun["Write reflected long facts from session facts, episodic hits and long facts"]
+  Reflect -->|"no"| Promote{"Promote enabled?"}
+  ReflectRun --> Promote
+  Promote -->|"yes"| Triage["Triage candidates with the decision model and queue promoted facts"]
+  Promote -->|"no"| Backfill
+  Triage --> Backfill["After all agents: backfill missing embeddings"]
+  Backfill --> Save["Save last crawl time and summary"]
+```
+
 The overview table lists every non-delegate agent with **In pass** / **Out**, chips for **Consolidate**, **Promote ≥N**, and **Reflect**, **Steps** (long / session fact counts), **Pending** promotions, and **Last triage** time. **In pass** requires the `semantic-memory` pack and `consolidate: true`; the chips reflect the effective policy defaults for agents that are out of the pass.
 
 ## Decision model and triage

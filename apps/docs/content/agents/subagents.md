@@ -20,6 +20,15 @@ Subagents are organizations of two mechanisms:
 - **Handoff (`agents_handoff`).** Passes the current thread to another top-level agent: the current speaker changes, the origin stays, history is preserved, and the target runs with its own stored budget while counters continue. Handoff is not delegation; it transfers ownership of the conversation. It only accepts top-level agents (a delegate is refused with "Handoff passes the thread only between top-level agents; run a delegate with `agents_spawn`"), cannot target the current speaker, and refuses a target with no configured model. On the graph, the default ReAct graph routes `$state.handoffAgentId` to `control:handoff` and then ends.
 - **Agents created by tools.** `agents_create` action `agent` creates a top-level agent; action `subagent` creates a delegate under the caller. Both run on the host runtime only; placed/fleet runs return an actionable error. `agents_list` lists top-level agents and the caller's own subagents; scope `all` also exposes other agents' subagents.
 
+```mermaid
+flowchart LR
+  Parent["Parent thread"] -->|"agents_spawn spawn"| Child["Hidden child thread and child run"]
+  Child -->|"settle report as steering message"| Parent
+  Parent -->|"control:spawn or map"| Background["Background child run in the same thread"]
+  Background -->|"settle report wakes the parent"| Parent
+  Parent -->|"agents_handoff"| Next["Another top-level agent in the same thread and run"]
+```
+
 ## Subagents vs group threads
 
 A subagent is not a thread member. Group threads host several actor members in one shared conversation with mention/responder settings; subagents live in separate hidden child threads and return results as messages. A parent can have multiple subagents running at once; each has its own thread id. To change who speaks in a shared thread, use thread members; to delegate scoped work, use subagents. See [Threads](/threads/) and [Work dispatch](/work/dispatch/).

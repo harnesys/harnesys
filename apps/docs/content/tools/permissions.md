@@ -101,6 +101,23 @@ In the project UI, open an agent editor and go to **Access → Rules**. The pane
 
 Durable rules constrain capabilities; they never grant a pack. Shell rule patterns replace the shell pack's `allowlist`/`blocklist` spec values at run time while keeping `timeout`. Agents without the `shell` pack are unchanged. File rules are `fs-path` rows in the same store: the `/file-rules` endpoints (`GET/POST/DELETE /api/orgs/:orgId/file-rules`) expose the same rows as a file-rule view (`pathPattern` maps to `pattern`, `action` is required on create and is always `read` or `edit` on read, `effect` and nullable `agentId`/`hostId` are shared). Both create paths reject relative patterns with the same absolute-path message, and both list the same rows; approval-driven file rules are written through the file-rules port. The effective file policy (`resolveFileAccess`) combines these declared rules with derived rules for the run workspace, shared sources (read or edit level), and the thread directory (attachments and tool-outputs are read-only; `.runtime` is denied). Precedence: any matching `deny` wins; a sensitive read requires a user allow; paths inside the primary directory are allowed unless the primary directory is read-only for the run; matching allow rules (including an edit allow that makes a path readable) allow; edits outside all allowed roots are denied with an explanatory message; everything else asks.
 
+```mermaid
+flowchart TD
+  A["File tool call: read or edit a canonical path"] --> B{"Matching deny file rule?"}
+  B -->|"yes"| Deny1["Deny: denied by file rule pattern"]
+  B -->|"no"| C{"Sensitive read without a user allow rule?"}
+  C -->|"yes"| Ask1["Ask via a file_access approval"]
+  C -->|"no"| D{"Inside the primary directory and it is not read-only?"}
+  D -->|"yes"| Allow1["Allow"]
+  D -->|"no"| E{"Matching allow rule or read allowed by an edit allow?"}
+  E -->|"yes"| Allow2["Allow"]
+  E -->|"no"| F{"Inside a read-only primary directory?"}
+  F -->|"yes"| Ask2["Ask"]
+  F -->|"no"| G{"Edit outside all allowed roots?"}
+  G -->|"yes"| Deny2["Deny: outside allowed roots"]
+  G -->|"no"| Ask3["Ask"]
+```
+
 SSH host rules have allowlist semantics: a matching `deny` wins, a matching `allow` approves, and presence of any `ssh-host` allow rule makes unknown hosts ask; with no `ssh-host` rules an SSH host is unrestricted and governed by the `process` tool policy.
 
 Network host rules (`net-host`) use the same allowlist shape for Harnesys-mediated tools. A matching `deny` wins; a matching `allow` lets `fetch` / `web_search` / browser proceed (and skips the derived `network` ask); any allow rule, or OS sandbox `network` `deny`, makes unknown hosts ask. Always allow this host on the network approval card writes an agent-scoped allow rule. Subprocess sockets (shell `curl`) are not filtered by `net-host`; OS sandbox Network: Blocked stops those.
@@ -119,6 +136,32 @@ A parked permission gate becomes an approval card in the inbox (`/api/orgs/:orgI
 `decide` accepts `{ decision, surface, note?, rule?, scope?, extend? }`; decisions are idempotent and race-safe (only the first winning decision applies, later ones return `winner: false`). `block_path` is only offered on file approvals and records a deny file rule. Approval targets resolve from the run's agent owner/approval chain; the web UI supports the `web` surface.
 
 ## Enforcement points
+
+```mermaid
+flowchart TD
+  A["Tool call from the model"] --> B{"Tool available and input schema valid?"}
+  B -->|"no"| U["Unavailable tool or validation error"]
+  B -->|"yes"| C{"Tool gate"}
+  C -->|"deny"| Deny1["Blocked with the gate reason"]
+  C -->|"ask"| GateAsk["Permission gate"]
+  C -->|"not set or allow"| Policy{"Permission policy: action key, then tool key, then derived default"}
+  Policy -->|"deny"| Deny2["Blocked: permission denied key"]
+  Policy -->|"ask"| GateAsk
+  Policy -->|"allow, or derived ask skipped by gate allow"| Hooks["PreToolUse hook"]
+  GateAsk --> Grants{"Checkpoint, run or durable grant?"}
+  Grants -->|"yes"| Hooks
+  Grants -->|"no"| PermHook{"PermissionRequest hook blocks?"}
+  PermHook -->|"yes"| Deny3["Blocked by hook"]
+  PermHook -->|"no"| Auto{"Auto mode verdict"}
+  Auto -->|"allow"| Hooks
+  Auto -->|"deny"| Deny4["Blocked by auto mode"]
+  Auto -->|"ask, off or error"| Park["Park run for approval card"]
+  Park -->|"approve"| Hooks
+  Park -->|"reject"| Skip["Skip call: denied by user"]
+  Hooks -->|"block"| Deny5["Blocked by hook"]
+  Hooks -->|"allow or rewrite input"| Execute["Execute tool"]
+  Execute --> Post["PostToolUse hook, poll guard and content guard"]
+```
 
 | Layer | Where it runs | What it can do |
 | --- | --- | --- |

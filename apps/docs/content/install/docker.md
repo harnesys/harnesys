@@ -48,6 +48,23 @@ The repository ships several Compose files under `deploy/`:
 | `deploy/searxng/settings.yml` | — | SearXNG config mounted by the `search` profile in `deploy/docker-compose.yml` and the dev stack. |
 | `deploy/dev/docker-compose.yml` | `dev`, `postgres`, optional `searxng` | Containerized development stand. |
 
+```mermaid
+flowchart LR
+  subgraph split["Split stack"]
+    Browser1["Browser or reverse proxy"] -->|"WEB_PORT 8080"| Web1["web container: SPA, /api, WebSocket and preview proxy"]
+    Web1 -->|"UPSTREAM http://host:47474"| Host1["host container: harnesys-host on internal port 47474"]
+    Host1 -->|"DATABASE_URL postgres:5432"| Postgres1["postgres container: pgvector/pgvector:pg18"]
+    Host1 --> Data1["volume harnesys-data at /data"]
+    Postgres1 --> PgData1["volume harnesys-postgres"]
+  end
+  subgraph unified["Unified stack"]
+    Browser2["Browser or reverse proxy"] -->|"port 8080"| App2["app container: web and host together"]
+    App2 -->|"postgres:5432"| Postgres2["postgres container"]
+    App2 --> Data2["HARNESYS_DATA_DIR bind mount at /data"]
+    Postgres2 --> PgData2["volume harnesys-postgres"]
+  end
+```
+
 Basic split stack:
 
 ```bash

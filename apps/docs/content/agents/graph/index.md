@@ -43,7 +43,20 @@ The right panel header switches between **Inspector** and **Guide**:
 
 Every run starts at the single `core:start` node and follows edges until a `core:end` node completes the run. Each node performs one step and exposes its result as `$output` to the next edge condition or node.
 
-Edges from a node are evaluated in stored array order. The first edge whose condition evaluates to true is taken. An edge with no `when` always matches; a condition that throws (for example a missing path) is treated as false and skipped. If no edge matches, the run fails with `no_matching_edge`. The graph compiler (`compileOrThrow`) rejects graphs that have validation errors with error code `agent_invalid` before the run starts.
+Edges from a node are evaluated in stored array order. The first edge whose condition evaluates to true is taken. An edge with no `when` always matches; a condition that throws (for example a missing path) is treated as false and skipped. If no edge matches, the run fails with `no_matching_edge`.
+
+```mermaid
+flowchart TD
+  S["core:start"] --> N["Execute current node"]
+  N --> O["Expose node result as $output"]
+  O --> E{"Evaluate edges in stored order"}
+  E -->|"first condition that is true"| T["Move to target node"]
+  E -->|"no edge matches"| F["Run fails: no_matching_edge"]
+  T -->|"core:end"| Done["Run completes"]
+  T -->|"another node"| N
+```
+
+The graph compiler (`compileOrThrow`) rejects graphs that have validation errors with error code `agent_invalid` before the run starts.
 
 Graphs may contain cycles — the ReAct loop is one — but a graph with a cycle must also set `budget.maxSteps` or `budget.deadlineMs`; see [Budgets and limits](/agents/limits/). Agents created without a graph receive the default budget `{ maxSteps: 50, policy: "ask" }` (delegates force `policy: "error"`). Every node execution counts as a step.
 

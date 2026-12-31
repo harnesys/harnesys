@@ -21,6 +21,35 @@ A run is stored in the run lifecycle store with `runId`, `threadId`, `agentId`, 
 
 Non-terminal statuses are `queued`, `running`, `needs_input`, and `waiting`. A thread may have only one active non-terminal root run at a time; `SessionHandle.send` rejects a new send with `thread_busy` or `pending_ask` if one exists, and the thread send API handles the conflict by queueing the message.
 
+```mermaid
+stateDiagram-v2
+  [*] --> queued: run created
+  queued --> running: worker claims lease
+  queued --> waiting: placement or capacity unavailable
+  queued --> failed: target unavailable
+  queued --> cancelled: cancel
+  running --> needs_input: ask or approval parks
+  running --> waiting: wait node, timer, awaitKey or gate
+  running --> queued: local lease lost and requeued
+  running --> completed
+  running --> failed
+  running --> cancelled: cancel or stop
+  waiting --> queued: timer, wake, response or placement
+  waiting --> running: remote worker reports events
+  waiting --> needs_input: wait timeout interrupts
+  waiting --> failed: wait timeout, node removed or claim denied
+  waiting --> cancelled: cancel
+  needs_input --> queued: respond or reject
+  needs_input --> cancelled: cancel
+  failed --> queued: manual retry
+  cancelled --> queued: manual retry
+  completed --> [*]
+  failed --> [*]
+  cancelled --> [*]
+  dead_lettered --> [*]
+  note right of dead_lettered: terminal state for runs that could not be delivered or completed
+```
+
 `RUN_NON_TERMINAL` and the terminal event set are defined in the Harnesys engine constants. Run `attempt` increments on retries, lease requeues, and resumptions; `leaseEpoch` increments when a lease is claimed and gates every event append and lifecycle transition so a stale executor cannot write after losing ownership.
 
 ## Starting and stopping

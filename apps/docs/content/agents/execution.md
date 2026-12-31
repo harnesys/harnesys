@@ -36,6 +36,23 @@ Placement evaluates nodes across the profile and presence list:
 - Source constraints: an SSH source fails placement with `source-on-ssh-host`; a host-bound source pinned outside the profile fails with an explanation naming the source and host ("Attach a source on a profile node, add the required host to the profile, or switch the agent profile").
 - Among eligible nodes, the node with the fewest active claims wins; ties break by node id.
 
+```mermaid
+flowchart TD
+  Thread["1. Thread profile binding"] --> Effective["Effective execution profile"]
+  Rule["2. Issue-rule profile"] --> Effective
+  Agent["3. Agent execution profile override"] --> Effective
+  Org["4. Organization default profile"] --> Effective
+  Effective --> Eval["Evaluate nodes in the profile"]
+  Eval --> Check{"Any eligible node?"}
+  Check -->|"no: not-in-profile, offline, draining, source-not-ready, docker_missing or os_sandbox_missing"| Wait["Run waits in the placement queue with candidate reasons"]
+  Check -->|"yes"| Pick["Pick fewest activeClaims, then node id"]
+  Pick --> Cap{"Capacity slot available?"}
+  Cap -->|"no"| Wait
+  Cap -->|"yes"| Place["Place run on selected node"]
+  Wait --> Recheck["Re-evaluated when fleet, profiles, sources or runs change"]
+  Recheck --> Eval
+```
+
 The placement decision is appended to the thread as a `placement.decided` event with profile source, candidate list, reasons, and a human-readable summary. If no node is eligible, the run waits with a placement-unavailable reason rather than running elsewhere. See [Fleet](/fleet/fleet/), [Hosts](/fleet/hosts/), and [Execution profiles](/fleet/profiles/).
 
 ## Execution profiles

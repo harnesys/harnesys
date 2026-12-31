@@ -63,6 +63,31 @@ The context usage card in the composer shows the same threshold bar and **Window
 
 A summary pass works on the internal message list, not the visible journal:
 
+```mermaid
+flowchart TD
+  A["Compaction trigger"] --> B{"Trigger type"}
+  B -->|"manual"| C1{"Output reserve leaves a usable window?"}
+  C1 -->|"no"| R1["Skip: invalid-output-reserve"]
+  C1 -->|"yes"| G["Run guards and checks"]
+  B -->|"auto threshold"| C2{"Output reserve leaves a usable window?"}
+  C2 -->|"no"| R1
+  C2 -->|"yes"| D{"Context at threshold?"}
+  D -->|"no, inside pre-note gap"| R2["Skip: near-threshold warning note"]
+  D -->|"no, below gap"| R3["No compaction"]
+  D -->|"yes"| G
+  B -->|"forced overflow"| G
+  B -->|"microcompact"| MC["Clear old tool result bodies in one pass, no model call"]
+  G -->|"breaker-open, rapid-refill, resume-pending or empty history"| R4["Skip with reason"]
+  G --> H{"History already covered or no closed cut boundary?"}
+  H -->|"yes"| R5["Skip: already-covered or no-cut-plan"]
+  H -->|"no"| I["Plan cut: previous anchor, protected tail or recent turns, closed boundary"]
+  I --> J["PreCompact hook"]
+  J -->|"blocked"| R6["Skip: hook-blocked"]
+  J -->|"allow"| K["Summarize head messages with the summary model"]
+  K --> L["Keep summary, latest context events per kind, protected tail and later messages"]
+  L --> M["PostCompact hook, compaction event and Markdown file"]
+```
+
 1. **Anchor** — the latest compaction message in the history marks `coveredUntil`. Messages up to and including that index are already covered.
 2. **Protected tail** — walking backward from the newest message, the pass accumulates estimated tokens until `protectTokens` is reached; that index becomes the cut limit. If `protectRecentTurns` is set, the cut also stops before the last N user turns (where a user turn is a `role: 'user'` message that is not a context event). The protected tail is never summarized, in manual or auto compaction.
 3. **Closed cut boundary** — the cut is placed at the nearest closed boundary before the protected tail. Context events are never boundaries; an assistant message with tool calls is only a closed boundary once all of its tool call ids have matching tool messages before the next assistant message. The cut is extended through following tool results so a tool call and its result are not split.

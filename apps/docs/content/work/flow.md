@@ -62,6 +62,22 @@ A **verdict** is the business result recorded by the active run with `issue_verd
 
 Trigger filters combine with AND: `outcomes` is required and lists the settled outcomes the rule reacts to; `statusKey` pins the rule to the source column (a pinned rule fires only while the card still sits in that column); `verdicts` lists tokens the run must have recorded; `noVerdict: true` matches a run that recorded none. `verdicts` and `noVerdict` are mutually exclusive. No verdict filter matches any verdict including none. Thus a run which recorded `approved` and then ended `budget-exhausted` matches only rules that list `budget-exhausted` and an unfiltered or `approved` branch; a branch listing only `completed` strands it.
 
+```mermaid
+flowchart TD
+  Run["Run settles"] --> Outcome{"Outcome listed in rule outcomes?"}
+  Outcome -->|"no"| NoMatch["Rule does not match"]
+  Outcome -->|"yes"| Source{"Pinned source statusKey matches current column?"}
+  Source -->|"no"| NoMatch
+  Source -->|"yes"| Verdict{"Verdict filter matches?"}
+  Verdict -->|"no"| NoMatch
+  Verdict -->|"yes"| Conditions{"All conditions match?"}
+  Conditions -->|"no"| NoMatch
+  Conditions -->|"yes"| Action{"Rule has set_status or assign?"}
+  Action -->|"set_status"| Move["Move card; target column status_entered rules run in the same fire"]
+  Action -->|"assign only"| Retry["Retry in place with an assign-only edge"]
+  Action -->|"neither"| NoEdge["No flow edge"]
+```
+
 A typical review column uses two `completed` edges from the same source column: one with `verdicts: ["approved"]` to Done, one with `verdicts: ["rejected"]` back to the work column (plus a no-verdict branch if runs may finish without a verdict). A crash or budget failure routes to a retry/blocked column or an assign-only retry edge bounded by an `attempts` condition. When no enabled rule matches a settle in the current column (and the run did not move the card), the host posts a `Host notice` comment naming the outcome, column, and fix.
 
 ## Declared vs performed

@@ -39,6 +39,20 @@ Both per-source and organization search accept `query` and `limit`; the organiza
 
 Organization search (`GET /orgs/:orgId/knowledge/search`, used by the **Semantic Search** dialog) resolves targets as the sources visible to the surface host, optionally narrowed to `sourceId`. It searches source by source, appends hits, and stops when the remaining limit reaches zero, setting `truncated: true`. It also sets `truncated` when a source returned at least as many hits as requested. A source that throws is recorded in `errors: [{ sourceId, sourceName, message }]` and search continues with other sources; sources with failures are listed in the dialog (`<name> unavailable`).
 
+```mermaid
+flowchart TD
+  Q["Organization search query"] --> T["Visible sources, optionally filtered by sourceId"]
+  T --> Loop["For each source while remaining limit is above zero"]
+  Loop --> Search["Search one source with its configured fts or vector backend"]
+  Search --> Ok{"Search succeeded?"}
+  Ok -->|"no"| Err["Record sourceId and sourceName in errors, continue"]
+  Ok -->|"yes"| Hits["Append hits with sourceId and sourceName and reduce remaining limit"]
+  Hits --> Trunc{"Remaining limit zero or source returned requested count?"}
+  Trunc -->|"yes"| Tr["truncated: true"]
+  Trunc -->|"no"| Loop
+  Err --> Loop
+```
+
 Per-source search (`GET /orgs/:orgId/sources/:sourceId/knowledge/search`, params `query` and `limit` only) validates that the source exists and returns `KnowledgeHit[]`; it has no folder filter, no cross-source aggregation, and no partial-error envelope.
 
 ## Semantic Search dialog

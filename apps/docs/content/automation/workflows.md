@@ -38,7 +38,36 @@ Starting a run resolves a published version (`versionId` optional; active when o
 
 Idempotency keys are unique per organization: replaying the same key for the same workflow (and same explicit version, if given) returns the existing run; reusing it for another workflow or version fails.
 
-Run statuses are `queued`, `running`, `waiting`, `waiting_capacity`, `paused`, `completed`, `failed`, `cancelled`, and `timeout`. Terminal outcomes are `completed`, `failed`, `cancelled`, and `timeout` (`workflowOutcomeOfRunStatus` maps them; waiting states are not outcomes and never produce board `workflow_settled` events). Steps have their own statuses (`queued`, `running`, `waiting`, `waiting_capacity`, `ok`, `failed`, `skipped`, `cancelled`, `indeterminate`) and attempt statuses (`running`, `ok`, `failed`, `cancelled`, `timeout`, `stalled`, `indeterminate`).
+Run statuses are `queued`, `running`, `waiting`, `waiting_capacity`, `paused`, `completed`, `failed`, `cancelled`, and `timeout`. Terminal outcomes are `completed`, `failed`, `cancelled`, and `timeout` (`workflowOutcomeOfRunStatus` maps them; waiting states are not outcomes and never produce board `workflow_settled` events).
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: run created
+  queued --> running: runtime claims run
+  queued --> paused: pause
+  queued --> cancelled: stop or cancel
+  running --> waiting: wait, human, subflow, issue or budget ask
+  running --> waiting_capacity: agent step waits for capacity
+  running --> paused: pause
+  running --> completed: outputs valid
+  running --> failed: step or output error
+  running --> timeout: deadline or timeout
+  running --> cancelled: stop, cancel or parent cancelled
+  waiting --> running: wait resolves
+  waiting --> paused: pause
+  waiting --> cancelled: stop or cancel
+  waiting_capacity --> running: capacity slot free
+  waiting_capacity --> paused: pause
+  waiting_capacity --> cancelled: stop or cancel
+  paused --> queued: resume
+  paused --> cancelled: stop or cancel
+  completed --> [*]
+  failed --> [*]
+  cancelled --> [*]
+  timeout --> [*]
+```
+
+Steps have their own statuses (`queued`, `running`, `waiting`, `waiting_capacity`, `ok`, `failed`, `skipped`, `cancelled`, `indeterminate`) and attempt statuses (`running`, `ok`, `failed`, `cancelled`, `timeout`, `stalled`, `indeterminate`).
 
 Controls are available over REST (`POST :runId/control`), the run page, and `workflow_run_admin`:
 

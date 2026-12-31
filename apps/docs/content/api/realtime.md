@@ -84,6 +84,23 @@ SSE frames follow the standard CRLF/LF block format: optional `id:`, `event:`, o
 
 ## Reconnect
 
+```mermaid
+flowchart TD
+  A["Shared SSE connection fails or stalls"] --> B{"HTTP 4xx other than 408 or 429?"}
+  B -->|"yes"| C["Stop reconnecting and notify listeners once"]
+  B -->|"no"| D{"Stored Last-Event-ID and response 400?"}
+  D -->|"yes"| E["Clear the cursor and retry once without it"]
+  D -->|"no"| G{"Connection stayed open at least 10 seconds?"}
+  G -->|"yes"| H["Reset attempt counter and retry after 1s"]
+  G -->|"no"| F["Retry with backoff 1s, 2s, 4s up to 30s"]
+  E --> I["Reconnect without the cleared cursor"]
+  H --> I["Reconnect with Last-Event-ID or fromSeq"]
+  F --> I
+  I --> J{"Cursor ahead or older than the retained ring?"}
+  J -->|"yes"| K["Server sends resync with reason ahead or gap; client refetches state"]
+  J -->|"no"| L["Server replays buffered frames after the cursor when one was sent"]
+```
+
 The web client keeps one shared fetch-based SSE connection per `(url, orgId)` and reference-counts subscribers by event name. All listeners share a single reader; removing the last listener aborts the request on the next microtask.
 
 - **Cursor replay**: the last `id` seen is stored on the connection and sent as `Last-Event-ID` on reconnect. If an open attempt fails with `400` while a stored `Last-Event-ID` is present, the client clears it and retries once without it.

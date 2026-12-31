@@ -29,6 +29,28 @@ The add-on page shows a **Webhooks** table with Name, Endpoint, Auth, Status, La
 
 Pausing the instance stops firing; a paused endpoint answers `202 { "status": "paused" }` (real requests still go through verification first). Deleting the instance removes it; archiving stops it and keeps its configuration and journal.
 
+```mermaid
+flowchart TD
+  A["Request to /r/token"] --> B{"Token valid and method allowed?"}
+  B -->|"no"| E404["404 webhook not found or 405 method not allowed"]
+  B -->|"yes"| C{"Auth verification"}
+  C -->|"invalid"| E401["401 invalid_signature or 403 invalid_key"]
+  C -->|"ok"| D{"Webhook active?"}
+  D -->|"no"| P202["202 status paused"]
+  D -->|"yes"| E{"Dedupe window or Idempotency-Key replay?"}
+  E -->|"yes"| R200["200 stored outcome"]
+  E -->|"no"| F{"Throttle window active?"}
+  F -->|"yes"| T429["429 throttled"]
+  F -->|"no"| G["Resolve task text: template, fast text, textPath, whole body or detail"]
+  G --> H["Fire trigger with fields Method and Source"]
+  H --> I{"Fire outcome"}
+  I -->|"fired"| F202["202 fired with runId or custom response"]
+  I -->|"queued"| Q202["202 queued-behind-active-run"]
+  I -->|"suppressed"| S202["202 status paused"]
+  I -->|"script-only, script-running or notified"| O202["202 with outcome"]
+  I -->|"failed"| E500["500 webhook fire failed"]
+```
+
 ## Payloads
 
 The task text sent to the target is derived from the request by the **Payload** config group:

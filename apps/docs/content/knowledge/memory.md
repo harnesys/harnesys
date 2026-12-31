@@ -19,6 +19,18 @@ Harnesys has two separate retrieval systems that are easy to confuse:
 | Stored in | `knowledge_chunks`, `knowledge_files`, `knowledge_roots`, `knowledge_settings`, `knowledge_index_state` | `memory_facts` (+ embeddings), pins store, `memory_promotions`, retrieval and triage trace tables |
 | Depends on | Source materialization and indexing | `semantic-memory` / `pin-memory` packs, memory policy, optional embedding model |
 
+```mermaid
+flowchart LR
+  Files["Source files"] -->|"indexing"| Chunks["Knowledge chunks per source"]
+  Chunks -->|"knowledge_search and knowledge_read"| KTools["Knowledge tools for the agent"]
+  Runs["Thread runs and history"] -->|"consolidation"| Facts["Semantic facts: session and long"]
+  Agent["memory_write and inspector edits"] --> Facts
+  PinTool["pin tool and inspector edits"] --> Pins["Pins"]
+  Pins --> Context["Agent context window"]
+  Facts -->|"projection and decay ranking"| Context
+  Facts -->|"triage and human approval"| Instructions["Agent instructions"]
+```
+
 Knowledge is passive corpus data. Memory is stateful and curated: it changes with agent behavior, can be edited or archived, decays in relevance, and can be promoted into the agent's standing instructions. Searching knowledge never returns memory facts, and memory retrieval never reads knowledge chunks. A `knowledge-memory` pack controls only the knowledge tools; memory lives in the `pin-memory` and `semantic-memory` packs.
 
 ## Scopes

@@ -40,6 +40,26 @@ Source kind descriptors may declare `supportsRootMount` and `rootTitle`. The att
 
 Knowledge sync has two paths:
 
+```mermaid
+flowchart TD
+  subgraph Full["Reindex all"]
+    A["POST knowledge reindex"] --> B["Check source capability and resolve content root"]
+    B --> C{"Vector backend with available embeddings model?"}
+    C -->|"no when vector"| E["State error with lastError"]
+    C -->|"yes or fts"| D["Scan enabled roots: file rows for indexable and skipped paths"]
+    D --> F["Index files one by one: chunk, embed in vector mode, write chunks"]
+    F --> G["Delete unseen file rows and orphan chunks"]
+    G --> H["State idle with finishedAt"]
+  end
+  subgraph Watch["Watch"]
+    W["File event from materialized content root"] --> W1{"Delete event?"}
+    W1 -->|"yes"| W2["Delete file row and chunks immediately"]
+    W1 -->|"no"| W3{"Under an enabled root or entire source?"}
+    W3 -->|"no"| W4["Ignore URI"]
+    W3 -->|"yes"| W5["Queue URI and index one changed file"]
+  end
+```
+
 ### Full reindex
 
 **Reindex all** calls `POST /orgs/:orgId/sources/:sourceId/knowledge/reindex`. The server immediately marks the source `running` with phase `scan`, then queues a full job on that source's chain. A full job:

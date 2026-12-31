@@ -26,6 +26,27 @@ Dispatch goes through these gates in order:
 6. **Capacity** — organization, board, column, and agent concurrency limits queue a start instead of refusing it (`capacity`), with a queue position.
 7. **Occupancy** — the reconciler starts an agent once per card occupancy (per status entry / handoff); after that agent's run settles in the same column, it does not refire (`same-assignee`). `issue_redispatch` is the explicit repeat; a settle-edge `assign` still starts a run for the same agent (retry in place).
 
+```mermaid
+flowchart TD
+  Start["Card enters or settles in a started column"] --> Category{"Status category started?"}
+  Category -->|"backlog"| NotStarted["status-not-started"]
+  Category -->|"finished or cancelled"| Closed["Card closed"]
+  Category -->|"started"| Blockers{"Open blocks blocker?"}
+  Blockers -->|"yes"| Waiting["waiting-blockers"]
+  Blockers -->|"no"| Guards{"Blocking guard or script/workflow gate?"}
+  Guards -->|"block, needs_owner or gate"| Blocked["blocked-by-guard or gate blockedReason"]
+  Guards -->|"skip"| Suppressed["Suppressed quietly"]
+  Guards -->|"pass"| Active{"Active execution on the card?"}
+  Active -->|"yes"| Conflict["Refused or self-handoff pending"]
+  Active -->|"no"| Cap{"Column run cap reached?"}
+  Cap -->|"yes"| CapReached["cap-reached"]
+  Cap -->|"no"| Capacity{"Capacity slot available?"}
+  Capacity -->|"no"| Queued["Queued with capacity reason and queue position"]
+  Capacity -->|"yes"| Occupancy{"Same agent already ran in this occupancy?"}
+  Occupancy -->|"yes"| Same["same-assignee"]
+  Occupancy -->|"no"| Run["Start agent run"]
+```
+
 The card's `dispatch` state (`issue_get.dispatch`) is explicit: `kind: "agent"` with `actorId`, `agentId`, `state`, `runId`; `kind: "human"` with `actorId`; or `kind: "none"`. Agent states are `queued` (execution reserved, run not yet created), `running`, `needs_input` (the run asked a question and stays paused), `waiting` (for capacity, placement, timer, or wait signal; the card shows `capacity` detail for a slot wait), `handoff`, `blocked` (guard, cap, gate, inactive/departed agent, or worktree), `failed` (last start failed and no run active), and `idle` (no run active in this occupancy). The issue drawer shows a one-line dispatch status under the assignee (`Running: <agent>`, `Waiting on <person>`, `Blocked: ...`, `Waiting for a free run`, etc.).
 
 **Why a card stands.** `issue_get.reason` is a closed code with a human `detail`; `issue_list` rows may carry the same. The first matching code wins in this order:

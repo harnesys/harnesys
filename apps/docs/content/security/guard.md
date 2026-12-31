@@ -40,6 +40,37 @@ A screen decision proceeds in this order:
 5. **Decision call** — the clipped text and decision question are sent to the Decision model with the configured timeout (`decisionTimeoutMs`, default 2000 ms, range 500–10000). The model's answer is one of the four labels; the score is the probability of the chosen label when the model returns probabilities (for a non-`none` answer without probabilities the score is 1, for `none` it is 0). A decision call aborted by the timeout yields skip reason `timeout`; a failed call or unreadable answer yields `invalid`.
 6. **Threshold** — a flagged verdict requires a label other than `none` and `score >= floor`. The floor starts at `threshold` (default 0.75, 0–1) and can be lowered by signal floors: for each heuristic signal present on the content that has an entry in `signalFloors`, the floor is the minimum of the current floor and that signal's value. The default signal floor is `transcript-directive` at 0.5.
 
+```mermaid
+flowchart TD
+  A["Content reaches a seam"] --> B{"Seam enabled, tool in scope and target not trusted?"}
+  B -->|"no"| Pass["Pass silently, no finding"]
+  B -->|"yes"| C["Collect heuristic rule hits"]
+  C --> D{"Heuristics on?"}
+  D -->|"yes"| E{"At least one hit or sample every N?"}
+  E -->|"no"| Pass
+  E -->|"yes"| F["Resolve verdict"]
+  D -->|"no"| F
+  F --> G{"Decision model present and budget left?"}
+  G -->|"no"| Skip["Skip: no_model or budget"]
+  G -->|"yes"| H{"Verdict cache hit?"}
+  H -->|"yes"| I["Reuse cached verdict"]
+  H -->|"no"| J["Decision model call"]
+  J -->|"timeout or invalid"| SkipT["Skip: timeout or invalid"]
+  J -->|"label and score"| K["Apply threshold and signal floors"]
+  I --> K
+  K --> L{"Flagged?"}
+  L -->|"no"| Pass
+  L -->|"yes"| M{"Mode"}
+  M -->|"dry run"| Dry["Record finding and planned action, pass content"]
+  M -->|"enforce"| N{"Seam"}
+  N -->|"external_event or trigger_event"| Block["Block content"]
+  N -->|"tool_output, memory_fact or skill"| O{"Released content hash?"}
+  O -->|"yes"| TagR["Tag content as labeled released"]
+  O -->|"no"| P{"onHit"}
+  P -->|"tag"| Tag["Tag content with guard header"]
+  P -->|"quarantine"| Quar["Replace content with quarantine notice"]
+```
+
 Skip reasons defined by the contract are `seam_off`, `no_model`, `budget`, `timeout`, and `invalid`. Runs record skipped finding rows for `no_model`, `budget`, `timeout`, and `invalid` (at most one skipped row per `(seam, reason)` pair per run); `seam_off` is reported by the preview scan when the `tool_output` seam is disabled. A disabled guard does not screen at all: runs build no guard (no guard events or skipped rows) and the preview scan returns `Content guard is disabled for this organization`.
 
 ### Decision actions

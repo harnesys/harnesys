@@ -20,6 +20,22 @@ Nodes are:
 
 Container workspaces mount the organization data directory, the primary/thread directories, and non-wildcard allow-rule directories declared for the agent on that host. Source anchors can be a source, a worktree, or a folder.
 
+```mermaid
+flowchart LR
+  Browser["Browser or desktop UI"] --> Web["harnesys-web: SPA, /api proxy and preview hosts"]
+  Web --> Host["harnesys-host: API, scheduling, approvals and policy"]
+  Host --> Store["Organization database and data directory"]
+  Host --> Vault["Vault encrypted with the master key"]
+  Host --> Local["Relay local node"]
+  Host -->|"configuration snapshot and task envelope; no database or Vault values"| Worker["Fleet worker node"]
+  Local -->|"host isolation"| RelayOS["Relay OS process"]
+  Local -->|"container isolation"| RelayContainer["Docker container with mounted workspace directories"]
+  Worker -->|"host isolation"| WorkerOS["Worker OS process"]
+  Worker -->|"container isolation"| WorkerContainer["Docker container with mounted workspace directories"]
+  Worker -.->|"resolve Vault names only for an active lease"| Vault
+  Host -.->|"SSH management, terminals and SFTP sources; no agent runs"| SSH["SSH host"]
+```
+
 ## File boundaries
 
 File access for agent tools is controlled by `fs-path` permission rules stored per organization. Each rule has:

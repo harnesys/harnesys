@@ -15,6 +15,18 @@ Indexing reads each allowed text file as UTF-8, computes a SHA-1 hash of the raw
 - Longer text is sliced by character offset; each chunk is trimmed; the next chunk starts `end - 150` characters, never less than `start + 1`.
 - The chunk title is the file's basename. The chunk ID is a SHA-1 of `orgId`, `sourceId`, URI, chunk index, and text, so identical chunk text at the same position is stable.
 
+```mermaid
+flowchart LR
+  File["Allowed text file"] --> Hash["SHA-1 content hash and whitespace normalization"]
+  Hash --> Split["Split into 1200-character chunks with 150-character overlap"]
+  Split --> Embed{"Backend vector?"}
+  Embed -->|"yes"| Vec["Embed chunks in batches of 64"]
+  Embed -->|"no"| Insert["Delete old file chunks and insert new chunks"]
+  Vec --> Insert
+  Insert --> FTS["Full-text index updated with the inserted chunks"]
+  Insert --> FileRow["Update file row: hash, mtime, chunk count and status"]
+```
+
 Each file row stores `mtimeMs`, `sizeBytes`, `contentHash`, `chunkCount`, `status`, `skipReason`, `lastError`, and `updatedAt`. During a full reindex (`force: true`), every indexable file is re-read and re-chunked. During a watch/incremental pass, a file whose hash and mtime are unchanged is skipped unless the source is on the vector backend and the URI is missing embeddings.
 
 Re-indexing a file deletes its existing chunks and inserts the new set inside the org transaction, then updates the file row. Files that fail are marked `error` with the message truncated to 500 characters; they do not stop the rest of the job.
