@@ -26,6 +26,7 @@ COPY packages/studio-shared packages/studio-shared
 COPY packages/harnesys packages/harnesys
 COPY packages/os-sandbox packages/os-sandbox
 COPY apps/webui apps/webui
+COPY scripts scripts
 
 RUN bun install --frozen-lockfile
 RUN cd apps/webui && bun run build
@@ -50,6 +51,7 @@ COPY apps/desktop/package.json apps/desktop/
 COPY add-ons add-ons
 COPY apps/webui/tsconfig.json apps/webui/tsconfig.server.json apps/webui/
 COPY apps/webui/server apps/webui/server
+COPY scripts scripts
 COPY --from=client-build /app/apps/webui/dist /srv/dist
 
 RUN bun install --frozen-lockfile
