@@ -15,6 +15,7 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/studio-shared/package.json packages/studio-shared/
 COPY packages/harnesys/package.json packages/harnesys/
+COPY packages/os-sandbox/package.json packages/os-sandbox/
 COPY packages/create-addon/package.json packages/create-addon/
 COPY apps/server/package.json apps/server/
 COPY apps/webui/package.json apps/webui/
@@ -26,6 +27,7 @@ COPY packages/contracts packages/contracts
 COPY packages/sdk packages/sdk
 COPY packages/studio-shared packages/studio-shared
 COPY packages/harnesys packages/harnesys
+COPY packages/os-sandbox packages/os-sandbox
 COPY apps/webui apps/webui
 
 RUN bun install --frozen-lockfile
@@ -85,6 +87,7 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/sdk/package.json packages/sdk/
 COPY packages/studio-shared/package.json packages/studio-shared/
 COPY packages/harnesys/package.json packages/harnesys/
+COPY packages/os-sandbox/package.json packages/os-sandbox/
 COPY packages/create-addon/package.json packages/create-addon/
 COPY apps/server/package.json apps/server/
 COPY apps/webui/package.json apps/webui/
@@ -96,6 +99,7 @@ COPY packages/contracts packages/contracts
 COPY packages/sdk packages/sdk
 COPY packages/studio-shared packages/studio-shared
 COPY packages/harnesys packages/harnesys
+COPY packages/os-sandbox packages/os-sandbox
 COPY apps/server/tsconfig.json apps/server/
 COPY apps/server/assets apps/server/assets
 COPY apps/server/src apps/server/src
