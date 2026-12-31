@@ -145,7 +145,7 @@ function PromptListItem({
         data-testid={`prompt-list-item-${prompt.id}`}
         onClick={onInsert}
         className={cn(
-          'flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:border-border/70 hover:bg-background/60 focus-visible:border-live/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15',
+          'flex w-full items-start gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:border-border/70 hover:bg-background/60 focus-visible:border-live/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15',
           showControls ? 'pr-16' : '',
         )}
       >
