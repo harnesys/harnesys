@@ -3,7 +3,7 @@ import {
   FlaskConicalIcon,
   HashIcon,
   type LucideIcon,
-  MessagesSquareIcon,
+  SparklesIcon,
   SquareKanbanIcon,
   UserRoundIcon,
   WorkflowIcon,
@@ -11,7 +11,7 @@ import {
 import type { AllThreadKind } from '../model/all-threads-view';
 
 export const ALL_KIND_ICONS: Record<AllThreadKind, LucideIcon> = {
-  agents: MessagesSquareIcon,
+  agents: SparklesIcon,
   evals: FlaskConicalIcon,
   groups: HashIcon,
   issues: SquareKanbanIcon,
