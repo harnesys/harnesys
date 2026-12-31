@@ -1,4 +1,4 @@
-import type { WorkflowSpec } from '@harnesys/contracts';
+import type { WorkflowDefinition, WorkflowSpec } from '@harnesys/contracts';
 import { type OnMoveStart, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDeskStore } from '@/features/desk/model/desk.store';
@@ -9,6 +9,7 @@ import {
   type WorkflowCanvasNode,
   type WorkflowSubflowCatalog,
 } from '@/features/workflows/common';
+import type { WorkflowAncestor } from '@/features/workflows/library';
 import {
   focusRunGraphViewportOnRect,
   RUN_GRAPH_MAX_ZOOM,
@@ -29,6 +30,7 @@ import { WorkflowJsonTab } from './workflow-json-tab';
 export interface WorkflowGraphEditorProps {
   orgId: string;
   workflowId?: string;
+  definition: WorkflowDefinition;
   spec: WorkflowSpec;
   onChange: (spec: WorkflowSpec) => void;
   issues: readonly WorkflowCanvasIssueInput[];
@@ -38,7 +40,9 @@ export interface WorkflowGraphEditorProps {
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
   readOnly?: boolean;
   live?: WorkflowGraphEditorLiveInput;
+  active?: boolean;
   inspectorActive?: boolean;
+  workflowAncestors?: readonly WorkflowAncestor[];
   focusRequest?: WorkflowCanvasIssueInput | null;
   onFocusRequestHandled?: () => void;
   overviewRequest?: number;
@@ -56,6 +60,7 @@ export function WorkflowGraphEditor(props: WorkflowGraphEditorProps) {
 function WorkflowGraphEditorInner({
   orgId,
   workflowId,
+  definition,
   spec,
   onChange,
   issues,
@@ -65,7 +70,9 @@ function WorkflowGraphEditorInner({
   onOpenWorkflow,
   readOnly = false,
   live,
+  active = true,
   inspectorActive = true,
+  workflowAncestors,
   focusRequest,
   onFocusRequestHandled,
   overviewRequest,
@@ -93,7 +100,7 @@ function WorkflowGraphEditorInner({
 
   useLayoutEffect(() => {
     lastFocusedRef.current = null;
-    if (editor.mode !== 'canvas') {
+    if (!active || editor.mode !== 'canvas') {
       return;
     }
     const element = canvasContainerRef.current;
@@ -111,7 +118,7 @@ function WorkflowGraphEditorInner({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [editor.mode]);
+  }, [editor.mode, active]);
 
   const focusActiveNode = useCallback(
     (nodeId: string, duration = 240): boolean => {
@@ -259,6 +266,9 @@ function WorkflowGraphEditorInner({
     editor.selectEdge(edgeId);
     useDeskStore.getState().setInspectorOpen(true);
   };
+  if (!active) {
+    return null;
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-graph-editor">
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -288,10 +298,10 @@ function WorkflowGraphEditorInner({
           </div>
         )}
         <WorkflowGraphSidePanel
+          definition={definition}
           spec={spec}
           selectedNode={editor.mode === 'canvas' ? editor.selectedRootNode : null}
           selectedEdge={editor.mode === 'canvas' ? editor.selectedRootEdge : null}
-          drillTargets={editor.drillTargets}
           variables={editor.variables}
           agents={agents}
           workflowOptions={workflowOptions}
@@ -300,7 +310,6 @@ function WorkflowGraphEditorInner({
           orgId={orgId}
           readOnly={readOnly}
           active={inspectorActive}
-          onDrill={editor.drillInto}
           onNodeChange={editor.onNodeChange}
           onNodeDelete={editor.onNodeDelete}
           onEdgeLabelChange={editor.onEdgeLabelChange}
@@ -337,6 +346,8 @@ function WorkflowGraphEditorInner({
         errorCount={errorCount}
         warningCount={warningCount}
         onShowOverview={showOverview}
+        {...(workflowAncestors === undefined ? {} : { workflowAncestors })}
+        {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
       />
     </div>
   );

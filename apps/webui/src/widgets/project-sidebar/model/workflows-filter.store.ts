@@ -4,11 +4,13 @@ import { WORKFLOWS_FILTER_STORAGE_KEY } from '@/shared/config/constants';
 
 interface WorkflowsFilterState {
   workflowsExpanded: boolean;
+  runsExpanded: boolean;
   threadsExpanded: boolean;
   showArchivedWorkflows: boolean;
   showArchivedRuns: boolean;
   showArchivedThreads: boolean;
   toggleWorkflowsExpanded: () => void;
+  toggleRunsExpanded: () => void;
   toggleThreadsExpanded: () => void;
   toggleShowArchivedWorkflows: () => void;
   toggleShowArchivedRuns: () => void;
@@ -17,6 +19,7 @@ interface WorkflowsFilterState {
 
 const DEFAULTS = {
   workflowsExpanded: true,
+  runsExpanded: true,
   threadsExpanded: true,
   showArchivedWorkflows: false,
   showArchivedRuns: false,
@@ -29,6 +32,7 @@ export const useWorkflowsFilter = create<WorkflowsFilterState>()(
       ...DEFAULTS,
       toggleWorkflowsExpanded: () =>
         set((state) => ({ workflowsExpanded: !state.workflowsExpanded })),
+      toggleRunsExpanded: () => set((state) => ({ runsExpanded: !state.runsExpanded })),
       toggleThreadsExpanded: () => set((state) => ({ threadsExpanded: !state.threadsExpanded })),
       toggleShowArchivedWorkflows: () =>
         set((state) => ({ showArchivedWorkflows: !state.showArchivedWorkflows })),
@@ -38,17 +42,19 @@ export const useWorkflowsFilter = create<WorkflowsFilterState>()(
     }),
     {
       name: WORKFLOWS_FILTER_STORAGE_KEY,
-      version: 2,
+      version: 3,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<WorkflowsFilterState>;
         return {
           ...DEFAULTS,
           workflowsExpanded: state.workflowsExpanded ?? DEFAULTS.workflowsExpanded,
+          runsExpanded: state.runsExpanded ?? DEFAULTS.runsExpanded,
           threadsExpanded: state.threadsExpanded ?? DEFAULTS.threadsExpanded,
         } as WorkflowsFilterState;
       },
       partialize: (state) => ({
         workflowsExpanded: state.workflowsExpanded,
+        runsExpanded: state.runsExpanded,
         threadsExpanded: state.threadsExpanded,
         showArchivedWorkflows: state.showArchivedWorkflows,
         showArchivedRuns: state.showArchivedRuns,

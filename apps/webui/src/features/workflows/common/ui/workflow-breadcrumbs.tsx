@@ -38,7 +38,10 @@ export function WorkflowBreadcrumbs({
             <Fragment key={crumb.key}>
               <BreadcrumbItem className="min-w-0">
                 {last ? (
-                  <BreadcrumbPage className="max-w-56 truncate text-xs" aria-current="page">
+                  <BreadcrumbPage
+                    className="max-w-56 truncate text-[color:var(--live)] text-xs"
+                    aria-current="page"
+                  >
                     {crumb.label}
                   </BreadcrumbPage>
                 ) : (
@@ -46,7 +49,7 @@ export function WorkflowBreadcrumbs({
                     type="button"
                     variant="link"
                     size="xs"
-                    className="h-auto max-w-48 truncate px-0 text-muted-foreground text-xs"
+                    className="h-auto max-w-48 truncate px-0 text-[color:var(--live)] text-xs hover:text-[color:var(--live)]/80"
                     disabled={onNavigate === undefined}
                     onClick={() => onNavigate?.(crumb.path)}
                     data-testid={`workflow-breadcrumb-${index}`}

@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { topLevelAgents } from '@/entities/agent';
 import { useIdeStore } from '@/features/ide';
-import { isWorkflowArchived, useWorkflowRunsWatch } from '@/features/workflows/library';
+import {
+  isWorkflowArchived,
+  useWorkflowRunsWatch,
+  workflowAncestorChain,
+} from '@/features/workflows/library';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
   getWorkflowVersion,
@@ -38,11 +42,13 @@ export function WorkflowDetailSurface({
   orgId,
   workflowId,
   runId,
+  active = true,
   inspectorActive = true,
 }: {
   orgId: string;
   workflowId: string;
   runId?: string;
+  active?: boolean;
   inspectorActive?: boolean;
 }) {
   useWorkflowRunsWatch(orgId, workflowId);
@@ -136,12 +142,8 @@ export function WorkflowDetailSurface({
             ? definitionQuery.error.message
             : 'Workflow not found'}
         </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void navigate(studioPath.workflows(orgId))}
-        >
-          Back to workflows
+        <Button variant="outline" size="sm" onClick={() => void navigate(studioPath.desk(orgId))}>
+          Back to desk
         </Button>
       </div>
     );
@@ -152,6 +154,7 @@ export function WorkflowDetailSurface({
         orgId={orgId}
         workflowId={workflowId}
         runId={runId}
+        active={active}
         inspectorActive={inspectorActive}
       />
     );
@@ -197,6 +200,7 @@ export function WorkflowDetailSurface({
     useIdeStore.getState().openWorkflow(orgId, targetWorkflowId);
     void navigate(studioPath.workflow(orgId, targetWorkflowId));
   };
+  const workflowAncestors = workflowAncestorChain(workflowId, definitionsQuery.data ?? []);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-detail-surface">
       <WorkflowDetailHeader
@@ -211,7 +215,6 @@ export function WorkflowDetailSurface({
         publishPending={publishPending}
         archivePending={archiveMutation.isPending}
         restorePending={restoreMutation.isPending}
-        onBack={() => void navigate(studioPath.workflows(orgId))}
         onTabChange={changeTab}
         onOpenValidation={openValidationOverview}
         onPublish={publish}
@@ -230,6 +233,7 @@ export function WorkflowDetailSurface({
             <WorkflowGraphEditor
               orgId={orgId}
               workflowId={workflowId}
+              definition={definition}
               spec={spec}
               readOnly={archived}
               onChange={updateSpec}
@@ -239,7 +243,9 @@ export function WorkflowDetailSurface({
               subflowCatalog={subflowCatalog}
               onOpenWorkflow={openReferencedWorkflow}
               live={liveRun}
+              active={active}
               inspectorActive={inspectorActive}
+              workflowAncestors={workflowAncestors}
               focusRequest={focusRequest}
               onFocusRequestHandled={() => setFocusRequest(null)}
               overviewRequest={overviewRequest}
@@ -269,6 +275,7 @@ export function WorkflowDetailSurface({
       </Tabs>
       {tab !== 'graph' ? (
         <WorkflowContextSidePanel
+          definition={definition}
           spec={spec}
           issues={summary.canvasIssues}
           active={inspectorActive}

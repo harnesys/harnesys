@@ -51,6 +51,7 @@ export interface RunPageWorkspaceProps {
   workflowId?: string;
   className?: string;
   backLabel?: string;
+  active?: boolean;
   inspectorActive?: boolean;
   onNavigateBack?: () => void;
   onOpenWorkflow?: () => void;
@@ -64,6 +65,7 @@ export function RunPageWorkspace({
   workflowId,
   className,
   backLabel,
+  active: tabActive = true,
   inspectorActive = true,
   onNavigateBack,
   onOpenWorkflow,
@@ -300,19 +302,23 @@ export function RunPageWorkspace({
                   onSelect={selectItem}
                 />
               )}
-              <RunGraphView
-                graph={scope.graph}
-                scopeKey={`${scope.pathPrefix}:${scope.container?.path ?? ''}`}
-                overlays={overlays.overlays}
-                edgeOverlays={overlays.edgeOverlays}
-                selectedNodeId={selectedNodeId}
-                activeNode={activeNode}
-                activeNodeLabel={activeNodeLabel}
-                onSelectNode={selectGraphNode}
-                onDrillNode={drillNode}
-                onExitDrill={exitOneLevel}
-                canExitDrill={drillPath.length > 0}
-              />
+              {tabActive ? (
+                <RunGraphView
+                  graph={scope.graph}
+                  scopeKey={`${scope.pathPrefix}:${scope.container?.path ?? ''}`}
+                  overlays={overlays.overlays}
+                  edgeOverlays={overlays.edgeOverlays}
+                  selectedNodeId={selectedNodeId}
+                  activeNode={activeNode}
+                  activeNodeLabel={activeNodeLabel}
+                  onSelectNode={selectGraphNode}
+                  onDrillNode={drillNode}
+                  onExitDrill={exitOneLevel}
+                  canExitDrill={drillPath.length > 0}
+                />
+              ) : (
+                <div className="flex min-h-0 min-w-0 flex-1" />
+              )}
             </>
           )}
         </div>

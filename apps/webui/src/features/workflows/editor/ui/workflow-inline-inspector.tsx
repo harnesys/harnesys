@@ -1,5 +1,5 @@
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
-import { ArrowLeftIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
+import { ExternalLinkIcon, LockIcon, XIcon } from 'lucide-react';
 import {
   type WorkflowInlineEdgeSelection,
   type WorkflowInlineSelection,
@@ -107,11 +107,11 @@ export function WorkflowInlineInspector({
           size="icon-xs"
           className="-ml-1 shrink-0"
           aria-label="Close inspector"
-          title="Back to workflow overview"
+          title="Close"
           data-testid="workflow-inline-inspector-close"
           onClick={onClose}
         >
-          <ArrowLeftIcon />
+          <XIcon />
         </Button>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-xs">{title}</p>

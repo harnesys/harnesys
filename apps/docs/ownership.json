@@ -103,7 +103,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "b7bd54e87c72fcafa3d2d4ddffc6a906e333556d9ad81700eb7b29a6787aca75"
+      "fingerprint": "6a12e0ed14554bc617737d1b818e857cb1941419153f785373f052eb6e1013c8"
     },
     {
       "id": "threads",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "f586ce2d8080d3da9483fff70aa65fc076656e93946644f023e6d8bfde7290b9"
+      "fingerprint": "b43efaf4e4ad4b14caf3020f02c62682283f4b0547b66323a905dfb60b15a426"
     },
     {
       "id": "workspace-dashboards",
@@ -227,7 +227,7 @@
         "packages/contracts/src/workflows*.ts",
         "packages/harnesys/src/packs/workflows/**"
       ],
-      "fingerprint": "adc72490a91f7951533e8f6c0deefcb11014ef35db629fc4934c7bf059ddb351"
+      "fingerprint": "699d84e8fd8512d813acfecc6f5cf68e4c82a7a2443669dfed529b73b0452d4d"
     },
     {
       "id": "agents-core",
@@ -440,7 +440,7 @@
         "apps/webui/src/features/feeds/**",
         "apps/webui/src/features/workflows/**"
       ],
-      "fingerprint": "c006c916f9d7d0986dd037352efedd70f241d689c7245dad7bc086cf1bd2753d"
+      "fingerprint": "597c241763074e227d54160f5deed5c3be85fd1274fbe5390cb47a217e9ad65f"
     },
     {
       "id": "work",

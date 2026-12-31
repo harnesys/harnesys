@@ -16,6 +16,7 @@ import {
   pruneWorkflowTreeCollapsedKeys,
   resolveWorkflowTreeSpec,
   toggleWorkflowTreeCollapsed,
+  workflowAncestorChain,
 } from './workflow-tree';
 
 const EMPTY_CAPS: WorkflowCapabilities = {
@@ -222,6 +223,21 @@ describe('workflow definitions tree', () => {
     expect(parentMatch[0]?.matched).toBe(true);
     expect(parentMatch[0]?.children).toHaveLength(1);
     expect(filterWorkflowTree(tree, () => false)).toEqual([]);
+  });
+
+  test('builds ancestor chain from the main workflow to a subflow', () => {
+    const root = definition('root', 'Root', {
+      activeSpec: specWithNodes([subflow('call', 'mid')]),
+    });
+    const mid = definition('mid', 'Mid', {
+      activeSpec: specWithNodes([subflow('call', 'leaf')]),
+    });
+    const leaf = definition('leaf', 'Leaf', { activeSpec: specWithNodes([ROOT_NODE]) });
+    expect(workflowAncestorChain('leaf', [root, mid, leaf])).toEqual([
+      { id: 'root', name: 'Root' },
+      { id: 'mid', name: 'Mid' },
+    ]);
+    expect(workflowAncestorChain('root', [root, mid, leaf])).toEqual([]);
   });
 
   test('toggles persisted expand/collapse keys', () => {

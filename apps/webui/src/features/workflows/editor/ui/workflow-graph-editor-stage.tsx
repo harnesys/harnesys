@@ -1,8 +1,6 @@
 import type { OnMoveStart } from '@xyflow/react';
-import { ArrowLeftIcon } from 'lucide-react';
 import type { RefObject } from 'react';
 import { drillTargetsForNode, WorkflowFlowCanvas } from '@/features/workflows/common';
-import { Button } from '@/shared/ui/button';
 import type { useWorkflowGraphEditor } from './use-workflow-graph-editor';
 import { WORKFLOW_GRAPH_DND_TYPE, WorkflowGraphNodeToolbar } from './workflow-graph-node-toolbar';
 
@@ -33,7 +31,7 @@ export function WorkflowGraphEditorStage({
   openNodeInspector,
   openEdgeInspector,
 }: WorkflowGraphEditorStageProps) {
-  const { canvas, nodes, edges, focusGroup, currentGraph } = editor;
+  const { canvas, nodes, edges, currentGraph } = editor;
   const canvasActions = {
     toggleInlineSubflow: editor.toggleInlineSubflow,
     ...(onOpenWorkflow === undefined ? {} : { openSubflow: onOpenWorkflow }),
@@ -54,20 +52,6 @@ export function WorkflowGraphEditorStage({
       onDrop={editor.handleDrop}
     >
       {readOnly ? null : <WorkflowGraphNodeToolbar onAdd={(type) => editor.addNode(type)} />}
-      {focusGroup === null ? null : (
-        <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1">
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            className="pointer-events-auto shadow-sm"
-            data-testid="workflow-exit-inline-focus"
-            onClick={editor.clearSelection}
-          >
-            <ArrowLeftIcon /> Back to overview
-          </Button>
-        </div>
-      )}
       <WorkflowFlowCanvas
         key={`${editor.drillKey}:${editor.rankdir}`}
         nodes={nodes}

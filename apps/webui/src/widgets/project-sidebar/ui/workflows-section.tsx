@@ -1,6 +1,6 @@
 import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LibraryIcon, PlusIcon, RefreshCwIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
+import { PlusIcon, RefreshCwIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { DESK_QUERY_KEY } from '@/features/desk';
@@ -20,7 +20,6 @@ import {
 } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
-import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/ui/toast';
 import { useArchiveView } from '../model/archive-view.store';
 import { useSectionSearchStore } from '../model/section-search.store';
@@ -35,10 +34,10 @@ import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
 import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
+import { SIDEBAR_RUNS_LIMIT, WorkflowRunsSection } from './workflow-runs-section';
 import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
 
-const SIDEBAR_RUNS_LIMIT = 100;
 export function WorkflowsSection({
   activeWorkflowId,
   activeWorkflowRunId,
@@ -59,6 +58,7 @@ export function WorkflowsSection({
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const workflowsExpanded = useWorkflowsFilter((state) => state.workflowsExpanded);
   const toggleWorkflowsExpanded = useWorkflowsFilter((state) => state.toggleWorkflowsExpanded);
+  const runsExpanded = useWorkflowsFilter((state) => state.runsExpanded);
   const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
   const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
   const includeArchivedWorkflows = archivedView || showArchivedWorkflows;
@@ -72,10 +72,9 @@ export function WorkflowsSection({
       limit: SIDEBAR_RUNS_LIMIT,
       ...(includeArchivedRuns ? { includeArchived: true } : {}),
     }),
-    enabled: Boolean(orgId) && workflowsExpanded,
+    enabled: Boolean(orgId) && (workflowsExpanded || runsExpanded),
   });
-  useWorkflowRunsWatch(workflowsExpanded ? orgId : '');
-  const runsCapped = (runsQuery.data?.length ?? 0) >= SIDEBAR_RUNS_LIMIT;
+  useWorkflowRunsWatch(workflowsExpanded || runsExpanded ? orgId : '');
   const allRuns = (runsQuery.data ?? []).filter((run) => {
     const archived = isWorkflowRunArchived(run);
     if (archivedView) {
@@ -194,9 +193,7 @@ export function WorkflowsSection({
         includeArchived={includeArchivedWorkflows}
         onClear={() => setQuery('workflows', '')}
         onOpen={openDefinition}
-        onOpenRun={openRun}
         onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
-        onToggleArchiveRun={(run) => void toggleRunArchive(run)}
       />
     );
   }
@@ -209,35 +206,6 @@ export function WorkflowsSection({
         label="Search workflows"
         testId="workflows-search"
       />
-      {runsCapped ? (
-        <p
-          className="px-2 py-0.5 text-[10px] text-muted-foreground"
-          data-testid="workflows-sidebar-runs-limit-notice"
-        >
-          Showing latest {SIDEBAR_RUNS_LIMIT} runs; search covers loaded runs.
-        </p>
-      ) : null}
-      {runsQuery.isError ? (
-        <div
-          className="flex items-center justify-between gap-2 px-2 py-1"
-          data-testid="workflow-runs-error"
-        >
-          <p className="text-[11px] text-destructive">Failed to load runs</p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-6 px-1.5 text-[11px]"
-            disabled={runsQuery.isFetching}
-            aria-busy={runsQuery.isFetching}
-            data-testid="workflow-runs-retry"
-            onClick={() => void runsQuery.refetch()}
-          >
-            <RefreshCwIcon className={runsQuery.isFetching ? 'animate-spin' : undefined} />
-            {runsQuery.isFetching ? 'Retrying…' : 'Try again'}
-          </Button>
-        </div>
-      ) : null}
       {definitions.length === 0 ? (
         definitionsContent
       ) : (
@@ -253,6 +221,16 @@ export function WorkflowsSection({
           {definitionsContent}
         </SidebarGroup>
       )}
+      <WorkflowRunsSection
+        runsQuery={runsQuery}
+        allRuns={allRuns}
+        query={query}
+        activeRunId={activeWorkflowRunId}
+        archivedView={archivedView}
+        onClearSearch={() => setQuery('workflows', '')}
+        onOpenRun={openRun}
+        onToggleArchiveRun={(run) => void toggleRunArchive(run)}
+      />
       <WorkflowThreadsSection activeThreadId={activeThreadId} onSelectDone={onSelectDone} />
     </SidebarCategory>
   );
@@ -332,17 +310,6 @@ export function WorkflowsSectionActions() {
         testId: 'workflows-import',
         onClick: () => {
           void openWorkflowImportDialog(orgId).then(openCreated);
-        },
-      },
-      {
-        kind: 'action',
-        id: 'open-library',
-        label: 'Open library',
-        icon: LibraryIcon,
-        testId: 'workflows-open-library',
-        onClick: () => {
-          useIdeStore.getState().openWorkflows(orgId);
-          void navigate(studioPath.workflows(orgId));
         },
       },
     ],

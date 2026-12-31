@@ -247,6 +247,35 @@ export function filterWorkflowTree(
   return result;
 }
 
+export interface WorkflowAncestor {
+  id: string;
+  name: string;
+}
+
+/** Ancestor chain from the root workflow down to (but excluding) `workflowId`. */
+export function workflowAncestorChain(
+  workflowId: string,
+  definitions: readonly WorkflowDefinition[],
+): WorkflowAncestor[] {
+  const tree = buildWorkflowTree(definitions);
+  const walk = (
+    nodes: readonly WorkflowTreeNode[],
+    trail: readonly WorkflowAncestor[],
+  ): WorkflowAncestor[] | null => {
+    for (const node of nodes) {
+      if (node.definitionId === workflowId && node.definition !== null) {
+        return [...trail];
+      }
+      const found = walk(node.children, [...trail, { id: node.definitionId, name: node.label }]);
+      if (found !== null) {
+        return found;
+      }
+    }
+    return null;
+  };
+  return walk(tree, []) ?? [];
+}
+
 export function countWorkflowTreeNodes(nodes: readonly WorkflowTreeNode[]): number {
   return nodes.reduce((total, node) => total + 1 + countWorkflowTreeNodes(node.children), 0);
 }

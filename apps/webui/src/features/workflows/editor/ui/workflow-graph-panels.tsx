@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from 'lucide-react';
+import { XIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { TextInspectorField } from './workflow-inspector-fields';
 
@@ -32,11 +32,11 @@ export function EdgeInspector({
           size="icon-xs"
           className="-ml-1 shrink-0"
           aria-label="Close inspector"
-          title="Back to workflow overview"
+          title="Close"
           data-testid="workflow-edge-inspector-close"
           onClick={onClose}
         >
-          <ArrowLeftIcon />
+          <XIcon />
         </Button>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-xs">Edge</p>

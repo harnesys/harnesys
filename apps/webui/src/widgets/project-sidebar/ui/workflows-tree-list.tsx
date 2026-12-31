@@ -5,7 +5,6 @@ import {
   ArchiveRestoreIcon,
   ChevronDownIcon,
   LayersIcon,
-  PlayIcon,
   WorkflowIcon,
 } from 'lucide-react';
 import { workflowRunStatusVisual } from '@/features/workflows/common/model/step-status';
@@ -21,17 +20,15 @@ import { RowActivityTrailing, workflowRunActivity } from '../model/row-status';
 import { useWorkflowRunsCollapse } from '../model/workflows-runs-collapse.store';
 import {
   buildWorkflowSidebarView,
+  groupWorkflowRunsByDefinition,
   isWorkflowDefinitionArchived,
   workflowRowTestId,
-  workflowRunRowTestId,
-  workflowRunsRowExpansion,
   workflowSubflowBadgeCount,
   workflowTreeRowExpansion,
 } from '../model/workflows-section-view';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
-import { WorkflowSidebarRunRow } from './workflows-run-row';
 
 export interface WorkflowsTreeListProps {
   definitions: readonly WorkflowDefinition[];
@@ -43,9 +40,7 @@ export interface WorkflowsTreeListProps {
   includeArchived?: boolean;
   onClear: () => void;
   onOpen: (definition: WorkflowDefinition) => void;
-  onOpenRun: (run: WorkflowRun) => void;
   onToggleArchiveDefinition?: (definition: WorkflowDefinition) => void;
-  onToggleArchiveRun?: (run: WorkflowRun) => void;
 }
 
 export function WorkflowsTreeList({
@@ -58,15 +53,14 @@ export function WorkflowsTreeList({
   includeArchived = archivedView,
   onClear,
   onOpen,
-  onOpenRun,
   onToggleArchiveDefinition,
-  onToggleArchiveRun,
 }: WorkflowsTreeListProps) {
   const collapsedRunKeys = useWorkflowRunsCollapse((state) => state.collapsedKeys);
   const toggleRunsCollapsed = useWorkflowRunsCollapse((state) => state.toggleCollapsed);
   const searchActive = isSearchableQuery(query);
   const fullTree = buildWorkflowTree(definitions);
-  const view = buildWorkflowSidebarView(fullTree, runs, query, { includeArchived });
+  const view = buildWorkflowSidebarView(fullTree, [], query, { includeArchived });
+  const runsByDefinition = groupWorkflowRunsByDefinition(runs);
   if (view.tree.length === 0) {
     return <SectionSearchEmpty onClear={onClear} testId="workflows-search-empty" />;
   }
@@ -80,15 +74,12 @@ export function WorkflowsTreeList({
           searchActive={searchActive}
           activeWorkflowId={activeWorkflowId}
           activeRunId={activeRunId}
-          runsByNodeKey={view.runsByNodeKey}
-          runsByDefinition={view.runsByDefinition}
+          runsByDefinition={runsByDefinition}
           collapsedRunKeys={collapsedRunKeys}
           onToggleRuns={toggleRunsCollapsed}
           archivedView={archivedView}
           onOpen={onOpen}
-          onOpenRun={onOpenRun}
           onToggleArchiveDefinition={onToggleArchiveDefinition}
-          onToggleArchiveRun={onToggleArchiveRun}
         />
       ))}
     </>
@@ -102,14 +93,11 @@ function WorkflowTreeBranch({
   activeWorkflowId,
   activeRunId,
   archivedView,
-  runsByNodeKey,
   runsByDefinition,
   collapsedRunKeys,
   onToggleRuns,
   onOpen,
-  onOpenRun,
   onToggleArchiveDefinition,
-  onToggleArchiveRun,
 }: {
   node: WorkflowTreeNode;
   depth: number;
@@ -117,27 +105,17 @@ function WorkflowTreeBranch({
   activeWorkflowId: string | null;
   activeRunId: string | null;
   archivedView: boolean;
-  runsByNodeKey: ReadonlyMap<string, WorkflowRun[]>;
   runsByDefinition: ReadonlyMap<string, WorkflowRun[]>;
   collapsedRunKeys: readonly string[];
   onToggleRuns: (key: string) => void;
   onOpen: (definition: WorkflowDefinition) => void;
-  onOpenRun: (run: WorkflowRun) => void;
   onToggleArchiveDefinition?: (definition: WorkflowDefinition) => void;
-  onToggleArchiveRun?: (run: WorkflowRun) => void;
 }) {
   const hasChildren = node.children.length > 0;
   const definition = node.definition;
   const unresolvedSubflowCount = hasChildren ? 0 : workflowSubflowBadgeCount(node);
   const definitionId = definition?.id ?? node.definitionId;
   const definitionRuns = runsByDefinition.get(definitionId);
-  const visibleRuns = runsByNodeKey.get(node.key) ?? [];
-  const runsExpansion = workflowRunsRowExpansion(
-    visibleRuns,
-    collapsedRunKeys,
-    node.key,
-    searchActive,
-  );
   const subflowsExpansion = workflowTreeRowExpansion(
     { key: `subflows:${node.key}`, children: node.children },
     collapsedRunKeys,
@@ -146,12 +124,26 @@ function WorkflowTreeBranch({
   const subflowsToggleLabel = subflowsExpansion.expanded
     ? `Collapse subflows for ${node.label}`
     : `Expand subflows for ${node.label}`;
+  const subflowsAction = hasChildren ? (
+    <SidebarCardAction
+      label={subflowsToggleLabel}
+      icon={
+        <ChevronDownIcon
+          className={cn('transition-transform', !subflowsExpansion.expanded && '-rotate-90')}
+        />
+      }
+      aria-expanded={subflowsExpansion.expanded}
+      disabled={searchActive}
+      data-testid={`workflow-row-subflows-toggle-${node.key}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggleRuns(`subflows:${node.key}`);
+      }}
+    />
+  ) : null;
   const activeRun = pickActiveWorkflowRun(definitionRuns);
   const activity = activeRun === null ? null : workflowRunActivity(activeRun);
   const definitionArchived = definition !== null && isWorkflowDefinitionArchived(definition);
-  const runsToggleLabel = runsExpansion.expanded
-    ? `Collapse runs for ${node.label}`
-    : `Expand runs for ${node.label}`;
   const activeInArchivedView = archivedView && definition !== null && !definitionArchived;
   const archiveAction =
     definition === null || (archivedView && !definitionArchived) ? null : (
@@ -169,7 +161,7 @@ function WorkflowTreeBranch({
         }}
       />
     );
-  const actionCount = Number(archiveAction !== null);
+  const actionCount = Number(subflowsAction !== null) + Number(archiveAction !== null);
   return (
     <div data-tree-key={node.key} data-depth={depth}>
       <div>
@@ -184,9 +176,7 @@ function WorkflowTreeBranch({
             'data-archived': definitionArchived ? 'true' : 'false',
           }}
           selected={
-            definition !== null &&
-            activeWorkflowId === definition.id &&
-            !visibleRuns.some((run) => run.id === activeRunId)
+            definition !== null && activeWorkflowId === definition.id && activeRunId === null
           }
           emphasized
           leading={
@@ -253,7 +243,14 @@ function WorkflowTreeBranch({
               </span>
             ) : null
           }
-          actions={actionCount > 0 ? archiveAction : undefined}
+          actions={
+            actionCount > 0 ? (
+              <>
+                {subflowsAction}
+                {archiveAction}
+              </>
+            ) : undefined
+          }
           onClick={() => {
             if (definition !== null) {
               onOpen(definition);
@@ -261,100 +258,24 @@ function WorkflowTreeBranch({
           }}
         />
       </div>
-      {runsExpansion.hasRuns || hasChildren ? (
+      {hasChildren && subflowsExpansion.showChildren ? (
         <div className="ml-[12px] flex flex-col gap-1 border-border/50 border-l pb-1 pl-2">
-          {runsExpansion.hasRuns ? (
-            <div className="flex flex-col gap-0.5">
-              <button
-                type="button"
-                className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-left font-semibold text-[11px] text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-60"
-                aria-label={runsToggleLabel}
-                title={searchActive ? 'Clear search to toggle runs' : runsToggleLabel}
-                aria-expanded={runsExpansion.expanded}
-                disabled={searchActive}
-                data-testid={`workflow-row-runs-toggle-${node.key}`}
-                onClick={() => onToggleRuns(node.key)}
-              >
-                <ChevronDownIcon
-                  className={cn(
-                    'size-3 shrink-0 transition-transform',
-                    !runsExpansion.expanded && '-rotate-90',
-                  )}
-                  aria-hidden="true"
-                />
-                <PlayIcon className="size-3 shrink-0" aria-hidden="true" />
-                <span>Runs</span>
-                <span className="font-mono font-normal text-[10px] text-muted-foreground/70">
-                  {visibleRuns.length}
-                </span>
-              </button>
-              {runsExpansion.showRuns ? (
-                <div
-                  className="flex flex-col gap-0.5"
-                  data-testid={`workflow-row-runs-${node.key}`}
-                >
-                  {visibleRuns.map((run) => (
-                    <WorkflowSidebarRunRow
-                      key={run.id}
-                      run={run}
-                      testId={workflowRunRowTestId(node, run.id)}
-                      selected={activeRunId === run.id}
-                      onOpen={() => onOpenRun(run)}
-                      onToggleArchive={() => onToggleArchiveRun?.(run)}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          {hasChildren ? (
-            <div className="flex flex-col gap-0.5">
-              <button
-                type="button"
-                className="flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-left font-semibold text-[11px] text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-60"
-                aria-label={subflowsToggleLabel}
-                title={searchActive ? 'Clear search to toggle subflows' : subflowsToggleLabel}
-                aria-expanded={subflowsExpansion.expanded}
-                disabled={searchActive}
-                data-testid={`workflow-row-subflows-toggle-${node.key}`}
-                onClick={() => onToggleRuns(`subflows:${node.key}`)}
-              >
-                <ChevronDownIcon
-                  className={cn(
-                    'size-3 shrink-0 transition-transform',
-                    !subflowsExpansion.expanded && '-rotate-90',
-                  )}
-                  aria-hidden="true"
-                />
-                <LayersIcon className="size-3 shrink-0" aria-hidden="true" />
-                <span>Subflows</span>
-                <span className="font-mono font-normal text-[10px] text-muted-foreground/70">
-                  {node.children.length}
-                </span>
-              </button>
-              {subflowsExpansion.showChildren
-                ? node.children.map((child) => (
-                    <WorkflowTreeBranch
-                      key={child.key}
-                      node={child}
-                      depth={depth + 1}
-                      searchActive={searchActive}
-                      activeWorkflowId={activeWorkflowId}
-                      activeRunId={activeRunId}
-                      archivedView={archivedView}
-                      runsByNodeKey={runsByNodeKey}
-                      runsByDefinition={runsByDefinition}
-                      collapsedRunKeys={collapsedRunKeys}
-                      onToggleRuns={onToggleRuns}
-                      onOpen={onOpen}
-                      onOpenRun={onOpenRun}
-                      onToggleArchiveDefinition={onToggleArchiveDefinition}
-                      onToggleArchiveRun={onToggleArchiveRun}
-                    />
-                  ))
-                : null}
-            </div>
-          ) : null}
+          {node.children.map((child) => (
+            <WorkflowTreeBranch
+              key={child.key}
+              node={child}
+              depth={depth + 1}
+              searchActive={searchActive}
+              activeWorkflowId={activeWorkflowId}
+              activeRunId={activeRunId}
+              archivedView={archivedView}
+              runsByDefinition={runsByDefinition}
+              collapsedRunKeys={collapsedRunKeys}
+              onToggleRuns={onToggleRuns}
+              onOpen={onOpen}
+              onToggleArchiveDefinition={onToggleArchiveDefinition}
+            />
+          ))}
         </div>
       ) : null}
     </div>

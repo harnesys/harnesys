@@ -75,7 +75,7 @@ export function openWorkflowRunSubject(
       navigate(studioPath.workflowRun(orgId, response.run.definitionId, runId));
     })
     .catch(() => {
-      navigate(studioPath.workflows(orgId));
+      navigate(studioPath.desk(orgId));
     });
 }
 

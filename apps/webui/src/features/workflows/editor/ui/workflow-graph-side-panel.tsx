@@ -1,9 +1,12 @@
-import type { WorkflowEdge, WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
+import type {
+  WorkflowDefinition,
+  WorkflowEdge,
+  WorkflowNode,
+  WorkflowSpec,
+} from '@harnesys/contracts';
 import type { ReactNode } from 'react';
 import {
   type WorkflowCanvasIssueInput,
-  type WorkflowDrillStep,
-  type WorkflowDrillTarget,
   WorkflowInspectorPortal,
 } from '@/features/workflows/common';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
@@ -12,10 +15,10 @@ import { WorkflowNodeInspector } from './workflow-node-inspector';
 import { WorkflowOverviewPanel } from './workflow-overview-panel';
 
 export interface WorkflowGraphSidePanelProps {
+  definition: WorkflowDefinition;
   spec: WorkflowSpec;
   selectedNode: WorkflowNode | null;
   selectedEdge: WorkflowEdge | null;
-  drillTargets: readonly WorkflowDrillTarget[];
   variables: readonly string[];
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
@@ -24,7 +27,6 @@ export interface WorkflowGraphSidePanelProps {
   orgId?: string;
   readOnly: boolean;
   active: boolean;
-  onDrill: (step: WorkflowDrillStep) => void;
   onNodeChange: (node: WorkflowNode) => void;
   onNodeDelete: () => void;
   onEdgeLabelChange: (label: string | undefined) => void;
@@ -36,10 +38,10 @@ export interface WorkflowGraphSidePanelProps {
 }
 
 export function WorkflowGraphSidePanel({
+  definition,
   spec,
   selectedNode,
   selectedEdge,
-  drillTargets,
   variables,
   agents,
   workflowOptions,
@@ -48,7 +50,6 @@ export function WorkflowGraphSidePanel({
   orgId,
   readOnly,
   active,
-  onDrill,
   onNodeChange,
   onNodeDelete,
   onEdgeLabelChange,
@@ -79,7 +80,6 @@ export function WorkflowGraphSidePanel({
         agents={agents}
         workflowOptions={workflowOptions}
         issues={nodeIssues}
-        drillTargets={drillTargets}
         {...(orgId === undefined ? {} : { orgId })}
         readOnly={readOnly}
         onChange={(next) => {
@@ -92,7 +92,6 @@ export function WorkflowGraphSidePanel({
             onNodeDelete();
           }
         }}
-        onDrill={onDrill}
         onClose={onClearSelection}
       />
     );
@@ -113,6 +112,7 @@ export function WorkflowGraphSidePanel({
   } else {
     content = (
       <WorkflowOverviewPanel
+        definition={definition}
         spec={spec}
         issues={issues}
         onSelectIssue={onSelectIssue}

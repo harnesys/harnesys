@@ -1,10 +1,7 @@
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
-import { ArrowLeftIcon, LayersIcon, Trash2Icon } from 'lucide-react';
+import { Trash2Icon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
-  drillPathKey,
-  type WorkflowDrillStep,
-  type WorkflowDrillTarget,
   type WorkflowNodeIssue,
   workflowNodeAppearance,
   workflowNodeLabel,
@@ -42,14 +39,12 @@ export interface WorkflowNodeInspectorProps {
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   issues: readonly WorkflowNodeIssue[];
-  drillTargets?: readonly WorkflowDrillTarget[];
   orgId?: string;
   readOnly?: boolean;
   readOnlyNotice?: ReactNode;
   deleteTitle?: string;
   onChange: (node: WorkflowNode) => void;
   onDelete: () => void;
-  onDrill?: (step: WorkflowDrillStep) => void;
   onClose?: () => void;
 }
 
@@ -60,14 +55,12 @@ export function WorkflowNodeInspector({
   agents,
   workflowOptions,
   issues,
-  drillTargets,
   orgId,
   readOnly = false,
   readOnlyNotice,
   deleteTitle,
   onChange,
   onDelete,
-  onDrill,
   onClose,
 }: WorkflowNodeInspectorProps) {
   const appearance = workflowNodeAppearance(node.type);
@@ -121,7 +114,6 @@ export function WorkflowNodeInspector({
       </div>
     );
   }
-  const nestedTargets = drillTargets ?? [];
   let readOnlyBox: ReactNode = null;
   if (readOnlyNotice !== undefined) {
     readOnlyBox = readOnlyNotice;
@@ -145,11 +137,11 @@ export function WorkflowNodeInspector({
             size="icon-xs"
             className="mt-0.5 -ml-1 shrink-0"
             aria-label="Close inspector"
-            title="Back to workflow overview"
+            title="Close"
             data-testid="workflow-node-inspector-close"
             onClick={onClose}
           >
-            <ArrowLeftIcon />
+            <XIcon />
           </Button>
         )}
         <span
@@ -183,33 +175,6 @@ export function WorkflowNodeInspector({
           <Trash2Icon />
         </Button>
       </header>
-      {nestedTargets.length > 0 ? (
-        <div
-          className="flex shrink-0 flex-col gap-1 border-border border-b bg-muted/20 px-3 py-2"
-          data-testid="workflow-node-nested-graphs"
-        >
-          <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
-            Nested {nestedTargets.length === 1 ? 'graph' : 'graphs'}
-          </span>
-          <div className="flex flex-wrap gap-1">
-            {nestedTargets.map((target) => (
-              <Button
-                key={drillPathKey([target.step])}
-                type="button"
-                size="xs"
-                variant="outline"
-                className="max-w-full justify-start gap-1.5"
-                disabled={onDrill === undefined}
-                onClick={() => onDrill?.(target.step)}
-                data-testid={`workflow-drill-${target.step.nodeId}-${target.step.branchId ?? 'body'}`}
-              >
-                <LayersIcon aria-hidden="true" className="size-3 shrink-0" />
-                <span className="truncate">Open {target.label}</span>
-              </Button>
-            ))}
-          </div>
-        </div>
-      ) : null}
       {readOnlyBox}
       {issues.map((issue, index) => (
         <p

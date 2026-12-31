@@ -143,13 +143,17 @@ function syncEvalFocus({ focus, projectId }: FocusSyncArgs): void {
   ide.openEval(projectId, focus.benchId);
   ide.setActive(tabIdFor('eval', projectId, focus.benchId));
 }
-function syncWorkflowsFocus({ focus, projectId }: FocusSyncArgs): void {
+function syncWorkflowsFocus({ focus, org, projectId, navigate }: FocusSyncArgs): void {
   if (focus.kind !== 'workflows') {
     return;
   }
   const ide = useIdeStore.getState();
-  ide.openWorkflows(projectId);
-  ide.setActive(tabIdFor('workflows', projectId, 'library'));
+  for (const tab of ide.workspace.tabs) {
+    if (tab.kind === 'workflows') {
+      ide.closeTab(tab.id);
+    }
+  }
+  void navigate(studioPath.desk(org || projectId), { replace: true });
 }
 function syncWorkflowFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'workflow') {

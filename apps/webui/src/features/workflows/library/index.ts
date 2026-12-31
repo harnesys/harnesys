@@ -15,6 +15,7 @@ export {
   workflowVersionLabel,
 } from './model/workflow-library';
 export type {
+  WorkflowAncestor,
   WorkflowSubflowRef,
   WorkflowTreeAvailability,
   WorkflowTreeNode,
@@ -33,6 +34,7 @@ export {
   resolveWorkflowTreeSpec,
   toggleWorkflowTreeCollapsed,
   WORKFLOW_TREE_MAX_DEPTH,
+  workflowAncestorChain,
   workflowTreeAvailability,
 } from './model/workflow-tree';
 export {
@@ -55,4 +57,3 @@ export {
 export { openWorkflowFromChat } from './ui/workflow-picker-dialog';
 export type { WorkflowRunsCompactListProps } from './ui/workflow-runs-list';
 export { WorkflowRunsCompactList } from './ui/workflow-runs-list';
-export { WorkflowsLibrarySurface } from './ui/workflows-library-surface';

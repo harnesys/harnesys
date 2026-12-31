@@ -3,7 +3,6 @@ import {
   AlertTriangleIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
-  ArrowLeftIcon,
   CheckIcon,
   PlayIcon,
   SaveIcon,
@@ -29,7 +28,6 @@ export interface WorkflowDetailHeaderProps {
   publishPending: boolean;
   archivePending: boolean;
   restorePending: boolean;
-  onBack: () => void;
   onTabChange: (tab: DetailTab) => void;
   onOpenValidation: () => void;
   onPublish: () => void;
@@ -133,7 +131,6 @@ export function WorkflowDetailHeader({
   publishPending,
   archivePending,
   restorePending,
-  onBack,
   onTabChange,
   onOpenValidation,
   onPublish,
@@ -150,18 +147,6 @@ export function WorkflowDetailHeader({
         <PageHeaderIcon>
           <WorkflowIcon className="size-4" />
         </PageHeaderIcon>
-      }
-      titlePrefix={
-        <button
-          type="button"
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          title="Back to workflows"
-          aria-label="Back to workflows"
-          data-testid="workflow-back-to-library"
-          onClick={onBack}
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-        </button>
       }
       title={definition.name}
       subtitleRow={

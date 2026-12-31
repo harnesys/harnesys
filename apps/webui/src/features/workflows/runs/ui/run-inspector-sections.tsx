@@ -1,5 +1,5 @@
 import type { WorkflowArtifact, WorkflowNode, WorkflowStep } from '@harnesys/contracts';
-import { ArrowLeftIcon } from 'lucide-react';
+import { XIcon } from 'lucide-react';
 import { useState } from 'react';
 import {
   WorkflowKeyValue,
@@ -187,11 +187,11 @@ export function ItemInspector({
               size="icon-xs"
               className="-ml-1 shrink-0"
               aria-label="Close inspector"
-              title="Back to run overview"
+              title="Close"
               data-testid="run-item-inspector-close"
               onClick={onClose}
             >
-              <ArrowLeftIcon />
+              <XIcon />
             </Button>
           )}
           <span className="truncate font-medium text-sm">{item.label}</span>

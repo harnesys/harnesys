@@ -6,7 +6,7 @@ import type {
   WorkflowRun,
   WorkflowStep,
 } from '@harnesys/contracts';
-import { ArrowDownRightIcon, ArrowLeftIcon, LockIcon } from 'lucide-react';
+import { ArrowDownRightIcon, LockIcon, XIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import {
   formatWorkflowDuration,
@@ -317,11 +317,11 @@ export function RunInspector(props: RunInspectorProps) {
               size="icon-xs"
               className="mt-0.5 -ml-1 shrink-0"
               aria-label="Close inspector"
-              title="Back to run overview"
+              title="Close"
               data-testid="run-inspector-close"
               onClick={onClose}
             >
-              <ArrowLeftIcon />
+              <XIcon />
             </Button>
           )}
           <span

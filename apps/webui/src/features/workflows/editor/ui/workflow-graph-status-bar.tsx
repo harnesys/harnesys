@@ -1,10 +1,12 @@
 import { CrosshairIcon } from 'lucide-react';
+import { Fragment } from 'react';
 import {
   WorkflowBreadcrumbs,
   type WorkflowDrillCrumb,
   type WorkflowDrillStep,
   workflowStepStatusVisual,
 } from '@/features/workflows/common';
+import type { WorkflowAncestor } from '@/features/workflows/library';
 import {
   type RunActiveNode,
   runActiveNodePrefix,
@@ -27,6 +29,8 @@ export interface WorkflowGraphStatusBarProps {
   errorCount: number;
   warningCount: number;
   onShowOverview?: () => void;
+  workflowAncestors?: readonly WorkflowAncestor[];
+  onOpenWorkflow?: (workflowId: string) => void;
 }
 
 export function WorkflowGraphStatusBar({
@@ -44,6 +48,8 @@ export function WorkflowGraphStatusBar({
   errorCount,
   warningCount,
   onShowOverview,
+  workflowAncestors,
+  onOpenWorkflow,
 }: WorkflowGraphStatusBarProps) {
   return (
     <footer
@@ -51,6 +57,21 @@ export function WorkflowGraphStatusBar({
       data-testid="workflow-graph-status-bar"
     >
       <div className="flex min-w-0 shrink-0 items-center gap-1">
+        {workflowAncestors?.map((ancestor) => (
+          <Fragment key={ancestor.id}>
+            <button
+              type="button"
+              className="max-w-40 truncate rounded px-0.5 text-[color:var(--live)] text-xs hover:bg-accent"
+              data-testid={`workflow-ancestor-${ancestor.id}`}
+              onClick={() => onOpenWorkflow?.(ancestor.id)}
+            >
+              {ancestor.name}
+            </button>
+            <span aria-hidden="true" className="text-muted-foreground/60">
+              /
+            </span>
+          </Fragment>
+        ))}
         <WorkflowBreadcrumbs
           crumbs={crumbs}
           onNavigate={onNavigate}
