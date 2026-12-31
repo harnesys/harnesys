@@ -238,7 +238,7 @@ service_healthy`).
 
    For source-built split stack: `docker compose -f deploy/docker-compose.yml build --pull && docker compose -f deploy/docker-compose.yml up -d`.
    For the host-only file (built locally): `docker compose -f deploy/docker-compose.host.yml build --pull && docker compose -f deploy/docker-compose.host.yml up -d`.
-4. Pin a semver tag (for example `ghcr.io/harnesys/harnesys:0.43.0`) instead of `:latest` when
+4. Pin a semver tag (for example `ghcr.io/harnesys/harnesys:0.43.1`) instead of `:latest` when
    you want upgrades to be explicit; the unified compose file sets `pull_policy: always`, so a
    redeploy pulls the tag you specify.
 5. Migrations run at host startup. SQLite org migrations create `.bak-<timestamp>` backups in the

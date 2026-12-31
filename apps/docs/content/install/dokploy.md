@@ -140,7 +140,7 @@ yourself.
 
 **Updates.** The unified app service uses `pull_policy: always`, so redeploying/recreating the
 service pulls the configured tag. Pin the image to a semver tag (for example
-`ghcr.io/harnesys/harnesys:0.43.0`) to control when upgrades happen; otherwise `:latest` is
+`ghcr.io/harnesys/harnesys:0.43.1`) to control when upgrades happen; otherwise `:latest` is
 pulled. Back up before updating. Host startup applies SQLite/Postgres migrations; SQLite org
 migrations write `.bak-<timestamp>` copies beside `org.db` (three kept). Downgrades are not
 supported by migrations — restore the pre-upgrade data instead. The desk shows an update toast
