@@ -47,9 +47,15 @@ export function WorkflowInspectorHost({ width }: { width?: number }) {
   );
 }
 
-export function WorkflowInspectorPortal({ children }: { children: ReactNode }) {
+export function WorkflowInspectorPortal({
+  children,
+  active = true,
+}: {
+  children: ReactNode;
+  active?: boolean;
+}) {
   const target = useContext(WorkflowInspectorHostContext)?.target ?? null;
-  if (target === null) {
+  if (!active || target === null) {
     return null;
   }
   return createPortal(children, target);

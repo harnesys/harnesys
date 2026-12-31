@@ -305,6 +305,7 @@ export function IdeTabContent({
   active?: boolean;
 }) {
   const orgId = useOrgId();
+  const activeTabId = useIdeStore((state) => state.workspace.activeId);
   const { background } = useTheme();
   const dashboardOrgId = orgId ?? projectId;
   if (tab.kind === 'thread' && tab.threadId) {
@@ -355,6 +356,7 @@ export function IdeTabContent({
           orgId={orgId ?? tab.projectId}
           workflowId={tab.workflowId}
           runId={tab.workflowRunId}
+          inspectorActive={active && activeTabId === tab.id}
         />
       </Suspense>
     );

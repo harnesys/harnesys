@@ -51,6 +51,7 @@ export interface RunPageWorkspaceProps {
   workflowId?: string;
   className?: string;
   backLabel?: string;
+  inspectorActive?: boolean;
   onNavigateBack?: () => void;
   onOpenWorkflow?: () => void;
   live: UseRunLiveResult;
@@ -63,6 +64,7 @@ export function RunPageWorkspace({
   workflowId,
   className,
   backLabel,
+  inspectorActive = true,
   onNavigateBack,
   onOpenWorkflow,
   live,
@@ -315,7 +317,7 @@ export function RunPageWorkspace({
           )}
         </div>
       </div>
-      <WorkflowInspectorPortal>
+      <WorkflowInspectorPortal active={inspectorActive}>
         <div
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
           data-testid="run-inspector-panel"

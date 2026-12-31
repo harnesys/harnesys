@@ -19,7 +19,6 @@ import {
   WorkflowStepStatusBadge,
   workflowNodeLabel,
 } from '@/features/workflows/common';
-import { workflowRunOriginLabel } from '@/features/workflows/library/model/workflow-library';
 import { formatDateTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { ErrorNotice } from '@/shared/ui/error-notice';
@@ -91,13 +90,11 @@ function RunOverview({
   run,
   steps,
   humanTasks,
-  timeZone,
   now,
 }: {
   run: WorkflowRun | null;
   steps: readonly WorkflowStep[];
   humanTasks: readonly WorkflowHumanTask[];
-  timeZone: string;
   now: number;
 }) {
   const summary = summarizeRunSteps(steps);
@@ -137,15 +134,6 @@ function RunOverview({
         {run === null ? null : (
           <WorkflowPanelSection title="Summary">
             <WorkflowKeyValueList>
-              <WorkflowKeyValue label="Version">
-                {run.versionNumber === undefined ? '—' : `v${run.versionNumber}`}
-              </WorkflowKeyValue>
-              <WorkflowKeyValue label="Origin">
-                {workflowRunOriginLabel(run.origin)}
-              </WorkflowKeyValue>
-              <WorkflowKeyValue label="Created">
-                {formatOverviewTime(run.createdAt, timeZone)}
-              </WorkflowKeyValue>
               <WorkflowKeyValue label="Duration">
                 {formatRunDurationBetween(run.startedAt, run.settledAt, now)}
               </WorkflowKeyValue>
@@ -166,8 +154,7 @@ function RunOverview({
         )}
         <div className="px-4 py-3" data-testid="run-inspector-empty">
           <p className="text-muted-foreground text-xs">
-            Select a node on the graph or an item in the list to inspect its prompt, input, attempts
-            and results.
+            Select a node on the graph or an item in the list to inspect it.
           </p>
         </div>
       </section>
@@ -289,9 +276,7 @@ export function RunInspector(props: RunInspectorProps) {
         />
       );
     }
-    return (
-      <RunOverview run={run} steps={steps} humanTasks={humanTasks} timeZone={timeZone} now={now} />
-    );
+    return <RunOverview run={run} steps={steps} humanTasks={humanTasks} now={now} />;
   }
   const matchedSteps = match?.steps ?? [];
   const representative = pickRepresentativeStep(matchedSteps);

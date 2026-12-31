@@ -4,11 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { topLevelAgents } from '@/entities/agent';
 import { useIdeStore } from '@/features/ide';
-import {
-  isWorkflowArchived,
-  useWorkflowRunsWatch,
-  workflowVersionLabel,
-} from '@/features/workflows/library';
+import { isWorkflowArchived, useWorkflowRunsWatch } from '@/features/workflows/library';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
   getWorkflowVersion,
@@ -42,10 +38,12 @@ export function WorkflowDetailSurface({
   orgId,
   workflowId,
   runId,
+  inspectorActive = true,
 }: {
   orgId: string;
   workflowId: string;
   runId?: string;
+  inspectorActive?: boolean;
 }) {
   useWorkflowRunsWatch(orgId, workflowId);
   const liveRun = useWorkflowLiveRun({ orgId, workflowId, enabled: !runId });
@@ -149,7 +147,14 @@ export function WorkflowDetailSurface({
     );
   }
   if (runId) {
-    return <WorkflowRunHost orgId={orgId} workflowId={workflowId} runId={runId} />;
+    return (
+      <WorkflowRunHost
+        orgId={orgId}
+        workflowId={workflowId}
+        runId={runId}
+        inspectorActive={inspectorActive}
+      />
+    );
   }
   if (spec === null || summary === null) {
     return null;
@@ -234,8 +239,7 @@ export function WorkflowDetailSurface({
               subflowCatalog={subflowCatalog}
               onOpenWorkflow={openReferencedWorkflow}
               live={liveRun}
-              saveAction={saveAction}
-              versionLabel={workflowVersionLabel(definition)}
+              inspectorActive={inspectorActive}
               focusRequest={focusRequest}
               onFocusRequestHandled={() => setFocusRequest(null)}
               overviewRequest={overviewRequest}
@@ -265,11 +269,9 @@ export function WorkflowDetailSurface({
       </Tabs>
       {tab !== 'graph' ? (
         <WorkflowContextSidePanel
-          definition={definition}
           spec={spec}
           issues={summary.canvasIssues}
-          saveAction={saveAction}
-          archived={archived}
+          active={inspectorActive}
           onSelectIssue={openIssueInGraph}
           onOpenGraph={() => changeTab('graph')}
         />

@@ -12,10 +12,12 @@ export function WorkflowRunHost({
   orgId,
   workflowId,
   runId,
+  inspectorActive = true,
 }: {
   orgId: string;
   workflowId: string;
   runId: string;
+  inspectorActive?: boolean;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,6 +31,7 @@ export function WorkflowRunHost({
       runId={runId}
       workflowId={workflowId}
       className="flex-1"
+      inspectorActive={inspectorActive}
       backLabel={fromLibrary ? 'Back to library runs' : 'Back to workflow runs'}
       onNavigateBack={() => {
         void navigate(backPath);

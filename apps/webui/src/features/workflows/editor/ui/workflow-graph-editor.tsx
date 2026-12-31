@@ -3,8 +3,6 @@ import { type OnMoveStart, ReactFlowProvider, useReactFlow } from '@xyflow/react
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDeskStore } from '@/features/desk/model/desk.store';
 import {
-  drillPathKey,
-  drillTargetsForNode,
   estimateWorkflowNodeSize,
   type WorkflowCanvasEdge,
   type WorkflowCanvasIssueInput,
@@ -19,7 +17,6 @@ import {
 import type { WorkflowGraphEditorLiveInput } from '../model/use-workflow-editor-live-view';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
 import { useWorkflowGraphEditor } from './use-workflow-graph-editor';
-import type { WorkflowSaveAction } from './workflow-detail-helpers';
 import { WorkflowGraphEditorStage } from './workflow-graph-editor-stage';
 import { WorkflowGraphSidePanel } from './workflow-graph-side-panel';
 import { WorkflowGraphStatusBar } from './workflow-graph-status-bar';
@@ -39,8 +36,7 @@ export interface WorkflowGraphEditorProps {
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
   readOnly?: boolean;
   live?: WorkflowGraphEditorLiveInput;
-  saveAction: WorkflowSaveAction;
-  versionLabel: string;
+  inspectorActive?: boolean;
   focusRequest?: WorkflowCanvasIssueInput | null;
   onFocusRequestHandled?: () => void;
   overviewRequest?: number;
@@ -67,8 +63,7 @@ function WorkflowGraphEditorInner({
   onOpenWorkflow,
   readOnly = false,
   live,
-  saveAction,
-  versionLabel,
+  inspectorActive = true,
   focusRequest,
   onFocusRequestHandled,
   overviewRequest,
@@ -234,14 +229,6 @@ function WorkflowGraphEditorInner({
     );
   const errorCount = issues.filter((issue) => (issue.severity ?? 'error') === 'error').length;
   const warningCount = issues.length - errorCount;
-  const overviewContainers = currentGraph.nodes.flatMap((node) =>
-    drillTargetsForNode(node).map((target) => ({
-      key: `${node.id}:${drillPathKey([target.step])}`,
-      label: target.label,
-      testId: `workflow-drill-${target.step.nodeId}-${target.step.branchId ?? 'body'}`,
-      onOpen: () => editor.drillInto(target.step),
-    })),
-  );
   const showOverview = () => {
     editor.clearSelection();
     useDeskStore.getState().setInspectorOpen(true);
@@ -287,7 +274,6 @@ function WorkflowGraphEditorInner({
           selectedNode={editor.mode === 'canvas' ? editor.selectedRootNode : null}
           selectedEdge={editor.mode === 'canvas' ? editor.selectedRootEdge : null}
           drillTargets={editor.drillTargets}
-          containers={overviewContainers}
           variables={editor.variables}
           agents={agents}
           workflowOptions={workflowOptions}
@@ -295,13 +281,7 @@ function WorkflowGraphEditorInner({
           visibleIssues={editor.currentIssues}
           orgId={orgId}
           readOnly={readOnly}
-          saveAction={saveAction}
-          versionLabel={versionLabel}
-          {...(editor.drillPath.length > 0 && editor.crumbs.at(-1) !== undefined
-            ? { graphLabel: editor.crumbs.at(-1)?.label }
-            : {})}
-          nodeCount={currentGraph.nodes.length}
-          edgeCount={currentGraph.edges.length}
+          active={inspectorActive}
           onDrill={editor.drillInto}
           onNodeChange={editor.onNodeChange}
           onNodeDelete={editor.onNodeDelete}

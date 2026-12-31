@@ -13,6 +13,7 @@ export interface RunPageLoadedProps {
   workflowId?: string;
   className?: string;
   backLabel?: string;
+  inspectorActive?: boolean;
   onNavigateBack?: () => void;
   onOpenWorkflow?: () => void;
   live: UseRunLiveResult;
@@ -31,6 +32,7 @@ export function RunPageLoaded({
   workflowId,
   className,
   backLabel,
+  inspectorActive = true,
   onNavigateBack,
   onOpenWorkflow,
   live,
@@ -83,6 +85,7 @@ export function RunPageLoaded({
       workflowId={workflowId}
       className={className}
       backLabel={backLabel}
+      inspectorActive={inspectorActive}
       onNavigateBack={onNavigateBack}
       {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
       live={live}

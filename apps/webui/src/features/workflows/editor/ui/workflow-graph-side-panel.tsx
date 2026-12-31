@@ -7,17 +7,15 @@ import {
   WorkflowInspectorPortal,
 } from '@/features/workflows/common';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
-import type { WorkflowSaveAction } from './workflow-detail-helpers';
 import { EdgeInspector } from './workflow-graph-panels';
 import { WorkflowNodeInspector } from './workflow-node-inspector';
-import { type WorkflowOverviewContainer, WorkflowOverviewPanel } from './workflow-overview-panel';
+import { WorkflowOverviewPanel } from './workflow-overview-panel';
 
 export interface WorkflowGraphSidePanelProps {
   spec: WorkflowSpec;
   selectedNode: WorkflowNode | null;
   selectedEdge: WorkflowEdge | null;
   drillTargets: readonly WorkflowDrillTarget[];
-  containers?: readonly WorkflowOverviewContainer[];
   variables: readonly string[];
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
@@ -25,11 +23,7 @@ export interface WorkflowGraphSidePanelProps {
   visibleIssues?: readonly WorkflowCanvasIssueInput[];
   orgId?: string;
   readOnly: boolean;
-  saveAction: WorkflowSaveAction;
-  versionLabel: string;
-  graphLabel?: string;
-  nodeCount?: number;
-  edgeCount?: number;
+  active: boolean;
   onDrill: (step: WorkflowDrillStep) => void;
   onNodeChange: (node: WorkflowNode) => void;
   onNodeDelete: () => void;
@@ -46,7 +40,6 @@ export function WorkflowGraphSidePanel({
   selectedNode,
   selectedEdge,
   drillTargets,
-  containers,
   variables,
   agents,
   workflowOptions,
@@ -54,11 +47,7 @@ export function WorkflowGraphSidePanel({
   visibleIssues,
   orgId,
   readOnly,
-  saveAction,
-  versionLabel,
-  graphLabel,
-  nodeCount,
-  edgeCount,
+  active,
   onDrill,
   onNodeChange,
   onNodeDelete,
@@ -126,20 +115,13 @@ export function WorkflowGraphSidePanel({
       <WorkflowOverviewPanel
         spec={spec}
         issues={issues}
-        saveAction={saveAction}
-        archived={readOnly}
-        versionLabel={versionLabel}
-        {...(graphLabel === undefined ? {} : { graphLabel })}
-        nodeCount={nodeCount ?? spec.graph.nodes.length}
-        edgeCount={edgeCount ?? spec.graph.edges.length}
-        {...(containers === undefined ? {} : { containers })}
         onSelectIssue={onSelectIssue}
         testId="workflow-graph-overview"
       />
     );
   }
   return (
-    <WorkflowInspectorPortal>
+    <WorkflowInspectorPortal active={active}>
       <div
         className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
         data-testid="workflow-graph-side-panel"

@@ -10,6 +10,7 @@ export interface WorkflowRunPageProps {
   workflowId?: string;
   className?: string;
   backLabel?: string;
+  inspectorActive?: boolean;
   onNavigateBack?: () => void;
   onOpenWorkflow?: () => void;
 }
@@ -27,6 +28,7 @@ export function WorkflowRunPage({
   workflowId,
   className,
   backLabel,
+  inspectorActive = true,
   onNavigateBack,
   onOpenWorkflow,
 }: WorkflowRunPageProps) {
@@ -70,6 +72,7 @@ export function WorkflowRunPage({
       workflowId={workflowId}
       className={className}
       backLabel={backLabel}
+      inspectorActive={inspectorActive}
       onNavigateBack={onNavigateBack}
       {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
       live={live}
