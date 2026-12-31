@@ -258,12 +258,13 @@ function TriggerFireRow({
           {destination ? (
             <Button
               variant="ghost"
-              size="xs"
+              size="icon-xs"
               nativeButton={false}
               render={<Link to={destination.to} />}
+              aria-label={destination.label}
+              title={destination.label}
               className="shrink-0 text-muted-foreground hover:text-foreground"
             >
-              {destination.label}
               <ArrowUpRightIcon aria-hidden />
             </Button>
           ) : null}
