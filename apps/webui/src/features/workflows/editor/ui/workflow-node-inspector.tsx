@@ -1,12 +1,22 @@
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import { Trash2Icon, XIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   type WorkflowNodeIssue,
   workflowNodeAppearance,
   workflowNodeLabel,
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/shared/ui/alert-dialog';
 import { Button } from '@/shared/ui/button';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
 import { AgentNodeTabs } from './workflow-agent-tabs';
@@ -63,6 +73,7 @@ export function WorkflowNodeInspector({
   onDelete,
   onClose,
 }: WorkflowNodeInspectorProps) {
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const appearance = workflowNodeAppearance(node.type);
   const AppearanceIcon = appearance.icon;
   let content: ReactNode;
@@ -130,20 +141,6 @@ export function WorkflowNodeInspector({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-node-inspector">
       <header className="flex shrink-0 items-start gap-2 border-border border-b px-3 py-2.5">
-        {onClose === undefined ? null : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="mt-0.5 -ml-1 shrink-0"
-            aria-label="Close inspector"
-            title="Close"
-            data-testid="workflow-node-inspector-close"
-            onClick={onClose}
-          >
-            <XIcon />
-          </Button>
-        )}
         <span
           aria-hidden="true"
           className={cn(
@@ -169,11 +166,25 @@ export function WorkflowNodeInspector({
           title={deleteTitle ?? (readOnly ? 'Restore this workflow to edit' : 'Delete node')}
           className="text-muted-foreground hover:text-destructive"
           disabled={readOnly}
-          onClick={onDelete}
+          onClick={() => setConfirmDeleteOpen(true)}
           data-testid="workflow-node-delete"
         >
           <Trash2Icon />
         </Button>
+        {onClose === undefined ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="mt-0.5 -mr-1 shrink-0"
+            aria-label="Close inspector"
+            title="Close"
+            data-testid="workflow-node-inspector-close"
+            onClick={onClose}
+          >
+            <XIcon />
+          </Button>
+        )}
       </header>
       {readOnlyBox}
       {issues.map((issue, index) => (
@@ -190,6 +201,30 @@ export function WorkflowNodeInspector({
         </p>
       ))}
       {content}
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent data-testid="workflow-node-delete-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete node?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes “{workflowNodeLabel(node)}” from the graph and disconnects its edges.
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="workflow-node-delete-cancel">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              data-testid="workflow-node-delete-confirm"
+              onClick={() => {
+                setConfirmDeleteOpen(false);
+                onDelete();
+              }}
+            >
+              Delete node
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
