@@ -24,8 +24,14 @@ export abstract class ArchiveRetentionStorePort {
   /** Hard-deletes archived workflow definitions and their versions/runs/children. */
   abstract purgeArchivedWorkflowDefinitions(orgId: string, cutoff: string): Promise<number>;
 
+  /** Hard-deletes an archived workflow definition by id (and versions/runs/children). */
+  abstract purgeArchivedWorkflowDefinition(orgId: string, workflowId: string): Promise<boolean>;
+
   /** Hard-deletes archived workflow runs and their steps/attempts/events/artifacts. */
   abstract purgeArchivedWorkflowRuns(orgId: string, cutoff: string): Promise<number>;
+
+  /** Hard-deletes one archived workflow run by id and its steps/attempts/events/artifacts. */
+  abstract purgeArchivedWorkflowRun(orgId: string, runId: string): Promise<boolean>;
 
   /** Removes trigger fire/script-run/pending-post rows for a deleted trigger instance. */
   abstract purgeTriggerInstanceArtifacts(orgId: string, instanceId: string): Promise<void>;

@@ -28,6 +28,7 @@ import { workflowEdgeLabel, workflowHandleTone } from './node-handles';
 export interface WorkflowCanvasIssueInput {
   nodeId?: WorkflowNodeId;
   path?: readonly (string | number)[];
+  drillPath?: readonly WorkflowDrillStep[];
   message: string;
   severity?: WorkflowNodeIssueSeverity;
 }

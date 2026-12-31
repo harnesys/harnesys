@@ -27,6 +27,10 @@ export function archiveWorkflow(
   return setWorkflowArchived(orgId, workflowId, true);
 }
 
+export function permanentlyDeleteWorkflow(orgId: string, workflowId: string): Promise<void> {
+  return apiJson<void>(`${workflowPath(orgId, workflowId)}/permanent`, { method: 'DELETE' });
+}
+
 export function unarchiveWorkflow(
   orgId: string,
   workflowId: string,
@@ -49,4 +53,8 @@ export function archiveWorkflowRun(orgId: string, runId: string): Promise<void> 
 
 export function unarchiveWorkflowRun(orgId: string, runId: string): Promise<void> {
   return setWorkflowRunArchived(orgId, runId, false);
+}
+
+export function permanentlyDeleteWorkflowRun(orgId: string, runId: string): Promise<void> {
+  return apiJson<void>(`${runPath(orgId, runId)}/permanent`, { method: 'DELETE' });
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMatch, useSearchParams } from 'react-router';
 import { useDeskStore } from '@/features/desk/model/desk.store';
-import type { WorkflowCanvasIssueInput } from '@/features/workflows/common';
+import type { WorkflowCanvasIssueInput, WorkflowDrillStep } from '@/features/workflows/common';
 import { type DetailTab, detailTabOf } from './workflow-detail-helpers';
 
 export function useWorkflowDetailNavigation(orgId: string, workflowId: string) {
@@ -18,11 +18,47 @@ export function useWorkflowDetailNavigation(orgId: string, workflowId: string) {
     if (!onDetailRoute) {
       return;
     }
+    const nodeParam = searchParams.get('node');
+    if (nodeParam !== null && nodeParam.length > 0) {
+      const rawDrill = searchParams.get('drill');
+      let drillPath: WorkflowDrillStep[] = [];
+      if (rawDrill !== null && rawDrill.length > 0) {
+        try {
+          const parsed = JSON.parse(rawDrill) as unknown;
+          if (Array.isArray(parsed)) {
+            drillPath = parsed.filter(
+              (entry): entry is WorkflowDrillStep =>
+                typeof entry === 'object' &&
+                entry !== null &&
+                typeof (entry as { nodeId?: unknown }).nodeId === 'string' &&
+                ((entry as { branchId?: unknown }).branchId === undefined ||
+                  typeof (entry as { branchId?: unknown }).branchId === 'string'),
+            );
+          }
+        } catch {
+          drillPath = [];
+        }
+      }
+      setTabState('graph');
+      useDeskStore.getState().setInspectorOpen(true);
+      setFocusRequest({ nodeId: nodeParam, drillPath, message: 'Focus selected node' });
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current);
+          params.delete('node');
+          params.delete('drill');
+          params.delete('tab');
+          return params;
+        },
+        { replace: true },
+      );
+      return;
+    }
     const param = searchParams.get('tab');
     if (param === 'graph' || param === 'runs' || param === 'settings') {
       setTabState(detailTabOf(param));
     }
-  }, [onDetailRoute, searchParams]);
+  }, [onDetailRoute, searchParams, setSearchParams]);
   const changeTab = (next: DetailTab) => {
     setTabState(next);
     setSearchParams(

@@ -4,6 +4,7 @@ import { getWorkflowVersion, workflowVersionsQueryKey } from '@/shared/api/workf
 import { cn } from '@/shared/lib/utils';
 import { effectiveAmendmentForRun } from '../model/run-amendments';
 import { errorStatusOf } from '../model/run-controls';
+import type { WorkflowOpenNodeTarget } from '../model/run-routes';
 import { RunPageWorkspace } from './run-page-workspace';
 import { RunErrorState, RunForbiddenState, RunLoadingState } from './run-states';
 import type { UseRunLiveResult } from './use-run-live';
@@ -14,7 +15,7 @@ export interface RunPageLoadedProps {
   className?: string;
   active?: boolean;
   inspectorActive?: boolean;
-  onOpenWorkflow?: (workflowId?: string) => void;
+  onOpenWorkflow?: (workflowId?: string, node?: WorkflowOpenNodeTarget) => void;
   onOpenRun?: (workflowId: string, runId: string) => void;
   live: UseRunLiveResult;
   run: WorkflowRun;

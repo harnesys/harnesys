@@ -73,9 +73,15 @@ class FakeStore extends ArchiveRetentionStorePort {
     this.calls.events.push('workflows');
     return Promise.resolve(this.workflowDefinitions);
   }
+  override purgeArchivedWorkflowDefinition(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
   override purgeArchivedWorkflowRuns(): Promise<number> {
     this.calls.events.push('workflowRuns');
     return Promise.resolve(this.workflowRuns);
+  }
+  override purgeArchivedWorkflowRun(): Promise<boolean> {
+    return Promise.resolve(true);
   }
   override purgeTriggerInstanceArtifacts(_orgId: string, instanceId: string): Promise<void> {
     this.triggerArtifactsPurged.push(instanceId);

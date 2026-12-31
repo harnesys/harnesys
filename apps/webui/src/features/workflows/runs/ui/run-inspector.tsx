@@ -6,7 +6,7 @@ import type {
   WorkflowRun,
   WorkflowStep,
 } from '@harnesys/contracts';
-import { ArrowDownRightIcon, LockIcon, XIcon } from 'lucide-react';
+import { ArrowDownRightIcon, ExternalLinkIcon, LockIcon, XIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import {
   formatWorkflowDuration,
@@ -59,6 +59,7 @@ export interface RunInspectorProps {
   events: readonly WorkflowEvent[];
   actions: UseRunActionsResult;
   onDrill: ((nodeId: string) => void) | null;
+  onOpenWorkflow?: (() => void) | null;
   onSelectNode: (nodeId: string) => void;
   onClose: (() => void) | null;
   onClearItem?: (() => void) | null;
@@ -258,6 +259,7 @@ export function RunInspector(props: RunInspectorProps) {
     events,
     actions,
     onDrill,
+    onOpenWorkflow = null,
     onSelectNode,
     onClose,
     onClearItem,
@@ -363,7 +365,7 @@ export function RunInspector(props: RunInspectorProps) {
             {aggregateNote}
           </p>
         )}
-        {onDrill === null && aggregated ? null : (
+        {onDrill === null && aggregated && onOpenWorkflow === null ? null : (
           <div className="flex flex-wrap items-center gap-1.5">
             {onDrill === null ? null : (
               <Button
@@ -375,6 +377,18 @@ export function RunInspector(props: RunInspectorProps) {
               >
                 <ArrowDownRightIcon aria-hidden="true" className="size-3" />
                 Open container
+              </Button>
+            )}
+            {onOpenWorkflow === null ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-testid="run-open-node-workflow"
+                onClick={onOpenWorkflow}
+              >
+                <ExternalLinkIcon aria-hidden="true" className="size-3" />
+                Open in workflow
               </Button>
             )}
             {aggregated ? null : (

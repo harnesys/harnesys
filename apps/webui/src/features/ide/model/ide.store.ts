@@ -34,7 +34,7 @@ import {
   workspaceFromPersisted,
 } from './ide-persist';
 import { type PreviewTabOptions, previewTabFromOptions } from './ide-preview-tab';
-import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
+import { normalizeIdeFilePath, tabIdFor, workflowTabId } from './ide-tab-id';
 export type IdeTabKind =
   | 'thread'
   | 'file'
@@ -268,7 +268,7 @@ export const useIdeStore = create<IdeStore>((set) => ({
     }),
   openWorkflow: (projectId, workflowId, options) =>
     set((state) => {
-      const id = tabIdFor('workflow', projectId, workflowId);
+      const id = workflowTabId(projectId, workflowId, options?.runId);
       const tab: IdeTab = {
         id,
         kind: 'workflow',
@@ -358,8 +358,21 @@ export const useIdeStore = create<IdeStore>((set) => ({
       };
     }),
   closeByEntity: (projectId, kind, entityId, worktreeId) =>
-    set((state) =>
-      withWs(
+    set((state) => {
+      if (kind === 'workflow') {
+        let ws = state.workspace;
+        for (const tab of [...ws.tabs]) {
+          if (
+            tab.kind === 'workflow' &&
+            tab.projectId === projectId &&
+            tab.workflowId === entityId
+          ) {
+            ws = closeTabState(ws, tab.id) ?? ws;
+          }
+        }
+        return withWs(state, ws);
+      }
+      return withWs(
         state,
         closeTabState(
           state.workspace,
@@ -375,8 +388,8 @@ export const useIdeStore = create<IdeStore>((set) => ({
               )
             : tabIdFor(kind, projectId, entityId),
         ),
-      ),
-    ),
+      );
+    }),
   remapPaths: (projectId, moves, worktreeId) =>
     set((state) => {
       if (moves.length === 0) {

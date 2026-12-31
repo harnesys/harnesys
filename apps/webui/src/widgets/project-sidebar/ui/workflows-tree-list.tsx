@@ -5,6 +5,7 @@ import {
   ArchiveRestoreIcon,
   ChevronDownIcon,
   LayersIcon,
+  Trash2Icon,
   WorkflowIcon,
 } from 'lucide-react';
 import { workflowRunStatusVisual } from '@/features/workflows/common/model/step-status';
@@ -41,6 +42,7 @@ export interface WorkflowsTreeListProps {
   onClear: () => void;
   onOpen: (definition: WorkflowDefinition) => void;
   onToggleArchiveDefinition?: (definition: WorkflowDefinition) => void;
+  onDeleteDefinition?: (definition: WorkflowDefinition) => void;
 }
 
 export function WorkflowsTreeList({
@@ -54,6 +56,7 @@ export function WorkflowsTreeList({
   onClear,
   onOpen,
   onToggleArchiveDefinition,
+  onDeleteDefinition,
 }: WorkflowsTreeListProps) {
   const collapsedRunKeys = useWorkflowRunsCollapse((state) => state.collapsedKeys);
   const toggleRunsCollapsed = useWorkflowRunsCollapse((state) => state.toggleCollapsed);
@@ -80,6 +83,7 @@ export function WorkflowsTreeList({
           archivedView={archivedView}
           onOpen={onOpen}
           onToggleArchiveDefinition={onToggleArchiveDefinition}
+          onDeleteDefinition={onDeleteDefinition}
         />
       ))}
     </>
@@ -98,6 +102,7 @@ function WorkflowTreeBranch({
   onToggleRuns,
   onOpen,
   onToggleArchiveDefinition,
+  onDeleteDefinition,
 }: {
   node: WorkflowTreeNode;
   depth: number;
@@ -110,6 +115,7 @@ function WorkflowTreeBranch({
   onToggleRuns: (key: string) => void;
   onOpen: (definition: WorkflowDefinition) => void;
   onToggleArchiveDefinition?: (definition: WorkflowDefinition) => void;
+  onDeleteDefinition?: (definition: WorkflowDefinition) => void;
 }) {
   const hasChildren = node.children.length > 0;
   const definition = node.definition;
@@ -161,7 +167,23 @@ function WorkflowTreeBranch({
         }}
       />
     );
-  const actionCount = Number(subflowsAction !== null) + Number(archiveAction !== null);
+  const deleteAction =
+    definition !== null && definitionArchived && onDeleteDefinition !== undefined ? (
+      <SidebarCardAction
+        label="Delete workflow permanently"
+        icon={<Trash2Icon />}
+        destructive
+        data-testid={`workflow-delete-permanent-${definition.id}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDeleteDefinition(definition);
+        }}
+      />
+    ) : null;
+  const actionCount =
+    Number(subflowsAction !== null) +
+    Number(archiveAction !== null) +
+    Number(deleteAction !== null);
   return (
     <div data-tree-key={node.key} data-depth={depth}>
       <div>
@@ -248,6 +270,7 @@ function WorkflowTreeBranch({
               <>
                 {subflowsAction}
                 {archiveAction}
+                {deleteAction}
               </>
             ) : undefined
           }

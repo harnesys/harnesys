@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { validateWorkflowSpec } from 'harnesys';
+import { PermanentlyDeleteWorkflowRunUseCase } from '../../application/workflows/control/permanently-delete-workflow-run.use-case.ts';
 import { agentState } from '../../application/workflows/runs/workflow-runtime.fakes.ts';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import {
@@ -42,6 +43,9 @@ function controllerFor(h: ReturnType<typeof createRuntimeHarness>): WorkflowRuns
     h.getLlmStepExecution,
     h.controlRun,
     h.setRunArchive,
+    new PermanentlyDeleteWorkflowRunUseCase(h.runs, {
+      purgeArchivedWorkflowRun: async () => true,
+    }),
     h.retryRun,
     h.retryStep,
     h.createAmendment,

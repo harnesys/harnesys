@@ -15,7 +15,8 @@ import { SECTION_META, type SidebarSectionId } from './sections-meta';
 import { TerminalSectionActions } from './terminal-create-menu';
 import { TerminalSection } from './terminal-section';
 import { ThreadsSectionActions } from './threads-section-actions';
-import { WorkflowsSection, WorkflowsSectionActions } from './workflows-section';
+import { WorkflowsSection } from './workflows-section';
+import { WorkflowsSectionActions } from './workflows-section-actions';
 
 export interface SectionParts {
   icon: ReactNode;

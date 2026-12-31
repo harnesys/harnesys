@@ -1,5 +1,6 @@
 import { cn } from '@/shared/lib/utils';
 import { errorStatusOf } from '../model/run-controls';
+import type { WorkflowOpenNodeTarget } from '../model/run-routes';
 import { RunPageLoaded } from './run-page-loaded';
 import { RunErrorState, RunForbiddenState, RunLoadingState, RunNotFoundState } from './run-states';
 import { useRunLive } from './use-run-live';
@@ -11,7 +12,7 @@ export interface WorkflowRunPageProps {
   className?: string;
   active?: boolean;
   inspectorActive?: boolean;
-  onOpenWorkflow?: (workflowId?: string) => void;
+  onOpenWorkflow?: (workflowId?: string, node?: WorkflowOpenNodeTarget) => void;
   onOpenRun?: (workflowId: string, runId: string) => void;
 }
 

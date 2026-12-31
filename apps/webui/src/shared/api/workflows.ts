@@ -42,6 +42,8 @@ import { readSse } from './sse-read';
 export {
   archiveWorkflow,
   archiveWorkflowRun,
+  permanentlyDeleteWorkflow,
+  permanentlyDeleteWorkflowRun,
   setWorkflowArchived,
   setWorkflowRunArchived,
   unarchiveWorkflow,

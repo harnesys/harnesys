@@ -1,3 +1,5 @@
+import type { WorkflowDrillStep } from '@/features/workflows/common';
+
 /** Standard route for the run page; UI-ED owns route wiring. */
 export function workflowRunPath(orgId: string, workflowId: string, runId: string): string {
   return `/o/${encodeURIComponent(orgId)}/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(runId)}`;
@@ -20,4 +22,9 @@ export function workflowRunBackPath(
     return `${workflowRunsPath(orgId)}?tab=runs`;
   }
   return `/o/${encodeURIComponent(orgId)}/workflows/${encodeURIComponent(workflowId)}?tab=runs`;
+}
+
+export interface WorkflowOpenNodeTarget {
+  nodeId: string;
+  drillPath: readonly WorkflowDrillStep[];
 }

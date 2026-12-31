@@ -20,6 +20,7 @@ import { availableWorkflowVariables } from '../model/workflow-editor-model';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
 import { resolveWorkflowInlineSpec } from '../model/workflow-inline-spec';
 import { useWorkflowGraphEditor } from './use-workflow-graph-editor';
+import type { DetailTab } from './workflow-detail-helpers';
 import { WorkflowGraphEditorStage } from './workflow-graph-editor-stage';
 import { WorkflowGraphSidePanel } from './workflow-graph-side-panel';
 import { WorkflowGraphStatusBar } from './workflow-graph-status-bar';
@@ -47,6 +48,8 @@ export interface WorkflowGraphEditorProps {
   onFocusRequestHandled?: () => void;
   overviewRequest?: number;
   onOverviewRequestHandled?: () => void;
+  viewTab: DetailTab;
+  onViewTabChange: (tab: DetailTab) => void;
 }
 
 export function WorkflowGraphEditor(props: WorkflowGraphEditorProps) {
@@ -77,6 +80,8 @@ function WorkflowGraphEditorInner({
   onFocusRequestHandled,
   overviewRequest,
   onOverviewRequestHandled,
+  viewTab,
+  onViewTabChange,
 }: WorkflowGraphEditorProps) {
   const editor = useWorkflowGraphEditor({
     ...(workflowId === undefined ? {} : { workflowId }),
@@ -348,6 +353,8 @@ function WorkflowGraphEditorInner({
         onShowOverview={showOverview}
         {...(workflowAncestors === undefined ? {} : { workflowAncestors })}
         {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
+        tab={viewTab}
+        onTabChange={onViewTabChange}
       />
     </div>
   );

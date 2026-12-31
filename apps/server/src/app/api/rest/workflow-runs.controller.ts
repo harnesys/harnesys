@@ -3,6 +3,7 @@ import {
   type BrixContext,
   Controller,
   Ctx,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -48,6 +49,7 @@ import { CreateWorkflowAmendmentUseCase } from '../../application/workflows/amen
 import { ListWorkflowAmendmentsUseCase } from '../../application/workflows/amendments/list-workflow-amendments.use-case.ts';
 import { SaveAmendmentAsVersionUseCase } from '../../application/workflows/amendments/save-amendment-as-version.use-case.ts';
 import { ControlWorkflowRunUseCase } from '../../application/workflows/control/control-workflow-run.use-case.ts';
+import { PermanentlyDeleteWorkflowRunUseCase } from '../../application/workflows/control/permanently-delete-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../../application/workflows/control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../../application/workflows/control/retry-workflow-step.use-case.ts';
 import { SetWorkflowRunArchiveUseCase } from '../../application/workflows/control/set-workflow-run-archive.use-case.ts';
@@ -107,6 +109,7 @@ export class WorkflowRunsController {
     private readonly getLlmStepExecution: GetWorkflowLlmStepExecutionUseCase,
     private readonly controlRun: ControlWorkflowRunUseCase,
     private readonly setRunArchive: SetWorkflowRunArchiveUseCase,
+    private readonly permanentlyDeleteRun: PermanentlyDeleteWorkflowRunUseCase,
     private readonly retryRun: RetryWorkflowRunUseCase,
     private readonly retryStep: RetryWorkflowStepUseCase,
     private readonly createAmendment: CreateWorkflowAmendmentUseCase,
@@ -209,6 +212,17 @@ export class WorkflowRunsController {
     @SessionPrincipal() principal: Principal,
   ): Promise<ControlWorkflowRunResponse> {
     return this.setRunArchive.execute({ orgId, runId, archived: false, principal });
+  }
+
+  @Delete(':runId/permanent')
+  @HttpCode(204)
+  @UseGuards(DeskWriteGuard)
+  async permanentRemove(
+    @Param('orgId') orgId: string,
+    @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<void> {
+    await this.permanentlyDeleteRun.execute({ orgId, runId, principal });
   }
 
   @Post(':runId/retry')

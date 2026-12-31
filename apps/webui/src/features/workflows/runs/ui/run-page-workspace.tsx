@@ -14,18 +14,17 @@ import {
   type WorkflowDrillStep,
   WorkflowInspectorPortal,
   workflowNodeLabel,
-  workflowRunStatusVisual,
 } from '@/features/workflows/common';
 import { workflowAncestorChain } from '@/features/workflows/library';
 import { workflowsQuery } from '@/shared/api/workflows';
 import { cn } from '@/shared/lib/utils';
-import { ErrorNotice } from '@/shared/ui/error-notice';
 import { toast } from '@/shared/ui/toast';
 import { resolveRunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
 import { buildRunGraphOverlays, type RunNodeMatch } from '../model/run-overlays';
 import { resolveRunGraphScope } from '../model/run-paths';
+import type { WorkflowOpenNodeTarget } from '../model/run-routes';
 import {
   buildRunTimeline,
   type RunTimelineEntry,
@@ -34,9 +33,9 @@ import {
 import { RunAmendmentDialog } from './run-amendment-dialog';
 import { RunForeachItemsPanel } from './run-foreach-items';
 import { RunGraphView } from './run-graph-view';
-import { RunHumanTasks } from './run-human-tasks';
 import { RunInspector } from './run-inspector';
 import { RunPageHeader } from './run-page-header';
+import { RunPageNotices } from './run-page-notices';
 import {
   isDrillableSelected,
   resolveContainerView,
@@ -55,7 +54,7 @@ export interface RunPageWorkspaceProps {
   className?: string;
   active?: boolean;
   inspectorActive?: boolean;
-  onOpenWorkflow?: (workflowId?: string) => void;
+  onOpenWorkflow?: (workflowId?: string, node?: WorkflowOpenNodeTarget) => void;
   onOpenRun?: (workflowId: string, runId: string) => void;
   live: UseRunLiveResult;
   run: WorkflowRun;
@@ -220,6 +219,15 @@ export function RunPageWorkspace({
     setSelectedNodeId(null);
     setSelectedTimelineStepId(null);
   };
+  const openCurrentWorkflow = (): void => {
+    if (onOpenWorkflow === undefined) {
+      return;
+    }
+    onOpenWorkflow(
+      run.definitionId ?? workflowId,
+      selectedNodeId === null ? undefined : { nodeId: selectedNodeId, drillPath },
+    );
+  };
   const selectItem = (index: number | null): void => {
     setItemIndexes((current) => selectItemIndex(current, drillPathKey(drillPath), index));
     setSelectedNodeId(null);
@@ -239,35 +247,9 @@ export function RunPageWorkspace({
         connection={live.connection}
         actions={actions}
         onAmend={() => setAmendOpen(true)}
-        {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
+        {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow: openCurrentWorkflow })}
       />
-      {live.streamError !== null && live.connection !== 'open' ? (
-        <div className="shrink-0 px-3 py-2" data-testid="run-stream-error">
-          <ErrorNotice
-            title="Live updates interrupted"
-            message={live.streamError}
-            actions={
-              <button
-                type="button"
-                className="rounded border px-1.5 py-0.5 text-[11px] hover:bg-accent"
-                onClick={() => void live.refetch()}
-              >
-                Reload
-              </button>
-            }
-          />
-        </div>
-      ) : null}
-      {run.error === null || run.error === undefined ? null : (
-        <div className="shrink-0 px-3 py-2" data-testid="run-error-banner">
-          <ErrorNotice
-            title={`Run ${workflowRunStatusVisual(run.status).label}: ${run.error.code}`}
-            message={run.error.message}
-            testId="run-run-error"
-          />
-        </div>
-      )}
-      <RunHumanTasks tasks={live.state.humanTasks} />
+      <RunPageNotices live={live} run={run} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-0 min-w-0 flex-1">
           {centerView === 'timeline' ? (
@@ -345,6 +327,15 @@ export function RunPageWorkspace({
             events={live.state.events}
             actions={actions}
             onDrill={drillable ? (nodeId) => drillNode(nodeId) : null}
+            onOpenWorkflow={
+              onOpenWorkflow === undefined || selectedNodeId === null
+                ? null
+                : () =>
+                    onOpenWorkflow(run.definitionId ?? workflowId, {
+                      nodeId: selectedNodeId,
+                      drillPath,
+                    })
+            }
             onSelectNode={selectGraphNode}
             onClose={() => {
               selectItem(null);

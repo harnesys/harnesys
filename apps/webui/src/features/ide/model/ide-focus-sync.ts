@@ -5,7 +5,7 @@ import type { StudioFocus, StudioFocusKind } from '@/shared/config/routes';
 import { studioPath } from '@/shared/config/routes';
 import { useIdeStore } from './ide.store';
 import { fileTabId } from './ide-file-tab';
-import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
+import { normalizeIdeFilePath, tabIdFor, workflowTabId } from './ide-tab-id';
 import { remappedPathAfterMove } from './recent-path-moves';
 
 type Navigate = (to: string, options?: { replace: boolean }) => void;
@@ -161,7 +161,7 @@ function syncWorkflowFocus({ focus, projectId }: FocusSyncArgs): void {
   }
   const ide = useIdeStore.getState();
   ide.openWorkflow(projectId, focus.workflowId);
-  ide.setActive(tabIdFor('workflow', projectId, focus.workflowId));
+  ide.setActive(workflowTabId(projectId, focus.workflowId));
 }
 function syncWorkflowRunFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'workflow-run') {
@@ -169,7 +169,7 @@ function syncWorkflowRunFocus({ focus, projectId }: FocusSyncArgs): void {
   }
   const ide = useIdeStore.getState();
   ide.openWorkflow(projectId, focus.workflowId, { runId: focus.runId });
-  ide.setActive(tabIdFor('workflow', projectId, focus.workflowId));
+  ide.setActive(workflowTabId(projectId, focus.workflowId, focus.runId));
 }
 function syncThreadFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'thread') {

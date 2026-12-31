@@ -1,18 +1,17 @@
 import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, RefreshCwIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
+import { RefreshCwIcon, WorkflowIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DESK_QUERY_KEY } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
-import {
-  openWorkflowCreateDialog,
-  openWorkflowImportDialog,
-  useWorkflowRunsWatch,
-} from '@/features/workflows/library';
+import { openWorkflowCreateDialog, useWorkflowRunsWatch } from '@/features/workflows/library';
 import {
   archiveWorkflow,
   archiveWorkflowRun,
+  permanentlyDeleteWorkflow,
+  permanentlyDeleteWorkflowRun,
   unarchiveWorkflow,
   unarchiveWorkflowRun,
   workflowRunsQuery,
@@ -32,8 +31,11 @@ import { SectionSearch } from './section-search';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
-import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
+import {
+  WorkflowDeleteConfirmDialog,
+  type WorkflowDeleteConfirmState,
+} from './workflow-delete-confirm-dialog';
 import { SIDEBAR_RUNS_LIMIT, WorkflowRunsSection } from './workflow-runs-section';
 import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
@@ -56,6 +58,8 @@ export function WorkflowsSection({
   const archivedView = archiveView === 'archived';
   const query = useSectionSearchStore((state) => state.queries.workflows);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const [deleteTarget, setDeleteTarget] = useState<WorkflowDeleteConfirmState | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
   const workflowsExpanded = useWorkflowsFilter((state) => state.workflowsExpanded);
   const toggleWorkflowsExpanded = useWorkflowsFilter((state) => state.toggleWorkflowsExpanded);
   const runsExpanded = useWorkflowsFilter((state) => state.runsExpanded);
@@ -127,6 +131,30 @@ export function WorkflowsSection({
       });
     }
   };
+  const confirmPermanentDelete = async (): Promise<void> => {
+    if (deleteTarget === null) {
+      return;
+    }
+    setDeletePending(true);
+    try {
+      if (deleteTarget.kind === 'workflow') {
+        await permanentlyDeleteWorkflow(orgId, deleteTarget.id);
+        useIdeStore.getState().closeByEntity(orgId, 'workflow', deleteTarget.id);
+      } else {
+        await permanentlyDeleteWorkflowRun(orgId, deleteTarget.id);
+      }
+      setDeleteTarget(null);
+      await invalidateWorkflowCaches();
+    } catch (error) {
+      toast.add({
+        title: 'Could not delete permanently',
+        description: error instanceof Error ? error.message : 'Request failed',
+        type: 'error',
+      });
+    } finally {
+      setDeletePending(false);
+    }
+  };
   const openDefinition = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
@@ -194,6 +222,9 @@ export function WorkflowsSection({
         onClear={() => setQuery('workflows', '')}
         onOpen={openDefinition}
         onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
+        onDeleteDefinition={(definition) =>
+          setDeleteTarget({ kind: 'workflow', id: definition.id, name: definition.name })
+        }
       />
     );
   }
@@ -230,104 +261,21 @@ export function WorkflowsSection({
         onClearSearch={() => setQuery('workflows', '')}
         onOpenRun={openRun}
         onToggleArchiveRun={(run) => void toggleRunArchive(run)}
+        onDeleteRun={(run) =>
+          setDeleteTarget({
+            kind: 'run',
+            id: run.id,
+            name: run.definitionName?.trim() || `run ${run.id.slice(0, 8)}`,
+          })
+        }
       />
       <WorkflowThreadsSection activeThreadId={activeThreadId} onSelectDone={onSelectDone} />
+      <WorkflowDeleteConfirmDialog
+        target={deleteTarget}
+        pending={deletePending}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmPermanentDelete()}
+      />
     </SidebarCategory>
-  );
-}
-
-export function WorkflowsSectionActions() {
-  const orgId = useOrgId() ?? '';
-  const navigate = useNavigate();
-  const archivedView = useArchiveView('workflows') === 'archived';
-  const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
-  const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
-  const showArchivedThreads = useWorkflowsFilter((state) => state.showArchivedThreads);
-  const toggleShowArchivedWorkflows = useWorkflowsFilter(
-    (state) => state.toggleShowArchivedWorkflows,
-  );
-  const toggleShowArchivedRuns = useWorkflowsFilter((state) => state.toggleShowArchivedRuns);
-  const toggleShowArchivedThreads = useWorkflowsFilter((state) => state.toggleShowArchivedThreads);
-  const openCreated = (definition: WorkflowDefinition | null) => {
-    if (!definition) {
-      return;
-    }
-    useIdeStore.getState().openWorkflow(orgId, definition.id);
-    void navigate(studioPath.workflow(orgId, definition.id));
-  };
-  const sections: SidebarMenuSection[] = [];
-  if (!archivedView) {
-    sections.push({
-      id: 'archived',
-      label: 'Show archived',
-      items: [
-        {
-          kind: 'switch',
-          id: 'workflows',
-          label: 'Workflows',
-          testId: 'workflows-show-archived-workflows',
-          checked: showArchivedWorkflows,
-          onCheckedChange: () => toggleShowArchivedWorkflows(),
-        },
-        {
-          kind: 'switch',
-          id: 'runs',
-          label: 'Runs',
-          testId: 'workflows-show-archived-runs',
-          checked: showArchivedRuns,
-          onCheckedChange: () => toggleShowArchivedRuns(),
-        },
-        {
-          kind: 'switch',
-          id: 'threads',
-          label: 'Threads',
-          testId: 'workflows-show-archived-threads',
-          checked: showArchivedThreads,
-          onCheckedChange: () => toggleShowArchivedThreads(),
-        },
-      ],
-    });
-  }
-  sections.push({
-    id: 'actions',
-    label: 'Actions',
-    items: [
-      {
-        kind: 'action',
-        id: 'new-workflow',
-        label: 'New workflow',
-        icon: PlusIcon,
-        testId: 'workflows-create',
-        onClick: () => {
-          void openWorkflowCreateDialog(orgId).then(openCreated);
-        },
-      },
-      {
-        kind: 'action',
-        id: 'import-workflow',
-        label: 'Import workflow',
-        icon: UploadIcon,
-        testId: 'workflows-import',
-        onClick: () => {
-          void openWorkflowImportDialog(orgId).then(openCreated);
-        },
-      },
-    ],
-  });
-  return (
-    <SidebarMenu
-      config={{
-        trigger: { label: 'Workflows actions', testId: 'workflows-section-menu' },
-        search: 'workflows',
-        createAction: {
-          label: 'New workflow',
-          testId: 'workflows-header-create',
-          onClick: () => {
-            void openWorkflowCreateDialog(orgId).then(openCreated);
-          },
-        },
-        sections,
-      }}
-    />
   );
 }

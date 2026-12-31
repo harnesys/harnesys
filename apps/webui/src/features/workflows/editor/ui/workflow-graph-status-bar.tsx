@@ -13,6 +13,8 @@ import {
 } from '@/features/workflows/runs/model/run-active-node';
 import { Button } from '@/shared/ui/button';
 import { StatusDot } from '@/shared/ui/status-dot';
+import type { DetailTab } from './workflow-detail-helpers';
+import { WorkflowViewSwitcher } from './workflow-view-switcher';
 
 export interface WorkflowGraphStatusBarProps {
   crumbs: readonly WorkflowDrillCrumb[];
@@ -31,6 +33,8 @@ export interface WorkflowGraphStatusBarProps {
   onShowOverview?: () => void;
   workflowAncestors?: readonly WorkflowAncestor[];
   onOpenWorkflow?: (workflowId: string) => void;
+  tab: DetailTab;
+  onTabChange: (tab: DetailTab) => void;
 }
 
 export function WorkflowGraphStatusBar({
@@ -50,6 +54,8 @@ export function WorkflowGraphStatusBar({
   onShowOverview,
   workflowAncestors,
   onOpenWorkflow,
+  tab,
+  onTabChange,
 }: WorkflowGraphStatusBarProps) {
   return (
     <footer
@@ -149,6 +155,8 @@ export function WorkflowGraphStatusBar({
           warningCount={warningCount}
           onShowOverview={onShowOverview}
         />
+        <span aria-hidden="true" className="mx-0.5 h-3 w-px shrink-0 bg-border/70" />
+        <WorkflowViewSwitcher tab={tab} onTabChange={onTabChange} />
       </div>
     </footer>
   );

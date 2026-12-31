@@ -88,6 +88,11 @@ export class WorkflowArchiveCascadeService {
     return { activeRunIds };
   }
 
+  async activeRunIdsForDefinition(orgId: string, definitionId: string): Promise<string[]> {
+    const runs = await this.runs.listByDefinition(orgId, definitionId);
+    return runs.filter((run) => !isTerminalRun(run)).map((run) => run.id);
+  }
+
   async archiveRun(
     orgId: string,
     runId: string,

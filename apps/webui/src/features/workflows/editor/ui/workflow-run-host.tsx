@@ -25,8 +25,17 @@ export function WorkflowRunHost({
       className="flex-1"
       active={active}
       inspectorActive={inspectorActive}
-      onOpenWorkflow={(targetWorkflowId) => {
-        void navigate(studioPath.workflow(orgId, targetWorkflowId ?? workflowId));
+      onOpenWorkflow={(targetWorkflowId, targetNode) => {
+        const base = studioPath.workflow(orgId, targetWorkflowId ?? workflowId);
+        if (targetNode === undefined) {
+          void navigate(base);
+          return;
+        }
+        const params = new URLSearchParams({ node: targetNode.nodeId });
+        if (targetNode.drillPath.length > 0) {
+          params.set('drill', JSON.stringify(targetNode.drillPath));
+        }
+        void navigate(`${base}?${params.toString()}`);
       }}
       onOpenRun={(targetWorkflowId, runId) => {
         void navigate(studioPath.workflowRun(orgId, targetWorkflowId, runId));

@@ -16,3 +16,7 @@ export function fileTabKey(path: string, worktreeId?: string | null): string {
   const normalized = normalizeIdeFilePath(path);
   return worktreeId ? `wt:${worktreeId}:${normalized}` : normalized;
 }
+
+export function workflowTabId(projectId: string, workflowId: string, runId?: string): string {
+  return tabIdFor('workflow', projectId, runId ? `${workflowId}:run:${runId}` : workflowId);
+}

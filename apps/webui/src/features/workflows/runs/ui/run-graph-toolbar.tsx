@@ -35,7 +35,7 @@ export function RunGraphToolbar({
     activeNode === null ? 'No active node' : `${prefix}: ${activeNodeLabel ?? activeNode.nodeId}`;
   return (
     <div
-      className="nodrag nopan nowheel pointer-events-auto absolute top-2 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-lg border border-border/80 bg-popover/95 px-1 py-0.5 text-muted-foreground shadow-md backdrop-blur-sm"
+      className="nodrag nopan nowheel pointer-events-auto absolute bottom-2 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-lg border border-border/80 bg-popover/95 px-1 py-0.5 text-muted-foreground shadow-md backdrop-blur-sm"
       data-testid="run-graph-toolbar"
     >
       <Button

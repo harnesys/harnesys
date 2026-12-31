@@ -37,6 +37,7 @@ import { WorkflowGraphEditor } from './workflow-graph-editor';
 import { WorkflowRunHost } from './workflow-run-host';
 import { WorkflowRunsTab } from './workflow-runs-tab';
 import { WorkflowSettingsTab } from './workflow-settings-tab';
+import { WorkflowViewStatusBar } from './workflow-view-status-bar';
 
 export function WorkflowDetailSurface({
   orgId,
@@ -209,13 +210,11 @@ export function WorkflowDetailSurface({
         dirty={dirty}
         errorCount={summary.errors}
         warningCount={summary.warnings}
-        tab={tab}
         saveAction={saveAction}
         savePending={savePending}
         publishPending={publishPending}
         archivePending={archiveMutation.isPending}
         restorePending={restoreMutation.isPending}
-        onTabChange={changeTab}
         onOpenValidation={openValidationOverview}
         onPublish={publish}
         onSave={() => saveMutation.mutate()}
@@ -250,6 +249,8 @@ export function WorkflowDetailSurface({
               onFocusRequestHandled={() => setFocusRequest(null)}
               overviewRequest={overviewRequest}
               onOverviewRequestHandled={() => setOverviewRequest(0)}
+              viewTab={tab}
+              onViewTabChange={changeTab}
             />
           ) : null}
         </TabsContent>
@@ -274,14 +275,24 @@ export function WorkflowDetailSurface({
         </TabsContent>
       </Tabs>
       {tab !== 'graph' ? (
-        <WorkflowContextSidePanel
-          definition={definition}
-          spec={spec}
-          issues={summary.canvasIssues}
-          active={inspectorActive}
-          onSelectIssue={openIssueInGraph}
-          onOpenGraph={() => changeTab('graph')}
-        />
+        <>
+          <WorkflowViewStatusBar
+            definition={definition}
+            spec={spec}
+            workflowAncestors={workflowAncestors}
+            onOpenWorkflow={openReferencedWorkflow}
+            tab={tab}
+            onTabChange={changeTab}
+          />
+          <WorkflowContextSidePanel
+            definition={definition}
+            spec={spec}
+            issues={summary.canvasIssues}
+            active={inspectorActive}
+            onSelectIssue={openIssueInGraph}
+            onOpenGraph={() => changeTab('graph')}
+          />
+        </>
       ) : null}
     </div>
   );

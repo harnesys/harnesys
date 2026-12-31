@@ -55,6 +55,7 @@ import { ExportWorkflowUseCase } from '../../application/workflows/definitions/e
 import { GetWorkflowUseCase } from '../../application/workflows/definitions/get-workflow.use-case.ts';
 import { ImportWorkflowUseCase } from '../../application/workflows/definitions/import-workflow.use-case.ts';
 import { ListWorkflowsUseCase } from '../../application/workflows/definitions/list-workflows.use-case.ts';
+import { PermanentlyDeleteWorkflowUseCase } from '../../application/workflows/definitions/permanently-delete-workflow.use-case.ts';
 import { PreflightWorkflowUseCase } from '../../application/workflows/definitions/preflight-workflow.use-case.ts';
 import { SetWorkflowArchiveUseCase } from '../../application/workflows/definitions/set-workflow-archive.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../application/workflows/definitions/update-workflow.use-case.ts';
@@ -79,6 +80,7 @@ export class WorkflowsController {
     private readonly createWorkflow: CreateWorkflowUseCase,
     private readonly updateWorkflow: UpdateWorkflowUseCase,
     private readonly deleteWorkflow: DeleteWorkflowUseCase,
+    private readonly permanentlyDeleteWorkflow: PermanentlyDeleteWorkflowUseCase,
     private readonly setWorkflowArchive: SetWorkflowArchiveUseCase,
     private readonly listWorkflowVersions: ListWorkflowVersionsUseCase,
     private readonly getWorkflowVersion: GetWorkflowVersionUseCase,
@@ -275,6 +277,17 @@ export class WorkflowsController {
       principal,
       archived: false,
     });
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Delete(':workflowId/permanent')
+  @HttpCode(204)
+  async permanentRemove(
+    @Param('orgId') orgId: string,
+    @Param('workflowId') workflowId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<void> {
+    await this.permanentlyDeleteWorkflow.execute({ orgId, workflowId, principal });
   }
 
   @UseGuards(DeskWriteGuard)

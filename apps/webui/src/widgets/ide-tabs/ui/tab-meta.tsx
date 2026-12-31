@@ -1,6 +1,7 @@
 import { isTerminalWorkflowRunStatus } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import {
+  CirclePlayIcon,
   FileDiffIcon,
   FileIcon,
   FlaskConicalIcon,
@@ -65,7 +66,11 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
     return <FlaskConicalIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   if (tab.kind === 'workflow' && tab.workflowId) {
-    return <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />;
+    return tab.workflowRunId ? (
+      <CirclePlayIcon className="size-3.5 shrink-0 opacity-70" />
+    ) : (
+      <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />
+    );
   }
   if (tab.kind === 'workflows') {
     return <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />;
@@ -264,6 +269,9 @@ export function useTabLabel(tab: IdeTab): string {
     return 'Workflows';
   }
   if (tab.kind === 'workflow' && tab.workflowId) {
+    if (tab.workflowRunId) {
+      return `${workflowName ?? 'Workflow'} · run`;
+    }
     return workflowName ?? 'Workflow';
   }
   if (tab.kind === 'spawn') {

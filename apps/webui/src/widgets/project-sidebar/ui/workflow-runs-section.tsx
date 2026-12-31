@@ -21,6 +21,7 @@ export function WorkflowRunsSection({
   onClearSearch,
   onOpenRun,
   onToggleArchiveRun,
+  onDeleteRun,
 }: {
   runsQuery: Pick<
     UseQueryResult<WorkflowRun[]>,
@@ -33,6 +34,7 @@ export function WorkflowRunsSection({
   onClearSearch: () => void;
   onOpenRun: (run: WorkflowRun) => void;
   onToggleArchiveRun: (run: WorkflowRun) => void;
+  onDeleteRun?: (run: WorkflowRun) => void;
 }) {
   const expanded = useWorkflowsFilter((state) => state.runsExpanded);
   const toggleExpanded = useWorkflowsFilter((state) => state.toggleRunsExpanded);
@@ -82,6 +84,7 @@ export function WorkflowRunsSection({
         selected={activeRunId === run.id}
         onOpen={() => onOpenRun(run)}
         onToggleArchive={() => onToggleArchiveRun(run)}
+        {...(onDeleteRun === undefined ? {} : { onDelete: () => onDeleteRun(run) })}
       />
     ));
   }

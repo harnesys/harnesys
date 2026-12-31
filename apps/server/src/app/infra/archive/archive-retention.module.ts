@@ -10,6 +10,7 @@ import { ArchiveRetentionAdapter } from './archive-retention.adapter.ts';
 import { ArchiveRetentionWorker } from './archive-retention-worker.adapter.ts';
 
 @Module({
+  global: true,
   imports: [
     ThreadUseCaseModule,
     IssueUseCaseModule,

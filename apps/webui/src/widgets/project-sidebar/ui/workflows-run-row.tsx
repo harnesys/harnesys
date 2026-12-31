@@ -3,7 +3,7 @@ import {
   type WorkflowRun,
   type WorkflowRunStatus,
 } from '@harnesys/contracts';
-import { ArchiveIcon, ArchiveRestoreIcon, PlayIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, PlayIcon, Trash2Icon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import {
   workflowRunLabel,
@@ -42,12 +42,14 @@ export function WorkflowSidebarRunRow({
   selected = false,
   onOpen,
   onToggleArchive,
+  onDelete,
 }: {
   run: WorkflowRun;
   testId: string;
   selected?: boolean;
   onOpen: () => void;
   onToggleArchive?: () => void;
+  onDelete?: () => void;
 }) {
   const timeZone = useOrgTimeZone();
   const now = useRunNow(!isTerminalWorkflowRunStatus(run.status));
@@ -59,7 +61,7 @@ export function WorkflowSidebarRunRow({
       testId={testId}
       archived={archived}
       selected={selected}
-      actionsCount={1}
+      actionsCount={onDelete !== undefined && archived ? 2 : 1}
       dataAttributes={{
         'data-run-id': run.id,
         'data-run-status': run.status,
@@ -85,17 +87,31 @@ export function WorkflowSidebarRunRow({
         </span>
       }
       actions={
-        <SidebarCardAction
-          label={archived ? 'Restore workflow run' : 'Archive workflow run'}
-          icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-          data-testid={
-            archived ? `workflow-run-restore-${run.id}` : `workflow-run-archive-${run.id}`
-          }
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggleArchive?.();
-          }}
-        />
+        <>
+          <SidebarCardAction
+            label={archived ? 'Restore workflow run' : 'Archive workflow run'}
+            icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+            data-testid={
+              archived ? `workflow-run-restore-${run.id}` : `workflow-run-archive-${run.id}`
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleArchive?.();
+            }}
+          />
+          {onDelete !== undefined && archived ? (
+            <SidebarCardAction
+              label="Delete workflow run permanently"
+              icon={<Trash2Icon />}
+              destructive
+              data-testid={`workflow-run-delete-permanent-${run.id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDelete();
+              }}
+            />
+          ) : null}
+        </>
       }
       onClick={onOpen}
     />

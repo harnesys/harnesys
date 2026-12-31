@@ -4,7 +4,11 @@ import {
   type WorkflowSpec,
   type WorkflowValidationIssue,
 } from '@harnesys/contracts';
-import type { WorkflowCanvasIssueInput, WorkflowDrillStep } from '@/features/workflows/common';
+import {
+  graphAtDrillPath,
+  type WorkflowCanvasIssueInput,
+  type WorkflowDrillStep,
+} from '@/features/workflows/common';
 
 export interface WorkflowValidationSummary {
   issues: WorkflowValidationIssue[];
@@ -21,6 +25,7 @@ export interface WorkflowValidationIssueLocation {
 interface IssueLocationInput {
   path?: readonly (string | number)[];
   nodeId?: string;
+  drillPath?: readonly WorkflowDrillStep[];
 }
 
 function graphPathLocation(
@@ -118,6 +123,12 @@ export function resolveWorkflowValidationIssueLocation(
   spec: WorkflowSpec,
   issue: IssueLocationInput,
 ): WorkflowValidationIssueLocation | null {
+  if (issue.drillPath !== undefined && issue.nodeId !== undefined) {
+    const graph = graphAtDrillPath(spec.graph, issue.drillPath);
+    if (graph?.nodes.some((node) => node.id === issue.nodeId)) {
+      return { nodeId: issue.nodeId, drillPath: [...issue.drillPath] };
+    }
+  }
   const path = issue.path ?? [];
   const byPath = path.length > 0 ? graphPathLocation(spec, path) : null;
   if (byPath !== null && (byPath.nodeId !== undefined || byPath.drillPath.length > 0)) {

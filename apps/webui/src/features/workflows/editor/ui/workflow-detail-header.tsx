@@ -13,8 +13,8 @@ import {
 import { workflowVersionLabel } from '@/features/workflows/library';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
-import { type DetailTab, detailTabOf, type WorkflowSaveAction } from './workflow-detail-helpers';
+import { PageHeader, type PageHeaderAction, PageHeaderIcon } from '@/shared/ui/page-header';
+import type { WorkflowSaveAction } from './workflow-detail-helpers';
 
 export interface WorkflowDetailHeaderProps {
   definition: WorkflowDefinition;
@@ -22,13 +22,11 @@ export interface WorkflowDetailHeaderProps {
   dirty: boolean;
   errorCount: number;
   warningCount: number;
-  tab: DetailTab;
   saveAction: WorkflowSaveAction;
   savePending: boolean;
   publishPending: boolean;
   archivePending: boolean;
   restorePending: boolean;
-  onTabChange: (tab: DetailTab) => void;
   onOpenValidation: () => void;
   onPublish: () => void;
   onSave: () => void;
@@ -125,13 +123,11 @@ export function WorkflowDetailHeader({
   dirty,
   errorCount,
   warningCount,
-  tab,
   saveAction,
   savePending,
   publishPending,
   archivePending,
   restorePending,
-  onTabChange,
   onOpenValidation,
   onPublish,
   onSave,
@@ -141,6 +137,35 @@ export function WorkflowDetailHeader({
 }: WorkflowDetailHeaderProps) {
   const saveLabel = saveButtonLabel(archived, savePending, saveAction);
   const publishLabel = publishButtonLabel(archived, publishPending);
+  const saveMenuItem: PageHeaderAction =
+    saveAction === 'publish'
+      ? {
+          id: 'publish',
+          label: publishLabel,
+          icon: <SendIcon aria-hidden="true" />,
+          testId: 'workflow-publish-menu',
+          section: 'primary',
+          disabled: archived || publishPending,
+          onClick: onPublish,
+        }
+      : {
+          id: 'save',
+          label: saveLabel,
+          icon: <SaveIcon aria-hidden="true" />,
+          testId: 'workflow-save-draft-menu',
+          section: 'primary',
+          disabled: archived || saveAction === 'saved' || savePending,
+          onClick: onSave,
+        };
+  const runMenuItem: PageHeaderAction = {
+    id: 'run',
+    label: archived ? 'Restore this workflow to run' : 'Run',
+    icon: <PlayIcon aria-hidden="true" />,
+    testId: 'workflow-run-menu',
+    section: archived ? 'secondary' : 'primary',
+    disabled: archived,
+    onClick: onRun,
+  };
   return (
     <PageHeader
       icon={
@@ -165,19 +190,6 @@ export function WorkflowDetailHeader({
         </div>
       }
       badge={<DetailBadge archived={archived} dirty={dirty} />}
-      segments={[
-        {
-          id: 'workflow-detail-view',
-          ariaLabel: 'Workflow view',
-          value: tab,
-          onChange: (value) => onTabChange(detailTabOf(value)),
-          options: [
-            { value: 'graph', label: 'Graph', testId: 'workflow-tab-graph' },
-            { value: 'runs', label: 'Runs', testId: 'workflow-tab-runs' },
-            { value: 'settings', label: 'Settings', testId: 'workflow-tab-settings' },
-          ],
-        },
-      ]}
       actions={
         <>
           {saveAction === 'publish' ? (
@@ -236,8 +248,12 @@ export function WorkflowDetailHeader({
                 disabled: restorePending,
                 onClick: onRestore,
               },
+              { ...saveMenuItem, section: 'secondary' },
+              runMenuItem,
             ]
           : [
+              saveMenuItem,
+              runMenuItem,
               {
                 id: 'archive',
                 label: 'Archive',

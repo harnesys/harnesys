@@ -15,6 +15,7 @@ import { WorkflowRunStatusBadge } from '@/features/workflows/common';
 import { workflowRunOriginLabel } from '@/features/workflows/library/model/workflow-library';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
 import { PageHeader, type PageHeaderAction, PageHeaderIcon } from '@/shared/ui/page-header';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
 import {
@@ -140,7 +141,7 @@ export function RunPageHeader({
             icon: <WorkflowIcon aria-hidden="true" className="size-3.5" />,
             testId: 'run-open-workflow',
             section: 'secondary' as const,
-            onClick: onOpenWorkflow,
+            onClick: () => onOpenWorkflow(),
           },
         ]),
   ];
@@ -181,6 +182,39 @@ export function RunPageHeader({
               />
             </span>
           </div>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title={retry.enabled ? 'Retry run' : 'Retry unavailable'}
+              aria-label="Retry run"
+              className="text-muted-foreground"
+              data-testid="run-retry-run-toolbar"
+              disabled={!retry.enabled || retryPending}
+              onClick={() => {
+                void actions.retryRun();
+              }}
+            >
+              <RotateCcwIcon aria-hidden="true" />
+            </Button>
+            {onOpenWorkflow === undefined ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                title="Open workflow"
+                aria-label="Open workflow"
+                className="text-muted-foreground"
+                data-testid="run-open-workflow-toolbar"
+                onClick={() => onOpenWorkflow()}
+              >
+                <WorkflowIcon aria-hidden="true" />
+              </Button>
+            )}
+          </>
         }
         menu={menu}
       />
