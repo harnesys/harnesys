@@ -40,7 +40,6 @@ import {
   scopeWorkflowIssuesToGraph,
 } from '../model/workflow-validation';
 import { WORKFLOW_GRAPH_DND_TYPE } from './workflow-graph-node-toolbar';
-
 export interface UseWorkflowGraphEditorInput {
   workflowId?: string;
   spec: WorkflowSpec;
@@ -52,7 +51,6 @@ export interface UseWorkflowGraphEditorInput {
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
   live?: WorkflowGraphEditorLiveInput;
 }
-
 export function useWorkflowGraphEditor({
   workflowId,
   spec,
@@ -68,7 +66,7 @@ export function useWorkflowGraphEditor({
   const [drillPath, setDrillPath] = useState<WorkflowDrillStep[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [mode, setMode] = useState<'canvas' | 'json'>('canvas');
+  const [mode, setModeState] = useState<'canvas' | 'json'>('canvas');
   const [rankdir, setRankdir] = useState<WorkflowRankdir>('LR');
   const [dragPositions, setDragPositions] = useState<Record<string, WorkflowPoint>>({});
   const [collapsedByGraph, setCollapsedByGraph] = useState<Record<string, string[]>>({});
@@ -81,14 +79,12 @@ export function useWorkflowGraphEditor({
   }, [drillPath, spec]);
   const drillKey = drillPathKey(drillPath);
   const currentGraph = workflowGraphAtPath(spec, drillPath) ?? spec.graph;
-  const collapsed = collapsedByGraph[drillKey] ?? [];
   const currentIssues = scopeWorkflowIssuesToGraph(spec, issues, drillPath, currentGraph);
   const liveView = useWorkflowEditorLiveView({
     spec,
     drillPath,
     ...(live === undefined ? {} : { live }),
   });
-  const activeNodeId = liveView.activeNode?.nodeId ?? null;
   const canvas = buildWorkflowInlineCanvas({
     graph: currentGraph,
     rankdir,
@@ -96,7 +92,7 @@ export function useWorkflowGraphEditor({
     useSavedPositions: true,
     ...(subflowCatalog === undefined ? {} : { catalog: subflowCatalog }),
     ...(workflowId === undefined ? {} : { rootWorkflowId: workflowId }),
-    collapsed,
+    collapsed: collapsedByGraph[drillKey] ?? [],
     issues: currentIssues,
     selectedNodeId,
     overlays: liveView.overlays,
@@ -115,15 +111,19 @@ export function useWorkflowGraphEditor({
     canvas,
     selectedNodeId,
     selectedEdgeId,
-    activeNodeId,
+    activeNodeId: liveView.activeNode?.nodeId ?? null,
   });
   const crumbs = drillBreadcrumbs(spec.graph, drillPath, spec.meta.name || 'Workflow');
-  const drillTargets = selectedRootNode === null ? [] : drillTargetsForNode(selectedRootNode);
-  const variables = availableWorkflowVariables(spec, drillPath);
-
   const clearSelection = () => {
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
+  };
+  const setMode = (next: 'canvas' | 'json') => {
+    if (next === mode) {
+      return;
+    }
+    setModeState(next);
+    clearSelection();
   };
   const selectNode = (nodeId: string | null) => {
     setSelectedNodeId(nodeId);
@@ -168,8 +168,8 @@ export function useWorkflowGraphEditor({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canvas.focus.focusGroupId]);
-
   const drillInto = (step: WorkflowDrillStep) => {
+    setModeState('canvas');
     setDrillPath((current) => [...current, step]);
     clearSelection();
   };
@@ -255,6 +255,7 @@ export function useWorkflowGraphEditor({
   };
   const focusIssue = (issue: WorkflowCanvasIssueInput) => {
     const location = resolveWorkflowValidationIssueLocation(spec, issue);
+    setModeState('canvas');
     if (location !== null) {
       setDrillPath(location.drillPath);
       selectNode(location.nodeId ?? null);
@@ -320,8 +321,8 @@ export function useWorkflowGraphEditor({
     inlineNodeSelection,
     inlineEdgeSelection,
     crumbs,
-    drillTargets,
-    variables,
+    drillTargets: selectedRootNode === null ? [] : drillTargetsForNode(selectedRootNode),
+    variables: availableWorkflowVariables(spec, drillPath),
     focusGroup,
     liveActiveNode: liveView.activeNode,
     liveActiveNodeLabel: liveView.activeNodeLabel,

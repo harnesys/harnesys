@@ -1,4 +1,5 @@
 import type { WorkflowArtifact, WorkflowNode, WorkflowStep } from '@harnesys/contracts';
+import { ArrowLeftIcon } from 'lucide-react';
 import { useState } from 'react';
 import {
   WorkflowKeyValue,
@@ -161,10 +162,12 @@ export function ItemInspector({
   item,
   steps,
   onSelectNode,
+  onClose,
 }: {
   item: RunForeachItem;
   steps: readonly WorkflowStep[];
   onSelectNode: (nodeId: string) => void;
+  onClose?: (() => void) | null;
 }) {
   const itemSteps = steps.filter(
     (step) => step.pathKey === item.pathKey || step.pathKey.startsWith(`${item.pathKey}/`),
@@ -177,6 +180,20 @@ export function ItemInspector({
     >
       <div className="flex shrink-0 flex-col gap-2 border-border border-b p-4">
         <div className="flex items-center gap-2">
+          {onClose === null || onClose === undefined ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="-ml-1 shrink-0"
+              aria-label="Close inspector"
+              title="Back to run overview"
+              data-testid="run-item-inspector-close"
+              onClick={onClose}
+            >
+              <ArrowLeftIcon />
+            </Button>
+          )}
           <span className="truncate font-medium text-sm">{item.label}</span>
           <WorkflowStepStatusBadge status={item.status} />
         </div>

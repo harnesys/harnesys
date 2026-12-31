@@ -6,7 +6,7 @@ import type {
   WorkflowRun,
   WorkflowStep,
 } from '@harnesys/contracts';
-import { ArrowDownRightIcon, LockIcon, XIcon } from 'lucide-react';
+import { ArrowDownRightIcon, ArrowLeftIcon, LockIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import {
   formatWorkflowDuration,
@@ -14,10 +14,12 @@ import {
   WorkflowKeyValueList,
   type WorkflowNodeOverlay,
   WorkflowPanelSection,
+  WorkflowRunStatusBadge,
   WorkflowStatusOverlay,
   WorkflowStepStatusBadge,
   workflowNodeLabel,
 } from '@/features/workflows/common';
+import { workflowRunOriginLabel } from '@/features/workflows/library/model/workflow-library';
 import { formatDateTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { ErrorNotice } from '@/shared/ui/error-notice';
@@ -29,6 +31,7 @@ import {
   formatUsageCostLine,
   formatWorkflowUsd,
   sumAttemptUsage,
+  summarizeRunSteps,
 } from '../model/run-format';
 import { humanTasksForStep, pendingHumanTasks } from '../model/run-human';
 import type { RunForeachItem } from '../model/run-items';
@@ -60,6 +63,7 @@ export interface RunInspectorProps {
   onDrill: ((nodeId: string) => void) | null;
   onSelectNode: (nodeId: string) => void;
   onClose: (() => void) | null;
+  onClearItem?: (() => void) | null;
   now: number;
 }
 
@@ -81,6 +85,94 @@ function formatOverviewTime(value: string | null | undefined, timeZone: string):
   return value === null || value === undefined || value.length === 0
     ? '—'
     : formatDateTime(value, timeZone);
+}
+
+function RunOverview({
+  run,
+  steps,
+  humanTasks,
+  timeZone,
+  now,
+}: {
+  run: WorkflowRun | null;
+  steps: readonly WorkflowStep[];
+  humanTasks: readonly WorkflowHumanTask[];
+  timeZone: string;
+  now: number;
+}) {
+  const summary = summarizeRunSteps(steps);
+  const pendingTasks = pendingHumanTasks(humanTasks).length;
+  const error = run?.error ?? null;
+  let stepsValue = '—';
+  if (run !== null) {
+    const parts = [`${summary.total} total`, `${summary.done} done`];
+    if (summary.running > 0) {
+      parts.push(`${summary.running} running`);
+    }
+    if (summary.failed > 0) {
+      parts.push(`${summary.failed} failed`);
+    }
+    stepsValue = parts.join(' · ');
+  }
+  return (
+    <aside
+      className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-background"
+      aria-label="Run overview"
+      data-testid="run-inspector"
+    >
+      <div className="flex shrink-0 flex-col gap-1 border-border border-b p-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-sm">Run overview</span>
+          {run === null ? null : <WorkflowRunStatusBadge status={run.status} />}
+        </div>
+        {run === null ? null : (
+          <span className="truncate font-mono text-[11px] text-muted-foreground">{run.id}</span>
+        )}
+      </div>
+      <section
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        aria-label="Run details"
+        data-testid="run-overview-scroll"
+      >
+        {run === null ? null : (
+          <WorkflowPanelSection title="Summary">
+            <WorkflowKeyValueList>
+              <WorkflowKeyValue label="Version">
+                {run.versionNumber === undefined ? '—' : `v${run.versionNumber}`}
+              </WorkflowKeyValue>
+              <WorkflowKeyValue label="Origin">
+                {workflowRunOriginLabel(run.origin)}
+              </WorkflowKeyValue>
+              <WorkflowKeyValue label="Created">
+                {formatOverviewTime(run.createdAt, timeZone)}
+              </WorkflowKeyValue>
+              <WorkflowKeyValue label="Duration">
+                {formatRunDurationBetween(run.startedAt, run.settledAt, now)}
+              </WorkflowKeyValue>
+              <WorkflowKeyValue label="Steps" mono>
+                {stepsValue}
+              </WorkflowKeyValue>
+              <WorkflowKeyValue label="Usage">{formatUsageCostLine(run)}</WorkflowKeyValue>
+              <WorkflowKeyValue label="Waiting input">
+                {pendingTasks === 0 ? 'None' : `${pendingTasks} pending`}
+              </WorkflowKeyValue>
+            </WorkflowKeyValueList>
+          </WorkflowPanelSection>
+        )}
+        {error === null ? null : (
+          <WorkflowPanelSection title="Error">
+            <ErrorNotice title={error.code} message={error.message} />
+          </WorkflowPanelSection>
+        )}
+        <div className="px-4 py-3" data-testid="run-inspector-empty">
+          <p className="text-muted-foreground text-xs">
+            Select a node on the graph or an item in the list to inspect its prompt, input, attempts
+            and results.
+          </p>
+        </div>
+      </section>
+    </aside>
+  );
 }
 
 function OverviewSection({
@@ -182,23 +274,23 @@ export function RunInspector(props: RunInspectorProps) {
     onDrill,
     onSelectNode,
     onClose,
+    onClearItem,
     now,
   } = props;
   const timeZone = useOrgTimeZone();
   if (node === null) {
     if (selectedItem !== null) {
-      return <ItemInspector item={selectedItem} steps={steps} onSelectNode={onSelectNode} />;
+      return (
+        <ItemInspector
+          item={selectedItem}
+          steps={steps}
+          onSelectNode={onSelectNode}
+          onClose={onClearItem ?? null}
+        />
+      );
     }
     return (
-      <aside
-        className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto bg-background p-4"
-        data-testid="run-inspector"
-      >
-        <p className="text-muted-foreground text-xs" data-testid="run-inspector-empty">
-          Select a node on the graph or an item in the list to inspect its prompt, input, attempts
-          and results.
-        </p>
-      </aside>
+      <RunOverview run={run} steps={steps} humanTasks={humanTasks} timeZone={timeZone} now={now} />
     );
   }
   const matchedSteps = match?.steps ?? [];
@@ -233,6 +325,20 @@ export function RunInspector(props: RunInspectorProps) {
         data-testid="run-inspector-header"
       >
         <div className="flex min-w-0 items-start gap-2">
+          {onClose === null ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="mt-0.5 -ml-1 shrink-0"
+              aria-label="Close inspector"
+              title="Back to run overview"
+              data-testid="run-inspector-close"
+              onClick={onClose}
+            >
+              <ArrowLeftIcon />
+            </Button>
+          )}
           <span
             className={`flex size-7 shrink-0 items-center justify-center rounded-md ${appearance.iconWrap}`}
           >
@@ -244,20 +350,6 @@ export function RunInspector(props: RunInspectorProps) {
               {node.type}:{node.id}
             </p>
           </div>
-          {onClose === null ? null : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="-mt-1 -mr-1 shrink-0"
-              aria-label="Close inspector"
-              title="Close"
-              data-testid="run-inspector-close"
-              onClick={onClose}
-            >
-              <XIcon />
-            </Button>
-          )}
         </div>
         {overlay === undefined ? null : (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="run-inspector-badges">

@@ -1,15 +1,14 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { type OnMoveStart, ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { ArrowLeftIcon } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDeskStore } from '@/features/desk/model/desk.store';
 import {
+  drillPathKey,
   drillTargetsForNode,
   estimateWorkflowNodeSize,
   type WorkflowCanvasEdge,
   type WorkflowCanvasIssueInput,
   type WorkflowCanvasNode,
-  WorkflowFlowCanvas,
   type WorkflowSubflowCatalog,
 } from '@/features/workflows/common';
 import {
@@ -17,11 +16,11 @@ import {
   RUN_GRAPH_MAX_ZOOM,
   RUN_GRAPH_MIN_ZOOM,
 } from '@/features/workflows/runs/model/run-viewport';
-import { Button } from '@/shared/ui/button';
 import type { WorkflowGraphEditorLiveInput } from '../model/use-workflow-editor-live-view';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
 import { useWorkflowGraphEditor } from './use-workflow-graph-editor';
-import { WORKFLOW_GRAPH_DND_TYPE, WorkflowGraphNodeToolbar } from './workflow-graph-node-toolbar';
+import type { WorkflowSaveAction } from './workflow-detail-helpers';
+import { WorkflowGraphEditorStage } from './workflow-graph-editor-stage';
 import { WorkflowGraphSidePanel } from './workflow-graph-side-panel';
 import { WorkflowGraphStatusBar } from './workflow-graph-status-bar';
 import { WorkflowGraphViewToolbar } from './workflow-graph-toolbar';
@@ -40,6 +39,12 @@ export interface WorkflowGraphEditorProps {
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
   readOnly?: boolean;
   live?: WorkflowGraphEditorLiveInput;
+  saveAction: WorkflowSaveAction;
+  versionLabel: string;
+  focusRequest?: WorkflowCanvasIssueInput | null;
+  onFocusRequestHandled?: () => void;
+  overviewRequest?: number;
+  onOverviewRequestHandled?: () => void;
 }
 
 export function WorkflowGraphEditor(props: WorkflowGraphEditorProps) {
@@ -62,6 +67,12 @@ function WorkflowGraphEditorInner({
   onOpenWorkflow,
   readOnly = false,
   live,
+  saveAction,
+  versionLabel,
+  focusRequest,
+  onFocusRequestHandled,
+  overviewRequest,
+  onOverviewRequestHandled,
 }: WorkflowGraphEditorProps) {
   const editor = useWorkflowGraphEditor({
     ...(workflowId === undefined ? {} : { workflowId }),
@@ -74,15 +85,7 @@ function WorkflowGraphEditorInner({
     ...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow }),
     ...(live === undefined ? {} : { live }),
   });
-  const {
-    canvas,
-    nodes,
-    edges,
-    currentGraph,
-    focusGroup,
-    inlineNodeSelection,
-    inlineEdgeSelection,
-  } = editor;
+  const { currentGraph, inlineNodeSelection, inlineEdgeSelection } = editor;
   const flow = useReactFlow<WorkflowCanvasNode, WorkflowCanvasEdge>();
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
@@ -181,6 +184,30 @@ function WorkflowGraphEditorInner({
     canvasSize.height,
     focusActiveNode,
   ]);
+  const focusIssueRef = useRef(editor.focusIssue);
+  const clearSelectionRef = useRef(editor.clearSelection);
+  const handleFocusRequestRef = useRef(onFocusRequestHandled);
+  const handleOverviewRequestRef = useRef(onOverviewRequestHandled);
+  focusIssueRef.current = editor.focusIssue;
+  clearSelectionRef.current = editor.clearSelection;
+  handleFocusRequestRef.current = onFocusRequestHandled;
+  handleOverviewRequestRef.current = onOverviewRequestHandled;
+  useEffect(() => {
+    if (focusRequest === null || focusRequest === undefined) {
+      return;
+    }
+    focusIssueRef.current(focusRequest);
+    useDeskStore.getState().setInspectorOpen(true);
+    handleFocusRequestRef.current?.();
+  }, [focusRequest]);
+  useEffect(() => {
+    if (overviewRequest === undefined || overviewRequest <= 0) {
+      return;
+    }
+    clearSelectionRef.current();
+    useDeskStore.getState().setInspectorOpen(true);
+    handleOverviewRequestRef.current?.();
+  }, [overviewRequest]);
   const handleMoveStart = useCallback<OnMoveStart>((event) => {
     // Programmatic viewport updates emit a null source event.
     if (event !== null) {
@@ -195,10 +222,6 @@ function WorkflowGraphEditorInner({
     }
     lastFocusedRef.current = focusActiveNode(liveActiveNodeId) ? liveFocusKey : null;
   }, [focusActiveNode, liveActiveNodeId, liveFocusKey]);
-  const canvasActions = {
-    toggleInlineSubflow: editor.toggleInlineSubflow,
-    ...(onOpenWorkflow === undefined ? {} : { openSubflow: onOpenWorkflow }),
-  };
   const subflowsAvailable = currentGraph.nodes.some((node) => node.type === 'subflow');
   const inlineInspector =
     inlineNodeSelection === undefined && inlineEdgeSelection === undefined ? undefined : (
@@ -211,6 +234,26 @@ function WorkflowGraphEditorInner({
     );
   const errorCount = issues.filter((issue) => (issue.severity ?? 'error') === 'error').length;
   const warningCount = issues.length - errorCount;
+  const overviewContainers = currentGraph.nodes.flatMap((node) =>
+    drillTargetsForNode(node).map((target) => ({
+      key: `${node.id}:${drillPathKey([target.step])}`,
+      label: target.label,
+      testId: `workflow-drill-${target.step.nodeId}-${target.step.branchId ?? 'body'}`,
+      onOpen: () => editor.drillInto(target.step),
+    })),
+  );
+  const showOverview = () => {
+    editor.clearSelection();
+    useDeskStore.getState().setInspectorOpen(true);
+  };
+  const openNodeInspector = (nodeId: string) => {
+    editor.selectNode(nodeId);
+    useDeskStore.getState().setInspectorOpen(true);
+  };
+  const openEdgeInspector = (edgeId: string) => {
+    editor.selectEdge(edgeId);
+    useDeskStore.getState().setInspectorOpen(true);
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-graph-editor">
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -225,117 +268,49 @@ function WorkflowGraphEditorInner({
           />
         ) : (
           <div className="flex min-h-0 flex-1">
-            <div
-              ref={canvasContainerRef}
-              className="relative min-h-0 min-w-0 flex-1"
-              data-testid="workflow-graph-stage"
-              data-follow-active={followActive ? 'true' : 'false'}
-              data-active-node-id={liveActiveNodeId ?? ''}
-              onDragOver={(event) => {
-                if (event.dataTransfer.types.includes(WORKFLOW_GRAPH_DND_TYPE)) {
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = 'copy';
-                }
-              }}
-              onDrop={editor.handleDrop}
-            >
-              {readOnly ? null : (
-                <WorkflowGraphNodeToolbar onAdd={(type) => editor.addNode(type)} />
-              )}
-              {focusGroup === null ? null : (
-                <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    className="pointer-events-auto shadow-sm"
-                    data-testid="workflow-exit-inline-focus"
-                    onClick={editor.clearSelection}
-                  >
-                    <ArrowLeftIcon /> Back to overview
-                  </Button>
-                </div>
-              )}
-              <WorkflowFlowCanvas
-                key={`${editor.drillKey}:${editor.rankdir}`}
-                nodes={nodes}
-                edges={edges}
-                readOnly={readOnly}
-                actions={canvasActions}
-                onNodesChange={readOnly ? undefined : editor.handleNodesChange}
-                onEdgesChange={readOnly ? undefined : editor.handleEdgesChange}
-                onConnect={readOnly ? undefined : editor.handleConnect}
-                onNodeClick={(node) => {
-                  editor.selectNode(node.id);
-                  useDeskStore.getState().setInspectorOpen(true);
-                }}
-                onNodeDoubleClick={(node) => {
-                  const descriptor = canvas.model.nodes.find((entry) => entry.id === node.id);
-                  if (descriptor === undefined) {
-                    return;
-                  }
-                  if (descriptor.node.type === 'subflow') {
-                    if (
-                      onOpenWorkflow !== undefined &&
-                      descriptor.subflow?.availability !== 'missing'
-                    ) {
-                      onOpenWorkflow(
-                        descriptor.node.workflowId,
-                        descriptor.subflow?.versionId ?? descriptor.node.versionId,
-                      );
-                    } else {
-                      editor.selectNode(node.id);
-                    }
-                    return;
-                  }
-                  if (descriptor.depth > 0) {
-                    editor.selectNode(node.id);
-                    return;
-                  }
-                  const nodeSource = currentGraph.nodes.find((entry) => entry.id === node.id);
-                  if (nodeSource === undefined) {
-                    return;
-                  }
-                  const targets = drillTargetsForNode(nodeSource);
-                  if (targets.length === 1 && targets[0] !== undefined) {
-                    editor.drillInto(targets[0].step);
-                  } else {
-                    editor.selectNode(node.id);
-                  }
-                }}
-                onEdgeClick={(edge) => {
-                  editor.selectEdge(edge.id);
-                  useDeskStore.getState().setInspectorOpen(true);
-                }}
-                onPaneClick={editor.clearSelection}
-                onMoveStart={handleMoveStart}
-                onInit={() => setFlowReady(true)}
-                testId="workflow-graph-canvas"
-              />
-            </div>
-            <WorkflowGraphSidePanel
-              spec={spec}
-              selectedNode={editor.selectedRootNode}
-              selectedEdge={editor.selectedRootEdge}
-              drillTargets={editor.drillTargets}
-              variables={editor.variables}
-              agents={agents}
-              workflowOptions={workflowOptions}
-              issues={issues}
-              visibleIssues={editor.currentIssues}
-              orgId={orgId}
+            <WorkflowGraphEditorStage
+              editor={editor}
+              canvasContainerRef={canvasContainerRef}
               readOnly={readOnly}
-              onDrill={editor.drillInto}
-              onNodeChange={editor.onNodeChange}
-              onNodeDelete={editor.onNodeDelete}
-              onEdgeLabelChange={editor.onEdgeLabelChange}
-              onEdgeDelete={editor.onEdgeDelete}
-              onSelectIssue={editor.focusIssue}
-              onClearSelection={editor.clearSelection}
-              inlineInspector={inlineInspector}
+              followActive={followActive}
+              liveActiveNodeId={liveActiveNodeId}
+              {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
+              onMoveStart={handleMoveStart}
+              onInit={() => setFlowReady(true)}
+              openNodeInspector={openNodeInspector}
+              openEdgeInspector={openEdgeInspector}
             />
           </div>
         )}
+        <WorkflowGraphSidePanel
+          spec={spec}
+          selectedNode={editor.mode === 'canvas' ? editor.selectedRootNode : null}
+          selectedEdge={editor.mode === 'canvas' ? editor.selectedRootEdge : null}
+          drillTargets={editor.drillTargets}
+          containers={overviewContainers}
+          variables={editor.variables}
+          agents={agents}
+          workflowOptions={workflowOptions}
+          issues={issues}
+          visibleIssues={editor.currentIssues}
+          orgId={orgId}
+          readOnly={readOnly}
+          saveAction={saveAction}
+          versionLabel={versionLabel}
+          {...(editor.drillPath.length > 0 && editor.crumbs.at(-1) !== undefined
+            ? { graphLabel: editor.crumbs.at(-1)?.label }
+            : {})}
+          nodeCount={currentGraph.nodes.length}
+          edgeCount={currentGraph.edges.length}
+          onDrill={editor.drillInto}
+          onNodeChange={editor.onNodeChange}
+          onNodeDelete={editor.onNodeDelete}
+          onEdgeLabelChange={editor.onEdgeLabelChange}
+          onEdgeDelete={editor.onEdgeDelete}
+          onSelectIssue={editor.focusIssue}
+          onClearSelection={editor.clearSelection}
+          inlineInspector={editor.mode === 'canvas' ? inlineInspector : undefined}
+        />
         <WorkflowGraphViewToolbar
           mode={editor.mode}
           onModeChange={editor.setMode}
@@ -363,6 +338,7 @@ function WorkflowGraphEditorInner({
         edgeCount={currentGraph.edges.length}
         errorCount={errorCount}
         warningCount={warningCount}
+        onShowOverview={showOverview}
       />
     </div>
   );

@@ -1,7 +1,10 @@
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
-import { Trash2Icon, XIcon } from 'lucide-react';
+import { ArrowLeftIcon, LayersIcon, Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
+  drillPathKey,
+  type WorkflowDrillStep,
+  type WorkflowDrillTarget,
   type WorkflowNodeIssue,
   workflowNodeAppearance,
   workflowNodeLabel,
@@ -39,10 +42,12 @@ export interface WorkflowNodeInspectorProps {
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   issues: readonly WorkflowNodeIssue[];
+  drillTargets?: readonly WorkflowDrillTarget[];
   orgId?: string;
   readOnly?: boolean;
   onChange: (node: WorkflowNode) => void;
   onDelete: () => void;
+  onDrill?: (step: WorkflowDrillStep) => void;
   onClose?: () => void;
 }
 
@@ -53,10 +58,12 @@ export function WorkflowNodeInspector({
   agents,
   workflowOptions,
   issues,
+  drillTargets,
   orgId,
   readOnly = false,
   onChange,
   onDelete,
+  onDrill,
   onClose,
 }: WorkflowNodeInspectorProps) {
   const appearance = workflowNodeAppearance(node.type);
@@ -110,9 +117,24 @@ export function WorkflowNodeInspector({
       </div>
     );
   }
+  const nestedTargets = drillTargets ?? [];
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-node-inspector">
-      <header className="flex shrink-0 items-start gap-2 border-border border-b px-2.5 py-2.5">
+      <header className="flex shrink-0 items-start gap-2 border-border border-b px-3 py-2.5">
+        {onClose === undefined ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="mt-0.5 -ml-1 shrink-0"
+            aria-label="Close inspector"
+            title="Back to workflow overview"
+            data-testid="workflow-node-inspector-close"
+            onClick={onClose}
+          >
+            <ArrowLeftIcon />
+          </Button>
+        )}
         <span
           aria-hidden="true"
           className={cn(
@@ -130,17 +152,6 @@ export function WorkflowNodeInspector({
             {node.id} · {appearance.label}
           </p>
         </div>
-        {onClose === undefined ? null : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Close inspector"
-            onClick={onClose}
-          >
-            <XIcon />
-          </Button>
-        )}
         <Button
           type="button"
           variant="ghost"
@@ -155,23 +166,54 @@ export function WorkflowNodeInspector({
           <Trash2Icon />
         </Button>
       </header>
+      {nestedTargets.length > 0 ? (
+        <div
+          className="flex shrink-0 flex-col gap-1 border-border border-b bg-muted/20 px-3 py-2"
+          data-testid="workflow-node-nested-graphs"
+        >
+          <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+            Nested {nestedTargets.length === 1 ? 'graph' : 'graphs'}
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {nestedTargets.map((target) => (
+              <Button
+                key={drillPathKey([target.step])}
+                type="button"
+                size="xs"
+                variant="outline"
+                className="max-w-full justify-start gap-1.5"
+                disabled={onDrill === undefined}
+                onClick={() => onDrill?.(target.step)}
+                data-testid={`workflow-drill-${target.step.nodeId}-${target.step.branchId ?? 'body'}`}
+              >
+                <LayersIcon aria-hidden="true" className="size-3 shrink-0" />
+                <span className="truncate">Open {target.label}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {readOnly ? (
         <p
-          className="mx-2.5 mt-2 shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 leading-snug dark:text-amber-300"
+          className="mx-3 mt-2 shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] text-amber-700 leading-snug dark:text-amber-300"
           data-testid="workflow-node-readonly-notice"
         >
           This workflow is archived and read-only. Restore it before editing nodes.
         </p>
       ) : null}
-      {issues.length > 0 ? (
-        <div className="mx-2.5 mt-2 flex shrink-0 flex-col gap-0.5 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">
-          {issues.map((issue, index) => (
-            <span key={`${index}-${issue.message}`} className="break-words">
-              {issue.message}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {issues.map((issue, index) => (
+        <p
+          key={`${index}-${issue.message}`}
+          className={cn(
+            'mx-3 mt-2 shrink-0 break-words rounded-md border px-2 py-1.5 text-[10px] leading-snug',
+            issue.severity === 'warning'
+              ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+              : 'border-destructive/30 bg-destructive/10 text-destructive',
+          )}
+        >
+          {issue.message}
+        </p>
+      ))}
       {content}
     </div>
   );

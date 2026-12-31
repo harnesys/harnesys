@@ -52,8 +52,10 @@ export interface RunPageHeaderProps {
   run: WorkflowRun;
   connection: RunStreamConnection;
   actions: UseRunActionsResult;
+  backLabel?: string;
   onAmend: () => void;
   onBack?: () => void;
+  onOpenWorkflow?: () => void;
 }
 
 function runSubtitle(run: WorkflowRun, timeZone: string): string {
@@ -67,7 +69,15 @@ function runSubtitle(run: WorkflowRun, timeZone: string): string {
   return parts.join(' · ');
 }
 
-export function RunPageHeader({ run, connection, actions, onAmend, onBack }: RunPageHeaderProps) {
+export function RunPageHeader({
+  run,
+  connection,
+  actions,
+  backLabel = 'Back',
+  onAmend,
+  onBack,
+  onOpenWorkflow,
+}: RunPageHeaderProps) {
   const timeZone = useOrgTimeZone();
   const connectionVisual = CONNECTION_VISUALS[connection];
   const [confirming, setConfirming] = useState<RunControlDescriptor | null>(null);
@@ -126,6 +136,18 @@ export function RunPageHeader({ run, connection, actions, onAmend, onBack }: Run
       section: 'secondary',
       onClick: onAmend,
     },
+    ...(onOpenWorkflow === undefined
+      ? []
+      : [
+          {
+            id: 'open-workflow',
+            label: 'Open workflow',
+            icon: <WorkflowIcon aria-hidden="true" className="size-3.5" />,
+            testId: 'run-open-workflow',
+            section: 'secondary' as const,
+            onClick: onOpenWorkflow,
+          },
+        ]),
   ];
   return (
     <header className="shrink-0" data-testid="workflow-run-header">
@@ -140,8 +162,8 @@ export function RunPageHeader({ run, connection, actions, onAmend, onBack }: Run
             <button
               type="button"
               className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title="Back"
-              aria-label="Back"
+              title={backLabel}
+              aria-label={backLabel}
               data-testid="workflow-run-back"
               onClick={onBack}
             >

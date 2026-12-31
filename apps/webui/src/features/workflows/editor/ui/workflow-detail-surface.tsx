@@ -5,14 +5,12 @@ import { useNavigate } from 'react-router';
 import { topLevelAgents } from '@/entities/agent';
 import { useIdeStore } from '@/features/ide';
 import {
-  applyWorkflowRunUpdate,
   isWorkflowArchived,
-  openWorkflowTemplateDialog,
   useWorkflowRunsWatch,
+  workflowVersionLabel,
 } from '@/features/workflows/library';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
-  exportWorkflow,
   getWorkflowVersion,
   listWorkflowVersions,
   validateWorkflow,
@@ -21,29 +19,21 @@ import {
   workflowVersionsQueryKey,
 } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
-import { downloadJson } from '@/shared/lib/download-json';
 import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
-import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent } from '@/shared/ui/tabs';
-import { toast } from '@/shared/ui/toast';
 import { useWorkflowLiveRun } from '../model/use-workflow-live-run';
 import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
-import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
+import { cloneWorkflowSpec } from '../model/workflow-editor-model';
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
+import { useWorkflowDetailNavigation } from './use-workflow-detail-navigation';
+import { WorkflowContextSidePanel } from './workflow-context-side-panel';
+import { createWorkflowDetailActions } from './workflow-detail-actions';
 import { WorkflowDetailHeader } from './workflow-detail-header';
-import {
-  type DetailTab,
-  detailTabOf,
-  mergeVersionFallback,
-  resolveInitialSpec,
-  workflowSaveActionOf,
-} from './workflow-detail-helpers';
+import { detailTabOf, resolveInitialSpec, workflowSaveActionOf } from './workflow-detail-helpers';
 import { type EditorSpecState, useWorkflowDetailMutations } from './workflow-detail-mutations';
 import { WorkflowGraphEditor } from './workflow-graph-editor';
-import { openWorkflowPublishDialog, type WorkflowPublishData } from './workflow-publish-dialog';
-import { openWorkflowRunDialog } from './workflow-run-dialog';
 import { WorkflowRunHost } from './workflow-run-host';
 import { WorkflowRunsTab } from './workflow-runs-tab';
 import { WorkflowSettingsTab } from './workflow-settings-tab';
@@ -60,6 +50,7 @@ export function WorkflowDetailSurface({
   useWorkflowRunsWatch(orgId, workflowId);
   const liveRun = useWorkflowLiveRun({ orgId, workflowId, enabled: !runId });
   const navigate = useNavigate();
+  const navigation = useWorkflowDetailNavigation(orgId, workflowId);
   const queryClient = useQueryClient();
   const definitionQuery = useQuery({
     ...workflowQuery(orgId, workflowId),
@@ -122,8 +113,16 @@ export function WorkflowDetailSurface({
       draftContentHash: draftVersionQuery.data?.contentHash,
       setEditorSpec,
     });
-  const [tab, setTab] = useState<DetailTab>('graph');
-  const publishedVersions = versions.filter((version) => version.status === 'published');
+  const {
+    tab,
+    changeTab,
+    focusRequest,
+    setFocusRequest,
+    overviewRequest,
+    setOverviewRequest,
+    openIssueInGraph,
+    openValidationOverview,
+  } = navigation;
   if (definitionQuery.isPending || (needsDraftVersion && draftVersionQuery.isPending)) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -156,98 +155,31 @@ export function WorkflowDetailSurface({
     return null;
   }
   const archived = isWorkflowArchived(definition);
+  const saveAction = workflowSaveActionOf(dirty, definition, draftVersionQuery.data);
   const updateSpec = (next: WorkflowSpec) => {
     if (archived) {
       return;
     }
     setEditorSpec({ spec: next, key: specKey, dirty: true });
   };
-  const runWorkflow = () => {
-    void openWorkflowRunDialog({
+  const { runWorkflow, publish, exportCurrent, saveTemplate, archiveCurrent } =
+    createWorkflowDetailActions({
       orgId,
+      workflowId,
       definition,
-      hasUnsavedChanges: dirty,
+      spec,
+      versions,
+      dirty,
+      archived,
       hasUnpublishedDraft: saveAction === 'publish',
-      versions: versions.length > 0 ? versions : mergeVersionFallback(definition),
-    }).then((run) => {
-      if (!run) {
-        return;
-      }
-      applyWorkflowRunUpdate(queryClient, orgId, run);
-      useIdeStore.getState().openWorkflow(orgId, workflowId, { runId: run.id });
-      void navigate(studioPath.workflowRun(orgId, workflowId, run.id));
+      errorCount: summary.errors,
+      queryClient,
+      navigate: (to, options) => void navigate(to, options),
+      onPublish: (changeNote) => publishMutation.mutate(changeNote),
+      onArchive: () => archiveMutation.mutate(),
     });
-  };
-  const saveAction = workflowSaveActionOf(dirty, definition, draftVersionQuery.data);
   const savePending = saveMutation.isPending;
   const publishPending = publishMutation.isPending;
-  const publish = () => {
-    if (archived) {
-      toast.add({
-        title: 'Restore this workflow before publishing',
-        description: 'Archived workflows are read-only until restored.',
-        type: 'warning',
-      });
-      return;
-    }
-    if (summary.errors > 0) {
-      toast.add({
-        title: 'Fix validation errors before publishing',
-        description: `${summary.errors} error${summary.errors === 1 ? '' : 's'} in the current graph.`,
-        type: 'error',
-      });
-      return;
-    }
-    const publishData: WorkflowPublishData = { definition, versions };
-    void openWorkflowPublishDialog(publishData).then((changeNote) => {
-      if (changeNote === null) {
-        return;
-      }
-      publishMutation.mutate(changeNote);
-    });
-  };
-  const exportCurrent = () => {
-    if (dirty) {
-      toast.add({
-        title: 'Save the draft before exporting',
-        description: 'Exports use the saved workflow versions.',
-        type: 'warning',
-      });
-      return;
-    }
-    void exportWorkflow(orgId, workflowId)
-      .then((document) => {
-        downloadJson(`${definition.slug}.workflow.json`, document);
-        toast.add({ title: 'Workflow exported', type: 'success' });
-      })
-      .catch((error: unknown) => {
-        toast.add({
-          title: 'Export failed',
-          description: error instanceof Error ? error.message : 'try again',
-          type: 'error',
-        });
-      });
-  };
-  const saveTemplate = () => {
-    void openWorkflowTemplateDialog(orgId, spec, definition.name, dirty).then((template) => {
-      if (template) {
-        toast.add({ title: `Template "${template.name}" saved`, type: 'success' });
-      }
-    });
-  };
-  const archiveCurrent = async () => {
-    const confirmed = await alert.confirm({
-      title: `Archive ${definition.name}?`,
-      description:
-        'The workflow is archived and cannot start new runs. Existing runs and version history are kept. You can restore it later from this page or the library with Show archived.',
-      confirmText: 'Archive workflow',
-      variant: 'destructive',
-      testId: 'workflow-delete-dialog',
-    });
-    if (confirmed) {
-      archiveMutation.mutate();
-    }
-  };
   const agents = topLevelAgents(
     (agentsQuery.data?.items ?? []).filter(
       (agent) => agent.orgId === orgId || agent.orgId === undefined,
@@ -267,13 +199,16 @@ export function WorkflowDetailSurface({
         archived={archived}
         dirty={dirty}
         errorCount={summary.errors}
+        warningCount={summary.warnings}
         tab={tab}
         saveAction={saveAction}
         savePending={savePending}
         publishPending={publishPending}
         archivePending={archiveMutation.isPending}
         restorePending={restoreMutation.isPending}
-        onTabChange={setTab}
+        onBack={() => void navigate(studioPath.workflows(orgId))}
+        onTabChange={changeTab}
+        onOpenValidation={openValidationOverview}
         onPublish={publish}
         onSave={() => saveMutation.mutate()}
         onRun={runWorkflow}
@@ -282,45 +217,63 @@ export function WorkflowDetailSurface({
       />
       <Tabs
         value={tab}
-        onValueChange={(next) => setTab(detailTabOf(next))}
+        onValueChange={(next) => changeTab(detailTabOf(next))}
         className="min-h-0 flex-1 gap-0"
       >
         <TabsContent value="graph" className="flex min-h-0 flex-1 flex-col">
-          <WorkflowGraphEditor
-            orgId={orgId}
-            workflowId={workflowId}
-            spec={spec}
-            readOnly={archived}
-            onChange={updateSpec}
-            issues={summary.canvasIssues}
-            agents={agents}
-            workflowOptions={workflowOptions}
-            subflowCatalog={subflowCatalog}
-            onOpenWorkflow={openReferencedWorkflow}
-            live={liveRun}
-          />
+          {tab === 'graph' ? (
+            <WorkflowGraphEditor
+              orgId={orgId}
+              workflowId={workflowId}
+              spec={spec}
+              readOnly={archived}
+              onChange={updateSpec}
+              issues={summary.canvasIssues}
+              agents={agents}
+              workflowOptions={workflowOptions}
+              subflowCatalog={subflowCatalog}
+              onOpenWorkflow={openReferencedWorkflow}
+              live={liveRun}
+              saveAction={saveAction}
+              versionLabel={workflowVersionLabel(definition)}
+              focusRequest={focusRequest}
+              onFocusRequestHandled={() => setFocusRequest(null)}
+              overviewRequest={overviewRequest}
+              onOverviewRequestHandled={() => setOverviewRequest(0)}
+            />
+          ) : null}
         </TabsContent>
         <TabsContent value="runs" className="flex min-h-0 flex-1 flex-col">
-          <WorkflowRunsTab orgId={orgId} workflowId={workflowId} />
+          {tab === 'runs' ? <WorkflowRunsTab orgId={orgId} workflowId={workflowId} /> : null}
         </TabsContent>
         <TabsContent value="settings" className="flex min-h-0 flex-1 flex-col">
-          <WorkflowSettingsTab
-            definition={definition}
-            spec={spec}
-            versions={versions}
-            archived={archived}
-            saveAction={saveAction}
-            publishPending={publishPending}
-            onChange={updateSpec}
-            onPublish={publish}
-            onExport={exportCurrent}
-            onSaveTemplate={saveTemplate}
-          />
+          {tab === 'settings' ? (
+            <WorkflowSettingsTab
+              definition={definition}
+              spec={spec}
+              versions={versions}
+              archived={archived}
+              saveAction={saveAction}
+              publishPending={publishPending}
+              onChange={updateSpec}
+              onPublish={publish}
+              onExport={exportCurrent}
+              onSaveTemplate={saveTemplate}
+            />
+          ) : null}
         </TabsContent>
       </Tabs>
-      <span className="sr-only" data-workflow-spec-hash={formatWorkflowSpecJson(spec).length}>
-        {publishedVersions.length}
-      </span>
+      {tab !== 'graph' ? (
+        <WorkflowContextSidePanel
+          definition={definition}
+          spec={spec}
+          issues={summary.canvasIssues}
+          saveAction={saveAction}
+          archived={archived}
+          onSelectIssue={openIssueInGraph}
+          onOpenGraph={() => changeTab('graph')}
+        />
+      ) : null}
     </div>
   );
 }

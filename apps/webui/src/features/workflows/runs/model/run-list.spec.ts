@@ -6,7 +6,7 @@ import {
   upsertRunInList,
   workflowRunsListLimitNotice,
 } from './run-list';
-import { workflowRunPath, workflowRunsPath } from './run-routes';
+import { workflowRunBackPath, workflowRunPath, workflowRunsPath } from './run-routes';
 import { makeGraph, makeRun } from './run-test-fixtures';
 
 describe('workflow runs list filtering', () => {
@@ -108,5 +108,7 @@ describe('workflow runs list filtering', () => {
     expect(workflowRunPath('org/1', 'wf 2', 'run3')).toBe('/o/org%2F1/workflows/wf%202/runs/run3');
     expect(workflowRunsPath('org')).toBe('/o/org/workflows');
     expect(workflowRunsPath('org', 'wf')).toBe('/o/org/workflows/wf/runs');
+    expect(workflowRunBackPath('org', 'wf')).toBe('/o/org/workflows/wf?tab=runs');
+    expect(workflowRunBackPath('org', 'wf', 'library-runs')).toBe('/o/org/workflows?tab=runs');
   });
 });

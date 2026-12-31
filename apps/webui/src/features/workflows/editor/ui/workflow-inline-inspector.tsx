@@ -1,5 +1,5 @@
 import type { WorkflowNode } from '@harnesys/contracts';
-import { ExternalLinkIcon, LockIcon, XIcon } from 'lucide-react';
+import { ArrowLeftIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
 import {
   type WorkflowInlineEdgeSelection,
   type WorkflowInlineSelection,
@@ -40,7 +40,19 @@ export function WorkflowInlineInspector({
   const title = node === undefined ? 'Subflow edge' : (node.node.label ?? node.node.id);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-inline-inspector">
-      <div className="flex shrink-0 items-center gap-1.5 border-border border-b px-2.5 py-1.5">
+      <header className="flex shrink-0 items-center gap-2 border-border border-b px-3 py-2.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="-ml-1 shrink-0"
+          aria-label="Close inspector"
+          title="Back to workflow overview"
+          data-testid="workflow-inline-inspector-close"
+          onClick={onClose}
+        >
+          <ArrowLeftIcon />
+        </Button>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-xs">{title}</p>
           <p className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
@@ -48,17 +60,8 @@ export function WorkflowInlineInspector({
             read-only · {appearance === null ? 'edge' : appearance.label}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Close inspector"
-          onClick={onClose}
-        >
-          <XIcon />
-        </Button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5 text-xs">
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-xs">
         <div className="rounded-lg border border-border/70 bg-muted/30 p-2.5 text-[11px] text-muted-foreground leading-relaxed">
           This {node === undefined ? 'edge' : 'node'} belongs to the inline preview of{' '}
           <span className="font-medium text-foreground">{subflowName}</span>. Editing the parent

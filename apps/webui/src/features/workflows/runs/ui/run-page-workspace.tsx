@@ -50,7 +50,9 @@ export interface RunPageWorkspaceProps {
   orgId: string;
   workflowId?: string;
   className?: string;
+  backLabel?: string;
   onNavigateBack?: () => void;
+  onOpenWorkflow?: () => void;
   live: UseRunLiveResult;
   run: WorkflowRun;
   spec: WorkflowSpec;
@@ -60,7 +62,9 @@ export function RunPageWorkspace({
   orgId,
   workflowId,
   className,
+  backLabel,
   onNavigateBack,
+  onOpenWorkflow,
   live,
   run,
   spec,
@@ -192,8 +196,10 @@ export function RunPageWorkspace({
         run={run}
         connection={live.connection}
         actions={actions}
+        backLabel={backLabel}
         onAmend={() => setAmendOpen(true)}
         onBack={onNavigateBack}
+        {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
       />
       {live.streamError !== null && live.connection !== 'open' ? (
         <div className="shrink-0 px-3 py-2" data-testid="run-stream-error">
@@ -328,7 +334,11 @@ export function RunPageWorkspace({
             actions={actions}
             onDrill={drillable ? (nodeId) => drillNode(nodeId) : null}
             onSelectNode={selectGraphNode}
-            onClose={() => selectGraphNode(null)}
+            onClose={() => {
+              selectItem(null);
+              selectGraphNode(null);
+            }}
+            onClearItem={() => selectItem(null)}
             now={now}
           />
         </div>

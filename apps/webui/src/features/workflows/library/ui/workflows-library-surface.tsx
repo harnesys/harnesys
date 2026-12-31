@@ -1,8 +1,8 @@
 import type { WorkflowDefinition } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon, SearchIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useMatch, useNavigate, useSearchParams } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import { WorkflowRunsList } from '@/features/workflows/runs';
 import { archiveWorkflow, unarchiveWorkflow, workflowsQuery } from '@/shared/api/workflows';
@@ -31,7 +31,36 @@ import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-d
 
 export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'definitions' | 'runs'>('definitions');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const match = useMatch('/o/:orgId/workflows');
+  const onLibraryRoute = match !== null && match.params.orgId === orgId;
+  const [tab, setTabState] = useState<'definitions' | 'runs'>(() =>
+    searchParams.get('tab') === 'runs' ? 'runs' : 'definitions',
+  );
+  useEffect(() => {
+    if (!onLibraryRoute) {
+      return;
+    }
+    const param = searchParams.get('tab');
+    if (param === 'runs' || param === 'definitions') {
+      setTabState(param);
+    }
+  }, [onLibraryRoute, searchParams]);
+  const setTab = (next: 'definitions' | 'runs') => {
+    setTabState(next);
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === 'runs') {
+          params.set('tab', 'runs');
+        } else {
+          params.delete('tab');
+        }
+        return params;
+      },
+      { replace: true },
+    );
+  };
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('__all__');
   const [showArchivedWorkflows, setShowArchivedWorkflows] = useState(false);
@@ -175,7 +204,9 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
       onToggleArchived={() => setShowArchivedRuns((current) => !current)}
       onOpen={(run) => {
         useIdeStore.getState().openWorkflow(orgId, run.definitionId, { runId: run.id });
-        void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
+        void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id), {
+          state: { from: 'library-runs' },
+        });
       }}
     />
   );

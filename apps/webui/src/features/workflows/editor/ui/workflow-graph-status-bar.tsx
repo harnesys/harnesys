@@ -9,7 +9,6 @@ import {
   type RunActiveNode,
   runActiveNodePrefix,
 } from '@/features/workflows/runs/model/run-active-node';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { StatusDot } from '@/shared/ui/status-dot';
 
@@ -27,6 +26,7 @@ export interface WorkflowGraphStatusBarProps {
   edgeCount: number;
   errorCount: number;
   warningCount: number;
+  onShowOverview?: () => void;
 }
 
 export function WorkflowGraphStatusBar({
@@ -43,6 +43,7 @@ export function WorkflowGraphStatusBar({
   edgeCount,
   errorCount,
   warningCount,
+  onShowOverview,
 }: WorkflowGraphStatusBarProps) {
   return (
     <footer
@@ -122,23 +123,91 @@ export function WorkflowGraphStatusBar({
         <span className="shrink-0 px-1 tabular-nums" data-testid="workflow-graph-counts">
           {nodeCount} nodes · {edgeCount} edges
         </span>
+        <ValidationCounts
+          errorCount={errorCount}
+          warningCount={warningCount}
+          onShowOverview={onShowOverview}
+        />
+      </div>
+    </footer>
+  );
+}
+
+function ValidationCounts({
+  errorCount,
+  warningCount,
+  onShowOverview,
+}: {
+  errorCount: number;
+  warningCount: number;
+  onShowOverview?: () => void;
+}) {
+  const errorLabel = `${errorCount} error${errorCount === 1 ? '' : 's'}`;
+  const warningLabel = `${warningCount} warning${warningCount === 1 ? '' : 's'}`;
+  if (onShowOverview === undefined) {
+    return (
+      <>
         {errorCount > 0 ? (
           <span
             className="shrink-0 px-1 text-destructive tabular-nums"
             data-testid="workflow-graph-errors"
           >
-            {errorCount} error{errorCount === 1 ? '' : 's'}
+            {errorLabel}
           </span>
         ) : null}
         {warningCount > 0 ? (
           <span
-            className={cn('shrink-0 px-1 tabular-nums', 'text-status-warn')}
+            className="shrink-0 px-1 text-status-warn tabular-nums"
             data-testid="workflow-graph-warnings"
           >
-            {warningCount} warning{warningCount === 1 ? '' : 's'}
+            {warningLabel}
           </span>
         ) : null}
-      </div>
-    </footer>
+      </>
+    );
+  }
+  const hasCounts = errorCount > 0 || warningCount > 0;
+  return (
+    <>
+      {errorCount > 0 ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="h-5 shrink-0 px-1 text-[11px] text-destructive tabular-nums"
+          title="Show validation overview"
+          data-testid="workflow-graph-errors"
+          onClick={onShowOverview}
+        >
+          {errorLabel}
+        </Button>
+      ) : null}
+      {warningCount > 0 ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="h-5 shrink-0 px-1 text-[11px] text-status-warn tabular-nums"
+          title="Show validation overview"
+          data-testid="workflow-graph-warnings"
+          onClick={onShowOverview}
+        >
+          {warningLabel}
+        </Button>
+      ) : null}
+      {hasCounts ? null : (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="h-5 shrink-0 px-1 text-[11px] text-muted-foreground"
+          title="Show validation overview"
+          data-testid="workflow-graph-valid"
+          onClick={onShowOverview}
+        >
+          Valid
+        </Button>
+      )}
+    </>
   );
 }

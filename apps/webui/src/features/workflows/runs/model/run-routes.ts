@@ -9,3 +9,15 @@ export function workflowRunsPath(orgId: string, workflowId?: string): string {
   }
   return `/o/${encodeURIComponent(orgId)}/workflows/${encodeURIComponent(workflowId)}/runs`;
 }
+
+/** Destination for the run page back button, based on where the run was opened from. */
+export function workflowRunBackPath(
+  orgId: string,
+  workflowId: string,
+  from?: string | null,
+): string {
+  if (from === 'library-runs') {
+    return `${workflowRunsPath(orgId)}?tab=runs`;
+  }
+  return `/o/${encodeURIComponent(orgId)}/workflows/${encodeURIComponent(workflowId)}?tab=runs`;
+}

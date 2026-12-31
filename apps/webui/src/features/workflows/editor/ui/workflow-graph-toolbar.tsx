@@ -83,7 +83,7 @@ export function WorkflowGraphViewToolbar({
         onClick={() => onModeChange('canvas')}
         data-testid="workflow-mode-canvas"
       >
-        Graph
+        Canvas
       </Button>
       <Button
         type="button"

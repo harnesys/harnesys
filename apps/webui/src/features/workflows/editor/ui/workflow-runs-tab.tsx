@@ -8,14 +8,15 @@ export function WorkflowRunsTab({ orgId, workflowId }: { orgId: string; workflow
   const navigate = useNavigate();
   const openRun = (run: WorkflowRun) => {
     useIdeStore.getState().openWorkflow(orgId, workflowId, { runId: run.id });
-    void navigate(studioPath.workflowRun(orgId, workflowId, run.id));
+    void navigate(studioPath.workflowRun(orgId, workflowId, run.id), {
+      state: { from: 'workflow-runs' },
+    });
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col p-3" data-testid="workflow-runs-tab">
       <WorkflowRunsList
         orgId={orgId}
         workflowId={workflowId}
-        height={460}
         className="min-h-0 flex-1"
         testId="workflow-runs-tab-list"
         onOpen={openRun}
