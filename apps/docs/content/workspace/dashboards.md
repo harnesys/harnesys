@@ -13,10 +13,10 @@ Dashboards live in the project sidebar under **Dashboards**. Rows show a widget 
 ## Creating a dashboard
 
 1. In the sidebar **Dashboards** section use **New dashboard** (or the section menu action). Set **Name** (trimmed, 1–120 chars, required), optional **Color**, and **Icon** (`layout-dashboard` default; picks include activity, bar-chart, line-chart, pie-chart, workflow, server, boxes, zap, target, rocket). **Create dashboard** saves and opens it.
-2. The page header shows the name, widget count, last-updated time, and a **Draft widgets** badge when any widget is `draft`.
+2. The page header shows the name, widget count, last-updated time, a **Draft widgets** badge when any widget is `draft`, and toolbar icon buttons for adding a widget and editing.
 3. **Add widget** opens the template gallery. Picking a template creates a widget, substitutes `:orgId` in source paths, places it below existing widgets, and selects it.
 4. **Edit** enters edit mode: drag a widget header to move, drag edges to resize, drag inner primitive boxes in composite widgets. **Done** leaves edit mode and flushes every dirty draft to the server (**Dashboard saved** toast; failures show **Some widgets failed to save**).
-5. **Dashboard settings** (cog) renames, recolors, re-icons, saves, or deletes the dashboard (delete confirms that the dashboard and all widgets are permanently removed). The sidebar row action toggles **Archive dashboard** / **Restore dashboard**.
+5. **Dashboard settings** in the overflow menu renames, recolors, re-icons, saves, or deletes the dashboard (delete confirms that the dashboard and all widgets are permanently removed). The sidebar row action toggles **Archive dashboard** / **Restore dashboard**.
 
 Edit mode is required for selection, drag/resize, and the per-widget **+** primitive menu. Switching widgets with unsaved edits opens **Unsaved changes** (**Keep editing**, **Discard changes**, **Save and switch**). Closing the tab with dirty drafts triggers the browser unload warning. Selection resets on unmount; buffered drafts survive tab switches. Layout changes persist in one batch call.
 

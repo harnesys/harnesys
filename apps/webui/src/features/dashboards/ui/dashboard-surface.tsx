@@ -1,7 +1,7 @@
 import type { LayoutBatchItem, WidgetDoc, WidgetItem, WidgetTemplate } from '@harnesys/contracts';
 import { materializeWidgetTemplate } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { CogIcon, PencilIcon, PlusIcon } from 'lucide-react';
+import { CheckIcon, CogIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   dashboardDetailQuery,
@@ -20,6 +20,7 @@ import {
 import { useIdeStore } from '@/features/ide';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { relativeTimeText } from '@/shared/lib/relative-time';
+import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
@@ -171,34 +172,42 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
             </span>
           ) : undefined
         }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title="Add widget"
+              aria-label="Add widget"
+              data-testid="dashboards-add-widget"
+              className="text-muted-foreground"
+              disabled={addWidget.isPending}
+              onClick={() => setGalleryOpen(true)}
+            >
+              <PlusIcon />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              title={editMode ? 'Done editing' : 'Edit dashboard'}
+              aria-label={editMode ? 'Done editing' : 'Edit dashboard'}
+              data-testid="dashboards-edit-mode"
+              className={editMode ? 'text-foreground' : 'text-muted-foreground'}
+              onClick={() => {
+                if (editMode) {
+                  void finishEditing();
+                } else {
+                  setEditMode(dashboardId, true);
+                }
+              }}
+            >
+              {editMode ? <CheckIcon /> : <PencilIcon />}
+            </Button>
+          </>
+        }
         menu={[
-          {
-            id: 'add-widget',
-            label: 'Add widget',
-            icon: <PlusIcon className="size-3.5" />,
-            testId: 'dashboards-add-widget',
-            section: 'primary',
-            toolbar: 'button',
-            variant: 'outline',
-            disabled: addWidget.isPending,
-            onClick: () => setGalleryOpen(true),
-          },
-          {
-            id: 'edit-mode',
-            label: editMode ? 'Done' : 'Edit',
-            icon: <PencilIcon className="size-3.5" />,
-            testId: 'dashboards-edit-mode',
-            section: 'primary',
-            toolbar: 'button',
-            variant: editMode ? 'default' : 'outline',
-            onClick: () => {
-              if (editMode) {
-                void finishEditing();
-              } else {
-                setEditMode(dashboardId, true);
-              }
-            },
-          },
           {
             id: 'settings',
             label: 'Dashboard settings',
