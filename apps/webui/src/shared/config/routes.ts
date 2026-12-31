@@ -122,6 +122,7 @@ export const studioPath = {
 };
 
 export const AROUND_THREAD_SEQ_PARAM = 'aroundThreadSeq';
+export const AROUND_RUN_ID_PARAM = 'aroundRunId';
 
 export function parseAroundThreadSeq(raw: string | null): number | undefined {
   if (raw === null) {
@@ -129,6 +130,11 @@ export function parseAroundThreadSeq(raw: string | null): number | undefined {
   }
   const value = Number.parseInt(raw, 10);
   return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+export function parseAroundRunId(raw: string | null): string | undefined {
+  const value = raw?.trim();
+  return value ? value : undefined;
 }
 
 export function parseWindowSettingsCategory(value: string | undefined): WindowSettingsCategory {

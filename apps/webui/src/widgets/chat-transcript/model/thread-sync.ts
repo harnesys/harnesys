@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSessionStore } from '@/entities/session';
 import { refreshThread } from '@/features/desk';
-import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
+import {
+  AROUND_RUN_ID_PARAM,
+  AROUND_THREAD_SEQ_PARAM,
+  parseAroundRunId,
+  parseAroundThreadSeq,
+} from '@/shared/config/routes';
 
 export function useSyncedThread(threadId: string | null): boolean {
   const loaded = useSessionStore((state) =>
@@ -10,6 +15,7 @@ export function useSyncedThread(threadId: string | null): boolean {
   );
   const [searchParams] = useSearchParams();
   const aroundThreadSeq = parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM));
+  const aroundRunId = parseAroundRunId(searchParams.get(AROUND_RUN_ID_PARAM));
   const [fetched, setFetched] = useState(false);
   const centered = useRef<string | null>(null);
   useEffect(() => {
@@ -32,8 +38,15 @@ export function useSyncedThread(threadId: string | null): boolean {
     if (!threadId) {
       return;
     }
-    const centerKey = aroundThreadSeq === undefined ? null : `${threadId}:${aroundThreadSeq}`;
-    const covered = aroundThreadSeq === undefined || windowCoversSeq(threadId, aroundThreadSeq);
+    let centerKey: string | null = null;
+    if (aroundThreadSeq !== undefined) {
+      centerKey = `${threadId}:seq:${aroundThreadSeq}`;
+    } else if (aroundRunId !== undefined) {
+      centerKey = `${threadId}:run:${aroundRunId}`;
+    }
+    const covered =
+      aroundRunId === undefined &&
+      (aroundThreadSeq === undefined || windowCoversSeq(threadId, aroundThreadSeq));
     if (loaded && (centerKey === null || centered.current === centerKey || covered)) {
       if (centerKey !== null) {
         centered.current = centerKey;
@@ -44,10 +57,13 @@ export function useSyncedThread(threadId: string | null): boolean {
       centered.current = centerKey;
     }
     let cancelled = false;
-    void refreshThread(
-      threadId,
-      aroundThreadSeq === undefined ? undefined : { force: true, aroundThreadSeq },
-    )
+    let focus: { force: boolean; aroundThreadSeq?: number; aroundRunId?: string } | undefined;
+    if (aroundThreadSeq !== undefined) {
+      focus = { force: true, aroundThreadSeq };
+    } else if (aroundRunId !== undefined) {
+      focus = { force: true, aroundRunId };
+    }
+    void refreshThread(threadId, focus)
       .then(() => {
         if (cancelled) {
           return;
@@ -62,19 +78,20 @@ export function useSyncedThread(threadId: string | null): boolean {
     return () => {
       cancelled = true;
     };
-  }, [threadId, loaded, aroundThreadSeq]);
+  }, [threadId, loaded, aroundThreadSeq, aroundRunId]);
   return loaded || fetched;
 }
 
 export function useThreadHistoryPrefetch(threadId: string | null): void {
   const [searchParams] = useSearchParams();
   const aroundThreadSeq = parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM));
+  const aroundRunId = parseAroundRunId(searchParams.get(AROUND_RUN_ID_PARAM));
   useEffect(() => {
-    if (!threadId || aroundThreadSeq !== undefined) {
+    if (!threadId || aroundThreadSeq !== undefined || aroundRunId !== undefined) {
       return;
     }
     void refreshThread(threadId).catch(() => {});
-  }, [threadId, aroundThreadSeq]);
+  }, [threadId, aroundThreadSeq, aroundRunId]);
 }
 
 function windowCoversSeq(threadId: string, threadSeq: number): boolean {

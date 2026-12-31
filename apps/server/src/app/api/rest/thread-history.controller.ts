@@ -56,6 +56,7 @@ export class ThreadHistoryController {
       ...(query.fromThreadSeq === undefined ? {} : { fromThreadSeq: query.fromThreadSeq }),
       ...(query.toThreadSeq === undefined ? {} : { toThreadSeq: query.toThreadSeq }),
       ...(query.aroundThreadSeq === undefined ? {} : { aroundThreadSeq: query.aroundThreadSeq }),
+      ...(query.aroundRunId === undefined ? {} : { aroundRunId: query.aroundRunId }),
       ...(query.limitRuns === undefined ? {} : { limitRuns: query.limitRuns }),
       ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
       principal,

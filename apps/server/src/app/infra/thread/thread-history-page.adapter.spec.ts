@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: thread history paging coverage stays together
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -264,6 +265,26 @@ describe('ThreadHistoryPageAdapter', () => {
       hasMoreAfter: false,
       complete: true,
     });
+  });
+
+  test('listAroundRun resolves a run id to the page around its start', async () => {
+    await h.seedThread('thread-around-run');
+    h.seedRunTree('thread-around-run', [['run-a'], ['run-b']]);
+    h.seedRunEvents('thread-around-run', 'run-a', [
+      [1, 'user', { text: 'first' }],
+      [2, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'a' }],
+    ]);
+    h.seedRunEvents('thread-around-run', 'run-b', [
+      [3, 'user', { text: 'second' }],
+      [4, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'b' }],
+    ]);
+
+    const slice = await h.adapter.listAroundRun(ORG_1, 'thread-around-run', 'run-a');
+    expect(seqsOf(slice.events)).toEqual([1, 2]);
+    expect(slice).toMatchObject({ minThreadSeq: 1, maxThreadSeq: 2, hasMoreAfter: true });
+    await expect(
+      h.adapter.listAroundRun(ORG_1, 'thread-around-run', 'missing-run'),
+    ).resolves.toMatchObject({ events: [], minThreadSeq: 0, maxThreadSeq: 0 });
   });
 
   test('listRunSubtree includes descendants and matching parent self-spawn markers', async () => {

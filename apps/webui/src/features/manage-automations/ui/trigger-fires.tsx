@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { orgAddonTriggerFiresQuery } from '@/shared/api/addon-trigger-fires';
 import { orgAddonTriggersQuery } from '@/shared/api/addon-triggers';
-import { studioPath } from '@/shared/config/routes';
+import { AROUND_RUN_ID_PARAM, studioPath } from '@/shared/config/routes';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
@@ -101,8 +101,12 @@ function fireDestination(input: {
       : { to: studioPath.workflow(input.orgId, input.workflowId), label: 'Open workflow' };
   }
   if (input.threadId !== null) {
+    const base = studioPath.thread(input.orgId, input.projectId, input.threadId);
     return {
-      to: studioPath.thread(input.orgId, input.projectId, input.threadId),
+      to:
+        input.runId === null
+          ? base
+          : `${base}?${AROUND_RUN_ID_PARAM}=${encodeURIComponent(input.runId)}`,
       label: 'Open thread',
     };
   }

@@ -23,6 +23,7 @@ export interface GetThreadHistoryRequest {
   fromThreadSeq?: number;
   toThreadSeq?: number;
   aroundThreadSeq?: number;
+  aroundRunId?: string;
   limitRuns?: number;
   userId?: string;
   principal?: Principal;
@@ -61,6 +62,9 @@ export class GetThreadHistoryUseCase {
     }
     if (request.aroundThreadSeq !== undefined) {
       return this.aroundPage(thread, request, request.aroundThreadSeq);
+    }
+    if (request.aroundRunId !== undefined) {
+      return this.aroundRunPage(thread, request, request.aroundRunId);
     }
     if (request.fromThreadSeq !== undefined && request.toThreadSeq !== undefined) {
       const range = await this.history.listRange(
@@ -109,6 +113,23 @@ export class GetThreadHistoryUseCase {
     aroundThreadSeq: number,
   ): Promise<ThreadHistoryPage> {
     const slice = await this.history.listAround(request.orgId, thread.id, aroundThreadSeq);
+    return await this.pageFromSlice(thread, request, slice);
+  }
+
+  private async aroundRunPage(
+    thread: ThreadRecord,
+    request: GetThreadHistoryRequest,
+    aroundRunId: string,
+  ): Promise<ThreadHistoryPage> {
+    const slice = await this.history.listAroundRun(request.orgId, thread.id, aroundRunId);
+    return await this.pageFromSlice(thread, request, slice);
+  }
+
+  private async pageFromSlice(
+    thread: ThreadRecord,
+    request: GetThreadHistoryRequest,
+    slice: ThreadHistorySlice,
+  ): Promise<ThreadHistoryPage> {
     const summary = await this.summaryOf(thread, request, slice.waitingForProfileId);
     return {
       kind: 'tail',

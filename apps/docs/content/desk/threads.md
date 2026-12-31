@@ -125,7 +125,7 @@ The chat feed does not have a separate "follow mode" switch. The equivalent cont
 - **Tool display** per tool name in Settings → Chat: **Hidden** removes the call from the transcript, **Preview** keeps the compact line with **More**, and **More** opens full output by default. Unlisted tools use Preview. The durable journal still records every event; these modes only change what the transcript shows.
 - **Always show message actions** — show copy, reply, speak, and branch controls under thread messages at all times instead of on hover.
 - **Auto-scroll** — while streaming, the transcript sticks to the end if you are already there. Scrolling up shows a floating down button with an unseen update count; clicking it scrolls back to the end. A **new since last visit** separator marks where you left off before the current visit, and the transcript marks the thread read when you are at the end.
-- **Load earlier messages** — older runs load on demand; the view renders 12 runs at a time. The composer can also jump to a specific message via quote links or `?aroundThreadSeq=<n>`.
+- **Load earlier messages** — older runs load on demand; the view renders 12 runs at a time. The composer can also jump to a specific message via quote links, `?aroundThreadSeq=<n>`, or `?aroundRunId=<id>` (used by automation run history to open the triggering message with a brief highlight).
 - **Auto-read replies** — optionally reads new agent replies aloud using the configured voice source after the run finishes.
 
 ## Thread lifecycle

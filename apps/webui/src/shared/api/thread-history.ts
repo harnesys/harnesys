@@ -14,6 +14,7 @@ export interface ThreadHistoryOptions {
   fromThreadSeq?: number;
   toThreadSeq?: number;
   aroundThreadSeq?: number;
+  aroundRunId?: string;
   limitRuns?: number;
 }
 
@@ -38,6 +39,9 @@ function historyQuery(options?: ThreadHistoryOptions): string {
   }
   if (options.aroundThreadSeq !== undefined) {
     params.set('aroundThreadSeq', String(options.aroundThreadSeq));
+  }
+  if (options.aroundRunId !== undefined) {
+    params.set('aroundRunId', options.aroundRunId);
   }
   if (options.limitRuns !== undefined) {
     params.set('limitRuns', String(options.limitRuns));

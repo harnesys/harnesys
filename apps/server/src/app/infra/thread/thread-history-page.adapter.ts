@@ -194,6 +194,22 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
     };
   }
 
+  async listAroundRun(orgId: string, threadId: string, runId: string): Promise<ThreadHistorySlice> {
+    const executor = await this.readerOf(orgId);
+    let start = await rootStartSeqOf(executor, orgId, threadId, runId);
+    if (start === null) {
+      const rootRunId = await rootRunIdOf(executor, orgId, threadId, runId);
+      if (rootRunId === undefined || rootRunId === runId) {
+        return emptySliceOf(executor, orgId, threadId);
+      }
+      start = await rootStartSeqOf(executor, orgId, threadId, rootRunId);
+    }
+    if (start === null) {
+      return emptySliceOf(executor, orgId, threadId);
+    }
+    return await this.listAround(orgId, threadId, start);
+  }
+
   async listAround(
     orgId: string,
     threadId: string,

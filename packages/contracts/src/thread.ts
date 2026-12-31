@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: public thread contract schemas stay together
 import { z } from 'zod';
 import { ActorRefSchema } from './actor.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
@@ -179,6 +180,7 @@ export const ThreadHistoryQuerySchema = z
     fromThreadSeq: z.coerce.number().int().positive().optional(),
     toThreadSeq: z.coerce.number().int().positive().optional(),
     aroundThreadSeq: z.coerce.number().int().positive().optional(),
+    aroundRunId: z.string().uuid().optional(),
     limitRuns: z.coerce.number().int().min(1).max(100).optional(),
   })
   .refine((q) => (q.fromThreadSeq === undefined) === (q.toThreadSeq === undefined), {
@@ -187,15 +189,18 @@ export const ThreadHistoryQuerySchema = z
   .refine((q) => q.beforeThreadSeq === undefined || q.fromThreadSeq === undefined, {
     message: 'beforeThreadSeq is mutually exclusive with fromThreadSeq/toThreadSeq',
   })
+  .refine((q) => q.aroundThreadSeq === undefined || q.aroundRunId === undefined, {
+    message: 'aroundThreadSeq and aroundRunId are mutually exclusive',
+  })
   .refine(
     (q) =>
-      q.aroundThreadSeq === undefined ||
+      (q.aroundThreadSeq === undefined && q.aroundRunId === undefined) ||
       (q.beforeThreadSeq === undefined &&
         q.fromThreadSeq === undefined &&
         q.toThreadSeq === undefined),
     {
       message:
-        'aroundThreadSeq is mutually exclusive with beforeThreadSeq/fromThreadSeq/toThreadSeq',
+        'aroundThreadSeq/aroundRunId are mutually exclusive with beforeThreadSeq/fromThreadSeq/toThreadSeq',
     },
   );
 export type ThreadHistoryQuery = z.infer<typeof ThreadHistoryQuerySchema>;

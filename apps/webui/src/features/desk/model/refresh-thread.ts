@@ -11,6 +11,7 @@ export interface RefreshThreadOptions {
   force?: boolean;
   tail?: boolean;
   aroundThreadSeq?: number;
+  aroundRunId?: string;
 }
 
 export function refreshThread(threadId: string, options?: RefreshThreadOptions): Promise<boolean> {
@@ -31,24 +32,36 @@ export function refreshThread(threadId: string, options?: RefreshThreadOptions):
   return task;
 }
 
-async function loadHistoryPage(threadId: string, aroundThreadSeq?: number): Promise<boolean> {
+async function loadHistoryPage(
+  threadId: string,
+  focus?: { aroundThreadSeq?: number; aroundRunId?: string },
+): Promise<boolean> {
   const expectVersionBefore = useSessionStore.getState().history[threadId]?.windowVersion ?? null;
   const requestedAt = performance.now();
+  const around = focus?.aroundThreadSeq !== undefined || focus?.aroundRunId !== undefined;
   const page = await getThreadHistory(
     threadId,
-    aroundThreadSeq === undefined ? { limitRuns: THREAD_RENDER_RUNS } : { aroundThreadSeq },
+    around
+      ? {
+          ...(focus?.aroundThreadSeq === undefined
+            ? {}
+            : { aroundThreadSeq: focus.aroundThreadSeq }),
+          ...(focus?.aroundRunId === undefined ? {} : { aroundRunId: focus.aroundRunId }),
+        }
+      : { limitRuns: THREAD_RENDER_RUNS },
   );
   const fetchedAt = performance.now();
-  if (aroundThreadSeq !== undefined) {
+  if (around) {
     useSessionStore.getState().dropThreadLog(threadId);
   }
-  const expectVersion = aroundThreadSeq === undefined ? expectVersionBefore : null;
+  const expectVersion = around ? null : expectVersionBefore;
   syncRunStateFromThread(page.summary.id, page.summary.activeRun ?? null);
   const applied = useSessionStore.getState().applyHistoryPage(threadId, page, { expectVersion });
   trace('history', 'cold page', {
     threadId,
     kind: page.kind,
-    aroundThreadSeq,
+    aroundThreadSeq: focus?.aroundThreadSeq,
+    aroundRunId: focus?.aroundRunId,
     events: page.events.length,
     fetchMs: Math.round(fetchedAt - requestedAt),
     applyMs: Math.round(performance.now() - fetchedAt),
@@ -64,10 +77,21 @@ async function runRefresh(threadId: string, options?: RefreshThreadOptions): Pro
   if (
     options?.tail ||
     options?.aroundThreadSeq !== undefined ||
+    options?.aroundRunId !== undefined ||
     window === undefined ||
     thread?.parentThreadId
   ) {
-    await loadHistoryPage(threadId, options?.aroundThreadSeq);
+    await loadHistoryPage(
+      threadId,
+      options?.aroundThreadSeq === undefined && options?.aroundRunId === undefined
+        ? undefined
+        : {
+            ...(options?.aroundThreadSeq === undefined
+              ? {}
+              : { aroundThreadSeq: options.aroundThreadSeq }),
+            ...(options?.aroundRunId === undefined ? {} : { aroundRunId: options.aroundRunId }),
+          },
+    );
     return true;
   }
   const expectVersion = window.windowVersion;

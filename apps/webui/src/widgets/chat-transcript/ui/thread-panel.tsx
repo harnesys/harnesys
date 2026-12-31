@@ -1,7 +1,9 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: transcript panel composition stays together
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { ArrowDownIcon } from 'lucide-react';
 import {
   Fragment,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -26,7 +28,12 @@ import { refreshThread, scheduleMarkThreadRead } from '@/features/desk';
 import { useOpenSpawnTab } from '@/features/ide';
 import { onScrollToEndRequest, retryRun } from '@/features/send-message';
 import { subscribeAutoRead } from '@/shared/api/voice-prefs';
-import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
+import {
+  AROUND_RUN_ID_PARAM,
+  AROUND_THREAD_SEQ_PARAM,
+  parseAroundRunId,
+  parseAroundThreadSeq,
+} from '@/shared/config/routes';
 import { prefersReducedMotion } from '@/shared/lib/motion';
 import {
   MessageScroller,
@@ -44,7 +51,7 @@ import { runIndexForSeq } from '../model/run-index-for-seq';
 import { useSyncedThread } from '../model/thread-sync';
 import { useUnseenBoundary } from '../model/unseen-boundary';
 import { readAutoReadPref, useAutoRead } from '../model/use-auto-read';
-import { useMessageJump } from '../model/use-message-jump';
+import { revealThreadSeq, useMessageJump } from '../model/use-message-jump';
 import { useUnseenCount } from '../model/use-unseen-count';
 import type { BranchChild } from './branch-point-badge';
 import { ChatSkeleton } from './chat-skeleton';
@@ -248,7 +255,14 @@ export function ThreadPanel({
           {active && streaming && runs.length > 0 ? (
             <LiveStatusBar run={runs[runs.length - 1]} streaming />
           ) : null}
-          {active ? <DeepLinkScroll seq={deepLink.seq} targetKey={deepLink.key} /> : null}
+          {active ? (
+            <DeepLinkScroll
+              seq={deepLink.seq}
+              targetKey={deepLink.key}
+              panelRef={panelRef}
+              runs={runs}
+            />
+          ) : null}
           {active ? (
             <ThreadReadSync
               threadId={threadId}
@@ -267,7 +281,16 @@ function useDeepLinkTarget(
   active: boolean,
 ): { seq: number | undefined; key: string | null } {
   const [searchParams] = useSearchParams();
-  const seq = active ? parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM)) : undefined;
+  const aroundThreadSeq = active
+    ? parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM))
+    : undefined;
+  const aroundRunId = active ? parseAroundRunId(searchParams.get(AROUND_RUN_ID_PARAM)) : undefined;
+  const runFromId =
+    aroundRunId === undefined
+      ? undefined
+      : runs.find((run) => run.runId === aroundRunId || run.id === aroundRunId);
+  const seq =
+    aroundThreadSeq ?? (runFromId === undefined ? undefined : triggerUserSeqOf(runFromId));
   const index = seq === undefined ? -1 : runIndexForSeq(runs, seq);
   const key = index >= 0 && index >= renderWindow.offset ? (runs[index]?.key ?? null) : null;
   useEffect(() => {
@@ -277,6 +300,15 @@ function useDeepLinkTarget(
     renderWindow.reveal(index);
   }, [index, renderWindow]);
   return { seq, key };
+}
+
+function triggerUserSeqOf(run: FeedRun): number | undefined {
+  for (const event of run.events) {
+    if (event.type === 'user' && typeof event.threadSeq === 'number') {
+      return event.threadSeq;
+    }
+  }
+  return run.firstThreadSeq ?? undefined;
 }
 
 function runAnswerText(run: FeedRun): string {
@@ -328,20 +360,34 @@ function ScrollToEndSync({ threadId }: { threadId: string }) {
   return null;
 }
 
-function DeepLinkScroll({ seq, targetKey }: { seq: number | undefined; targetKey: string | null }) {
+function DeepLinkScroll({
+  seq,
+  targetKey,
+  panelRef,
+  runs,
+}: {
+  seq: number | undefined;
+  targetKey: string | null;
+  panelRef: RefObject<HTMLElement | null>;
+  runs: FeedRun[];
+}) {
   const { scrollToMessage } = useMessageScroller();
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     if (seq === undefined || targetKey === null) {
       return;
     }
-    if (!scrollToMessage(targetKey, { align: 'center', behavior: 'auto' })) {
+    const revealed =
+      revealThreadSeq(seq, panelRef.current, runs) ||
+      scrollToMessage(targetKey, { align: 'center', behavior: 'auto' });
+    if (!revealed) {
       return;
     }
     const next = new URLSearchParams(searchParams);
     next.delete(AROUND_THREAD_SEQ_PARAM);
+    next.delete(AROUND_RUN_ID_PARAM);
     setSearchParams(next, { replace: true });
-  }, [seq, targetKey, scrollToMessage, searchParams, setSearchParams]);
+  }, [seq, targetKey, panelRef, runs, scrollToMessage, searchParams, setSearchParams]);
   return null;
 }
 function ThreadReadSync({

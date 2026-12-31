@@ -115,6 +115,19 @@ export function useMessageJump(
   }, [active, threadId, pending, runs, window, panel]);
 }
 
+export function revealThreadSeq(
+  threadSeq: number,
+  panel: HTMLElement | null,
+  runs: FeedRun[],
+): boolean {
+  const node = findTargetNode(threadSeq, panel, runs);
+  if (node === null) {
+    return false;
+  }
+  scrollNodeIntoView(node);
+  return true;
+}
+
 function windowCoversSeq(threadId: string, threadSeq: number): boolean {
   const window = useSessionStore.getState().history[threadId];
   return (

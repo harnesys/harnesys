@@ -52,6 +52,11 @@ export abstract class ThreadHistoryPagePort {
     threadId: string,
     aroundThreadSeq: number,
   ): Promise<ThreadHistorySlice>;
+  abstract listAroundRun(
+    orgId: string,
+    threadId: string,
+    runId: string,
+  ): Promise<ThreadHistorySlice>;
   abstract listRunSubtree(orgId: string, threadId: string, runId: string): Promise<SessionEvent[]>;
   abstract listToolEvents(orgId: string, threadId: string): Promise<SessionEvent[]>;
 }
