@@ -178,8 +178,9 @@ export function PickerRow<T extends PickerOption>({
                 <Badge
                   key={tag}
                   variant="secondary"
-                  className="h-4 px-1.5 py-0 font-mono font-normal text-[10px]"
+                  className="h-4 gap-1 px-1.5 py-0 font-mono font-normal text-[10px]"
                 >
+                  <ZapIcon className="size-2.5" />
                   {tag}
                 </Badge>
               ))}
