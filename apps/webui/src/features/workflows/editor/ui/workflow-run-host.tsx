@@ -1,11 +1,6 @@
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { WorkflowRunPage } from '@/features/workflows/runs';
-import { workflowRunBackPath } from '@/features/workflows/runs/model/run-routes';
 import { studioPath } from '@/shared/config/routes';
-
-interface WorkflowRunLocationState {
-  from?: unknown;
-}
 
 /** Mounts UI-RUN's live run page at `/o/:orgId/workflows/:workflowId/runs/:runId`. */
 export function WorkflowRunHost({
@@ -22,11 +17,6 @@ export function WorkflowRunHost({
   inspectorActive?: boolean;
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
-  const state = location.state as WorkflowRunLocationState | null;
-  const from = typeof state?.from === 'string' ? state.from : null;
-  const fromLibrary = from === 'library-runs';
-  const backPath = workflowRunBackPath(orgId, workflowId, from);
   return (
     <WorkflowRunPage
       orgId={orgId}
@@ -35,12 +25,11 @@ export function WorkflowRunHost({
       className="flex-1"
       active={active}
       inspectorActive={inspectorActive}
-      backLabel={fromLibrary ? 'Back to library runs' : 'Back to workflow runs'}
-      onNavigateBack={() => {
-        void navigate(backPath);
+      onOpenWorkflow={(targetWorkflowId) => {
+        void navigate(studioPath.workflow(orgId, targetWorkflowId ?? workflowId));
       }}
-      onOpenWorkflow={() => {
-        void navigate(studioPath.workflow(orgId, workflowId));
+      onOpenRun={(targetWorkflowId, runId) => {
+        void navigate(studioPath.workflowRun(orgId, targetWorkflowId, runId));
       }}
     />
   );

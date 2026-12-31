@@ -9,11 +9,10 @@ export interface WorkflowRunPageProps {
   runId: string;
   workflowId?: string;
   className?: string;
-  backLabel?: string;
   active?: boolean;
   inspectorActive?: boolean;
-  onNavigateBack?: () => void;
-  onOpenWorkflow?: () => void;
+  onOpenWorkflow?: (workflowId?: string) => void;
+  onOpenRun?: (workflowId: string, runId: string) => void;
 }
 
 function messageOf(error: unknown): string {
@@ -28,11 +27,10 @@ export function WorkflowRunPage({
   runId,
   workflowId,
   className,
-  backLabel,
   active = true,
   inspectorActive = true,
-  onNavigateBack,
   onOpenWorkflow,
+  onOpenRun,
 }: WorkflowRunPageProps) {
   const live = useRunLive({ orgId, runId });
   const run = live.state.run;
@@ -73,11 +71,10 @@ export function WorkflowRunPage({
       orgId={orgId}
       workflowId={workflowId}
       className={className}
-      backLabel={backLabel}
       active={active}
       inspectorActive={inspectorActive}
-      onNavigateBack={onNavigateBack}
       {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
+      {...(onOpenRun === undefined ? {} : { onOpenRun })}
       live={live}
       run={run}
     />

@@ -15,7 +15,6 @@ import {
   type WorkflowNodeOverlay,
   WorkflowPanelSection,
   WorkflowRunStatusBadge,
-  WorkflowStatusOverlay,
   WorkflowStepStatusBadge,
   workflowNodeLabel,
 } from '@/features/workflows/common';
@@ -181,7 +180,7 @@ function OverviewSection({
     <div data-testid="run-inspector-overview">
       <WorkflowPanelSection title="Overview">
         <WorkflowKeyValueList>
-          <WorkflowKeyValue label="Path" mono>
+          <WorkflowKeyValue label="Path" mono stacked>
             {matchedSteps.length === 0
               ? (match?.instances[0]?.pathKey ?? '—')
               : matchedSteps.map((step) => step.pathKey).join(', ')}
@@ -310,20 +309,6 @@ export function RunInspector(props: RunInspectorProps) {
         data-testid="run-inspector-header"
       >
         <div className="flex min-w-0 items-start gap-2">
-          {onClose === null ? null : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="mt-0.5 -ml-1 shrink-0"
-              aria-label="Close inspector"
-              title="Close"
-              data-testid="run-inspector-close"
-              onClick={onClose}
-            >
-              <XIcon />
-            </Button>
-          )}
           <span
             className={`flex size-7 shrink-0 items-center justify-center rounded-md ${appearance.iconWrap}`}
           >
@@ -335,6 +320,20 @@ export function RunInspector(props: RunInspectorProps) {
               {node.type}:{node.id}
             </p>
           </div>
+          {onClose === null ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="mt-0.5 -mr-1 shrink-0"
+              aria-label="Close inspector"
+              title="Close"
+              data-testid="run-inspector-close"
+              onClick={onClose}
+            >
+              <XIcon />
+            </Button>
+          )}
         </div>
         {overlay === undefined ? null : (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="run-inspector-badges">
@@ -358,9 +357,6 @@ export function RunInspector(props: RunInspectorProps) {
               <WorkflowStepStatusBadge status={overlay.status} />
             )}
           </div>
-        )}
-        {overlay === undefined ? null : (
-          <WorkflowStatusOverlay overlay={overlay} showStatus={false} showMetadata={false} />
         )}
         {aggregateNote === null ? null : (
           <p className="rounded bg-muted px-2 py-1 text-[11px] text-muted-foreground">

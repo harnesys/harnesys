@@ -3,22 +3,24 @@ import {
   type WorkflowRun,
   type WorkflowSpec,
 } from '@harnesys/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useDeskStore } from '@/features/desk/model/desk.store';
 import {
   drillBreadcrumbs,
   drillPathKey,
   findWorkflowNode,
-  WorkflowBreadcrumbs,
+  isWorkflowBodyContainer,
   type WorkflowDrillStep,
   WorkflowInspectorPortal,
   workflowNodeLabel,
   workflowRunStatusVisual,
 } from '@/features/workflows/common';
+import { workflowAncestorChain } from '@/features/workflows/library';
+import { workflowsQuery } from '@/shared/api/workflows';
 import { cn } from '@/shared/lib/utils';
 import { ErrorNotice } from '@/shared/ui/error-notice';
 import { toast } from '@/shared/ui/toast';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { resolveRunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
@@ -41,6 +43,7 @@ import {
   selectedNodeOverlay,
 } from './run-page-workspace-helpers';
 import { RunLoadingState } from './run-states';
+import { RunStatusBar } from './run-status-bar';
 import { RunTimelineView } from './run-timeline-view';
 import { useRunActions } from './use-run-actions';
 import type { UseRunLiveResult } from './use-run-live';
@@ -50,11 +53,10 @@ export interface RunPageWorkspaceProps {
   orgId: string;
   workflowId?: string;
   className?: string;
-  backLabel?: string;
   active?: boolean;
   inspectorActive?: boolean;
-  onNavigateBack?: () => void;
-  onOpenWorkflow?: () => void;
+  onOpenWorkflow?: (workflowId?: string) => void;
+  onOpenRun?: (workflowId: string, runId: string) => void;
   live: UseRunLiveResult;
   run: WorkflowRun;
   spec: WorkflowSpec;
@@ -64,11 +66,10 @@ export function RunPageWorkspace({
   orgId,
   workflowId,
   className,
-  backLabel,
   active: tabActive = true,
   inspectorActive = true,
-  onNavigateBack,
   onOpenWorkflow,
+  onOpenRun,
   live,
   run,
   spec,
@@ -80,6 +81,11 @@ export function RunPageWorkspace({
   });
   const active = !isTerminalWorkflowRunStatus(run.status);
   const now = useRunNow(active);
+  const definitionsQuery = useQuery({
+    ...workflowsQuery(orgId, { includeArchived: true }),
+    enabled: Boolean(orgId),
+  });
+  const workflowAncestors = workflowAncestorChain(run.definitionId, definitionsQuery.data ?? []);
   const [drillPath, setDrillPath] = useState<WorkflowDrillStep[]>([]);
   const [itemIndexes, setItemIndexes] = useState<Record<string, number>>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -133,7 +139,11 @@ export function RunPageWorkspace({
   const selectedNode = scope.graph.nodes.find((node) => node.id === selectedNodeId) ?? null;
   const match: RunNodeMatch | undefined =
     selectedNodeId === null ? undefined : overlays.matches[selectedNodeId];
-  const crumbs = drillBreadcrumbs(spec.graph, drillPath);
+  const crumbs = drillBreadcrumbs(
+    spec.graph,
+    drillPath,
+    spec.meta.name || run.definitionName || 'Workflow',
+  );
   const drillable = isDrillableSelected(scope.graph, selectedNodeId);
   const timelineEntries = buildRunTimeline(spec, live.state.steps, now);
 
@@ -171,6 +181,34 @@ export function RunPageWorkspace({
     setSelectedNodeId(null);
     setSelectedTimelineStepId(null);
   };
+  const openNode = (nodeId: string): void => {
+    const current = scope.graph.nodes.find((entry) => entry.id === nodeId);
+    if (current === undefined) {
+      return;
+    }
+    if (current.type === 'subflow') {
+      const matched = overlays.matches[nodeId]?.steps ?? [];
+      const childRunId = [...matched]
+        .reverse()
+        .flatMap((step) => [...(step.attempts ?? [])].reverse())
+        .find(
+          (attempt) =>
+            typeof attempt.childWorkflowRunId === 'string' && attempt.childWorkflowRunId.length > 0,
+        )?.childWorkflowRunId;
+      if (childRunId !== undefined && childRunId !== null && onOpenRun !== undefined) {
+        onOpenRun(current.workflowId, childRunId);
+        return;
+      }
+      if (onOpenWorkflow !== undefined) {
+        onOpenWorkflow(current.workflowId);
+        return;
+      }
+    } else if (isWorkflowBodyContainer(current)) {
+      drillNode(nodeId);
+      return;
+    }
+    selectGraphNode(nodeId);
+  };
   const exitOneLevel = (): void => {
     const next = pathAfterExitingDrill(drillPath);
     setDrillPath(next.path);
@@ -200,9 +238,7 @@ export function RunPageWorkspace({
         run={run}
         connection={live.connection}
         actions={actions}
-        backLabel={backLabel}
         onAmend={() => setAmendOpen(true)}
-        onBack={onNavigateBack}
         {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
       />
       {live.streamError !== null && live.connection !== 'open' ? (
@@ -233,47 +269,6 @@ export function RunPageWorkspace({
       )}
       <RunHumanTasks tasks={live.state.humanTasks} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div
-          className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-1.5"
-          data-testid="run-breadcrumb-bar"
-        >
-          {centerView === 'timeline' ? (
-            <span className="font-medium text-xs" data-testid="run-timeline-title">
-              Run timeline
-            </span>
-          ) : (
-            <WorkflowBreadcrumbs
-              crumbs={crumbs}
-              onNavigate={navigateDrill}
-              testId="run-breadcrumbs"
-            />
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            {centerView === 'graph' ? (
-              <span className="font-mono text-[10px] text-muted-foreground">
-                Enter to open container · Esc to go up
-              </span>
-            ) : null}
-            <ToggleGroup
-              variant="segment"
-              aria-label="Run view"
-              value={[centerView]}
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next === 'graph' || next === 'timeline') {
-                  setCenterView(next);
-                }
-              }}
-            >
-              <ToggleGroupItem value="graph" data-testid="run-view-graph">
-                Graph
-              </ToggleGroupItem>
-              <ToggleGroupItem value="timeline" data-testid="run-view-timeline">
-                Timeline
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-        </div>
         <div className="flex min-h-0 min-w-0 flex-1">
           {centerView === 'timeline' ? (
             <RunTimelineView
@@ -312,6 +307,7 @@ export function RunPageWorkspace({
                   activeNode={activeNode}
                   activeNodeLabel={activeNodeLabel}
                   onSelectNode={selectGraphNode}
+                  onOpenNode={openNode}
                   onDrillNode={drillNode}
                   onExitDrill={exitOneLevel}
                   canExitDrill={drillPath.length > 0}
@@ -323,6 +319,14 @@ export function RunPageWorkspace({
           )}
         </div>
       </div>
+      <RunStatusBar
+        crumbs={crumbs}
+        onNavigate={navigateDrill}
+        centerView={centerView}
+        onCenterViewChange={setCenterView}
+        workflowAncestors={workflowAncestors}
+        {...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow })}
+      />
       <WorkflowInspectorPortal active={inspectorActive}>
         <div
           className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"

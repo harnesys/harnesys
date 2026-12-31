@@ -1,6 +1,5 @@
 import type { WorkflowRun, WorkflowRunControlAction } from '@harnesys/contracts';
 import {
-  ArrowLeftIcon,
   HourglassIcon,
   PauseIcon,
   PencilIcon,
@@ -52,9 +51,7 @@ export interface RunPageHeaderProps {
   run: WorkflowRun;
   connection: RunStreamConnection;
   actions: UseRunActionsResult;
-  backLabel?: string;
   onAmend: () => void;
-  onBack?: () => void;
   onOpenWorkflow?: () => void;
 }
 
@@ -73,9 +70,7 @@ export function RunPageHeader({
   run,
   connection,
   actions,
-  backLabel = 'Back',
   onAmend,
-  onBack,
   onOpenWorkflow,
 }: RunPageHeaderProps) {
   const timeZone = useOrgTimeZone();
@@ -156,20 +151,6 @@ export function RunPageHeader({
           <PageHeaderIcon>
             <WorkflowIcon aria-hidden="true" className="size-4" />
           </PageHeaderIcon>
-        }
-        titlePrefix={
-          onBack === undefined ? undefined : (
-            <button
-              type="button"
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              title={backLabel}
-              aria-label={backLabel}
-              data-testid="workflow-run-back"
-              onClick={onBack}
-            >
-              <ArrowLeftIcon aria-hidden="true" className="size-4" />
-            </button>
-          )
         }
         title={<span data-testid="workflow-run-title">{run.definitionName ?? 'Workflow run'}</span>}
         subtitleRow={

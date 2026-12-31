@@ -19,6 +19,7 @@ import {
 } from '../model/run-artifacts';
 import type { RunForeachItem } from '../model/run-items';
 import { nodeDefinitionFacts } from './run-inspector-facts';
+import { RunJsonBlock } from './run-json-block';
 
 export function DefinitionSection({ node }: { node: WorkflowNode }) {
   const facts = nodeDefinitionFacts(node);
@@ -26,11 +27,34 @@ export function DefinitionSection({ node }: { node: WorkflowNode }) {
     <div data-testid="run-inspector-definition">
       <WorkflowPanelSection title="Prompt & config">
         <WorkflowKeyValueList>
-          {facts.map((fact) => (
-            <WorkflowKeyValue key={fact.label} label={fact.label} mono={fact.mono ?? false}>
-              <span className="whitespace-pre-wrap break-words">{fact.value}</span>
-            </WorkflowKeyValue>
-          ))}
+          {facts.map((fact) => {
+            if (fact.jsonValue !== undefined) {
+              return (
+                <div key={fact.label} className="flex min-w-0 flex-col gap-1">
+                  <span className="text-muted-foreground text-xs leading-4">{fact.label}</span>
+                  <RunJsonBlock
+                    value={fact.jsonValue}
+                    testId={`run-fact-${fact.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                  />
+                </div>
+              );
+            }
+            const stacked = fact.multiline === true || fact.value.length > 48;
+            return (
+              <WorkflowKeyValue
+                key={fact.label}
+                label={fact.label}
+                mono={fact.mono ?? false}
+                stacked={stacked}
+              >
+                <span
+                  className={fact.multiline ? 'whitespace-pre-wrap break-words' : 'break-words'}
+                >
+                  {fact.value}
+                </span>
+              </WorkflowKeyValue>
+            );
+          })}
         </WorkflowKeyValueList>
       </WorkflowPanelSection>
     </div>
@@ -180,12 +204,14 @@ export function ItemInspector({
     >
       <div className="flex shrink-0 flex-col gap-2 border-border border-b p-4">
         <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-medium text-sm">{item.label}</span>
+          <WorkflowStepStatusBadge status={item.status} />
           {onClose === null || onClose === undefined ? null : (
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="-ml-1 shrink-0"
+              className="-mr-1 shrink-0"
               aria-label="Close inspector"
               title="Close"
               data-testid="run-item-inspector-close"
@@ -194,8 +220,6 @@ export function ItemInspector({
               <XIcon />
             </Button>
           )}
-          <span className="truncate font-medium text-sm">{item.label}</span>
-          <WorkflowStepStatusBadge status={item.status} />
         </div>
         <span className="truncate font-mono text-[11px] text-muted-foreground">{item.pathKey}</span>
       </div>

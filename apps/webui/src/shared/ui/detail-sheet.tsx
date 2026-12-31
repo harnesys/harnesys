@@ -128,11 +128,23 @@ export function DetailKeyValue({
   label,
   children,
   mono,
+  stacked = false,
 }: {
   label: string;
   children: ReactNode;
   mono?: boolean;
+  stacked?: boolean;
 }) {
+  if (stacked) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1 text-sm">
+        <dt className="text-muted-foreground text-xs leading-4">{label}</dt>
+        <dd className={cn('wrap-anywhere min-w-0 leading-5', mono && 'font-mono text-xs')}>
+          {children}
+        </dd>
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-0 items-start gap-3 text-sm">
       <dt className="w-28 shrink-0 text-muted-foreground text-xs leading-5">{label}</dt>

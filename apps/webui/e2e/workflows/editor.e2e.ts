@@ -248,7 +248,8 @@ test.describe('Workflow run launch from the editor', () => {
     await expect(page.getByTestId('workflow-run-page')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('workflow-run-header')).toBeVisible();
     await expect(page.getByTestId('workflow-run-status')).toHaveAttribute('data-status', /./);
-    await page.getByTestId('workflow-run-back').click();
+    await page.getByTestId('page-header-menu').click();
+    await page.getByTestId('run-open-workflow').click();
     await expect(page.getByTestId('workflow-detail-surface')).toBeVisible();
   });
 });

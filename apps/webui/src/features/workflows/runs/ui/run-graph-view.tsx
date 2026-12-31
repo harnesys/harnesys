@@ -34,6 +34,7 @@ export interface RunGraphViewProps {
   activeNode: RunActiveNode | null;
   activeNodeLabel: string | null;
   onSelectNode: (nodeId: string | null) => void;
+  onOpenNode: (nodeId: string) => void;
   onDrillNode: (nodeId: string) => void;
   onExitDrill: () => void;
   canExitDrill: boolean;
@@ -58,7 +59,7 @@ function RunGraphDirectCanvas({
   activeNode,
   activeNodeLabel,
   onSelectNode,
-  onDrillNode,
+  onOpenNode,
 }: {
   graph: WorkflowGraph;
   overlays: Readonly<Record<string, WorkflowNodeOverlay>>;
@@ -67,7 +68,7 @@ function RunGraphDirectCanvas({
   activeNode: RunActiveNode | null;
   activeNodeLabel: string | null;
   onSelectNode: (nodeId: string | null) => void;
-  onDrillNode: (nodeId: string) => void;
+  onOpenNode: (nodeId: string) => void;
 }) {
   const layout = useMemo(() => layoutWorkflowGraph(graph, { useSavedPositions: true }), [graph]);
   const canvas = useMemo(
@@ -101,11 +102,7 @@ function RunGraphDirectCanvas({
       activeNode={activeNode}
       activeNodeLabel={activeNodeLabel}
       onNodeClick={(nodeId) => onSelectNode(nodeId)}
-      onNodeDoubleClick={(node) => {
-        if (isDrillable(node.data.node)) {
-          onDrillNode(node.id);
-        }
-      }}
+      onNodeDoubleClick={(node) => onOpenNode(node.id)}
       onPaneClick={() => onSelectNode(null)}
     />
   );
@@ -120,6 +117,7 @@ export function RunGraphView({
   activeNode,
   activeNodeLabel,
   onSelectNode,
+  onOpenNode,
   onDrillNode,
   onExitDrill,
   canExitDrill,
@@ -140,9 +138,9 @@ export function RunGraphView({
       return;
     }
     if (event.key === 'Enter') {
-      if (selectedNode !== null && isDrillable(selectedNode)) {
+      if (selectedNode !== null && (isDrillable(selectedNode) || selectedNode.type === 'subflow')) {
         event.preventDefault();
-        onDrillNode(selectedNode.id);
+        onOpenNode(selectedNode.id);
       }
       return;
     }
@@ -168,7 +166,7 @@ export function RunGraphView({
         activeNode={activeNode}
         activeNodeLabel={activeNodeLabel}
         onSelectNode={onSelectNode}
-        onDrillNode={onDrillNode}
+        onOpenNode={onOpenNode}
       />
     );
   } else {
@@ -178,6 +176,7 @@ export function RunGraphView({
         overlays={overlays}
         selectedNodeId={selectedNodeId}
         onSelect={(nodeId) => onSelectNode(nodeId)}
+        onOpenNode={(nodeId) => onOpenNode(nodeId)}
         onDrill={(nodeId) => {
           const node = graph.nodes.find((entry) => entry.id === nodeId);
           if (node !== undefined && isDrillable(node)) {

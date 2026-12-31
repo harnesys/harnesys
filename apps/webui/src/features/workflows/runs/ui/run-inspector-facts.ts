@@ -6,6 +6,7 @@ export interface InspectorFact {
   value: string;
   mono?: boolean;
   multiline?: boolean;
+  jsonValue?: unknown;
 }
 
 const MAX_FACT_TEXT_LENGTH = 4000;
@@ -74,7 +75,13 @@ function jsonFact(label: string, value: unknown): InspectorFact | null {
   if (value === undefined) {
     return null;
   }
-  return { label, value: JSON.stringify(value, null, 2), mono: true, multiline: true };
+  return {
+    label,
+    value: JSON.stringify(value, null, 2),
+    mono: true,
+    multiline: true,
+    jsonValue: value,
+  };
 }
 
 function compactFacts(facts: Array<InspectorFact | null>): InspectorFact[] {

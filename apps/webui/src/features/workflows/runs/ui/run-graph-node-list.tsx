@@ -16,6 +16,7 @@ export interface RunGraphNodeListProps {
   overlays: Readonly<Record<string, WorkflowNodeOverlay>>;
   selectedNodeId: string | null;
   onSelect: (nodeId: string) => void;
+  onOpenNode?: (nodeId: string) => void;
   onDrill?: (nodeId: string) => void;
 }
 
@@ -24,6 +25,7 @@ export function RunGraphNodeList({
   overlays,
   selectedNodeId,
   onSelect,
+  onOpenNode,
   onDrill,
 }: RunGraphNodeListProps) {
   const [query, setQuery] = useState('');
@@ -83,11 +85,7 @@ export function RunGraphNodeList({
                 type="button"
                 className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-left outline-none focus-visible:underline"
                 onClick={() => onSelect(entry.node.id)}
-                onDoubleClick={() => {
-                  if (drillable) {
-                    onDrill?.(entry.node.id);
-                  }
-                }}
+                onDoubleClick={() => onOpenNode?.(entry.node.id)}
               >
                 <span className="truncate font-medium text-xs">
                   {workflowNodeLabel(entry.node)}
