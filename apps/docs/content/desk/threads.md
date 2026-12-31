@@ -49,6 +49,7 @@ Keyboard hints below the composer show `Shift+Enter newline`, `/ commands`, and 
 | `/prompt` | Opens the prompt picker to insert an editor prompt. |
 | `/skills` | Same as the **Skills** button: opens the skill picker to attach a skill to the message. Organization skills in the picker show a pencil to edit them without leaving the chat. |
 | `/improve-skill` | Opens the organization skill picker; picking a skill sends the same improve-skill request as **Improve skill…**, and the picker rows also offer a pencil to edit the skill inline. |
+| `/create-skill` | Sends a message asking the thread agent to review the latest successfully completed task, reflect on what worked and what was wasted, check for an existing related skill, and create a new organization skill (or propose an update when a matching skill exists). |
 | `/workflow` | Opens the workflow run picker and starts a workflow run with arguments; shows a toast with an **Open run** action. |
 
 Mentions use `@` and list members of the current thread (users and agents), up to 8 suggestions; typing a member's handle inserts a mention chip. Mentioned actors are sent as `mentionedActorIds` (max 20); mentioned user actors are notified, and mentioned agents are addressed for responder routing unless the thread's **Ignore @mentions** policy is on.

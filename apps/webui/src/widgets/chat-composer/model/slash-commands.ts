@@ -1,5 +1,6 @@
 import { compactThread } from '@/features/compact-thread';
 import { useIdeStore } from '@/features/ide';
+import { requestSkillCreation } from '@/features/manage-org-skills/model/create-skill-flow';
 import { openWorkflowFromChat } from '@/features/workflows/library';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { studioPath } from '@/shared/config/routes';
@@ -90,6 +91,17 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     name: 'improve-skill',
     description: 'Improve a skill from this conversation',
     outcome: { type: 'skill-improve' },
+  },
+  {
+    name: 'create-skill',
+    description: 'Create a skill from the latest completed work',
+    outcome: {
+      type: 'execute',
+      async run(ctx) {
+        await requestSkillCreation(ctx.threadId);
+        return undefined;
+      },
+    },
   },
   {
     name: 'workflow',

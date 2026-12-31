@@ -103,7 +103,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "e5312640d2315ffc9434df7526c949cf0b88762e1a17f193131c2fa466bf38e2"
+      "fingerprint": "6561278b6cba4959103413a561c1cea2fc0ec6639964918b3eb787354cea24b3"
     },
     {
       "id": "threads",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "843eab662ab491ec780216d9de7516a8942d8eefa1b368605792b7b09ec6b0b7"
+      "fingerprint": "ecb8018417eb5a7abcf91a975fa759e1dd4111e0c380a49470116384f26a746d"
     },
     {
       "id": "workspace-dashboards",
@@ -291,7 +291,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "e2007e54da7be33c139c4b6b7a5bc211de9a81623031aa74007de9c7ff644f4d"
+      "fingerprint": "ca61860369f079d2b5df638e1cc3d193ae56ba4c9a080503eaf934d2f18aa49a"
     },
     {
       "id": "tools",
