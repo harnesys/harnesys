@@ -48,7 +48,7 @@ export function FeedEntryCard({ entry, orgId }: { entry: FeedEntry; orgId: strin
     <article
       data-testid={`feed-entry-${entry.id}`}
       data-severity={entry.severity}
-      className="soft-elevation flex min-w-0 items-start gap-3 rounded-xl bg-card/50 px-4 py-3.5"
+      className="flex min-w-0 items-start gap-3 rounded-xl bg-card/50 px-4 py-3.5 transition-colors hover:bg-card/70"
     >
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground">
         <CategoryIcon className="size-4" aria-hidden />

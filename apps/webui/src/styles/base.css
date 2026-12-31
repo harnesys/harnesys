@@ -9,19 +9,6 @@
 .scrollbar-none {
   scrollbar-width: none;
 }
-
-/* Subtle lift for translucent list cards: a hairline top edge and a soft shadow. */
-.soft-elevation {
-  box-shadow:
-    0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent),
-    0 10px 24px -18px color-mix(in oklab, #000 55%, transparent);
-}
-
-html:not(.dark) .soft-elevation {
-  box-shadow:
-    0 1px 2px color-mix(in oklab, #000 6%, transparent),
-    0 10px 24px -18px color-mix(in oklab, #000 16%, transparent);
-}
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }

@@ -100,7 +100,7 @@ function TriggerScriptRunRow({ run, timeZone }: { run: TriggerScriptRunView; tim
   const statusLabel = STATUS_LABELS[run.status];
   return (
     <article
-      className="soft-elevation flex min-w-0 items-start gap-3 rounded-xl bg-card/50 px-4 py-3.5"
+      className="flex min-w-0 items-start gap-3 rounded-xl bg-card/50 px-4 py-3.5 transition-colors hover:bg-card/70"
       data-testid={`trigger-script-run-${run.id}`}
     >
       <span className="mt-1 flex size-3 shrink-0 items-center justify-center">
