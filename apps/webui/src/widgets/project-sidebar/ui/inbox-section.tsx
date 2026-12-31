@@ -43,8 +43,14 @@ import { SidebarMenu } from './sidebar-menu';
 import { SidebarNoMatches } from './sidebar-no-matches';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
-export function InboxSectionActions() {
-  const sections = useInboxMenuSections();
+export function InboxSectionActions({
+  waitingThreads,
+  errorThreads,
+}: {
+  waitingThreads: Thread[];
+  errorThreads: Thread[];
+}) {
+  const sections = useInboxMenuSections({ waitingThreads, errorThreads });
   return (
     <SidebarMenu
       config={{

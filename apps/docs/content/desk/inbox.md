@@ -26,7 +26,7 @@ The sections are shown in this order when they have entries: Errors, Approvals, 
 The Inbox actions menu (the section menu button) provides:
 
 - **Show** — **Unread** (default) or **History**. Unread shows unread notifications, pending approvals, unreviewed memory promotions, waiting threads, and error threads. History shows non-archived notifications (read and unread) and decided approvals (`approved`, `denied`, `cancelled`, `superseded`), without memory promotions or waiting/error thread rows.
-- **Sections** — toggle each section kind on or off. Hidden sections are removed from the grouped list. Group headers on the list can also be collapsed by clicking them; collapsed kinds are stored with the filter state.
+- **Sections** — toggle each section kind on or off. Sections with unread entries show their unread count next to the label, including when the section is hidden. Hidden sections are removed from the grouped list. Group headers on the list can also be collapsed by clicking them; collapsed kinds are stored with the filter state.
 - **Sort by** — **Newest first** (default) or **Oldest first**.
 - **Actions → Mark all read** — appears while Unread is selected; marks all personal notifications as read and reports how many were updated ("Inbox updated · Marked N notifications as read." or "Nothing to mark").
 - **Reset filters** — appears when status, hidden sections, or sort differ from defaults.
@@ -37,7 +37,7 @@ Above/across the list you can switch between **List** and **Archived** views wit
 
 ## Item detail
 
-Clicking a notification row opens the Inbox event dialog. Approvals open the approval detail dialog instead. The detail view shows:
+Clicking a notification row opens the Inbox event dialog. Approvals open the approval detail dialog instead. Opening an unread feed event automatically marks it as read. The detail view shows:
 
 - The kind icon, kind label, status pill (**Unread** or **Shared with organization** when read-only), title, and relative creation time with an absolute timestamp tooltip in the organization time zone.
 - For workflow items with human-task data, an inline workflow input form when the matching task can be found; otherwise a note that input is answered from the run page, with a way to open the run.
@@ -48,7 +48,7 @@ Clicking a notification row opens the Inbox event dialog. Approvals open the app
 The footer offers context actions:
 
 - **Delete** for notifications (not approvals and not memory promotions). Deleting closes the dialog.
-- **Mark read** when the item is unread.
+- **Mark read** when the item is unread (unread feed events are marked read automatically on open).
 - **Open issue**, **Open thread**, **Review approval**, **Open run**, **Open feed**, or **Open** depending on the source. Opening an issue selects it on its board and opens the issue drawer; a thread opens its tab; a workflow run opens its run route; a feed opens the feed route.
 
 Read-only org notices do not become unread and are labeled "Shared with organization". Approval detail dialogs show kind-specific content: shell command details, file path and access action, agent/thread change diff, spend budget, or generic tool context, with the decision controls in the footer.

@@ -1,5 +1,16 @@
-import type { InboxItem, InboxItemKind, InboxStatus } from '@harnesys/contracts';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type InboxItem,
+  type InboxItemKind,
+  InboxItemKindSchema,
+  type InboxStatus,
+} from '@harnesys/contracts';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   applyAllNotificationsRead,
   applyNotificationDeleted,
@@ -32,6 +43,18 @@ export function useInboxItems(
 
 export function useInboxUnread(orgId: string, kind?: InboxItemKind) {
   return useQuery(inboxQuery(orgId, { kind, status: 'unread', limit: 1 }));
+}
+
+export function useInboxUnreadByKind(orgId: string): Record<InboxItemKind, number> {
+  const kinds = InboxItemKindSchema.options;
+  const results = useQueries({
+    queries: kinds.map((kind) => inboxQuery(orgId, { kind, status: 'unread', limit: 1 })),
+  });
+  const counts = {} as Record<InboxItemKind, number>;
+  kinds.forEach((kind, index) => {
+    counts[kind] = results[index]?.data?.unread ?? 0;
+  });
+  return counts;
 }
 
 export function useMarkInboxRead() {

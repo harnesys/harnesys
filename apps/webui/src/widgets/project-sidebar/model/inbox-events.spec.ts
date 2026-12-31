@@ -7,6 +7,7 @@ import {
   INBOX_EVENT_SECTION_LABELS,
   inboxItemArchiveTarget,
   inboxRowActions,
+  inboxThreadSectionCounts,
   isInboxItemArchived,
 } from './inbox-events';
 
@@ -62,6 +63,15 @@ describe('workflow inbox entries', () => {
       status: 'unread',
     });
     expect(entries.map((entry) => entry.key)).toEqual(['error:chat-1']);
+  });
+
+  test('counts waiting and error sections like inbox entries', () => {
+    expect(
+      inboxThreadSectionCounts(
+        [thread('chat', 'waiting-1'), thread('chat', 'error-1'), thread('workflow', 'wf-1')],
+        [thread('chat', 'error-1'), thread('workflow', 'wf-2')],
+      ),
+    ).toEqual({ error: 1, waiting: 1 });
   });
 });
 

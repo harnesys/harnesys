@@ -46,6 +46,7 @@ export interface SidebarMenuCheckboxItem {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   leading?: ReactNode;
+  trailing?: ReactNode;
   disabled?: boolean;
 }
 
@@ -196,6 +197,7 @@ function SidebarMenuItemView({ item }: { item: SidebarMenuItem }) {
         >
           {itemLeading(item)}
           {item.label}
+          {item.trailing}
         </DropdownMenuCheckboxItem>
       );
     case 'switch':

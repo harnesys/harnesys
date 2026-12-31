@@ -3,6 +3,7 @@ export {
   useDeleteInboxNotification,
   useInboxItems,
   useInboxUnread,
+  useInboxUnreadByKind,
   useMarkAllInboxRead,
   useMarkInboxRead,
   useSetInboxArchived,

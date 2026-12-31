@@ -53,7 +53,9 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         icon: <Icon />,
         title: 'Inbox',
         badge: <InboxSectionBadge waiting={ctx.inboxThreads} errors={ctx.errorThreads} />,
-        actions: <InboxSectionActions />,
+        actions: (
+          <InboxSectionActions waitingThreads={ctx.inboxThreads} errorThreads={ctx.errorThreads} />
+        ),
         content: (
           <InboxSection
             waitingThreads={ctx.inboxThreads}

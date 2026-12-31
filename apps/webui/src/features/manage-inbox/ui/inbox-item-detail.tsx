@@ -1,7 +1,7 @@
 import type { InboxItem } from '@harnesys/contracts';
 import { ArrowUpRightIcon, CheckIcon, Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { useOrgId } from '@/shared/config/location';
@@ -56,6 +56,17 @@ export function InboxItemDetail({
   const markRead = useMarkInboxRead();
   const remove = useDeleteInboxNotification();
   const [read, setRead] = useState(item.readAt !== null);
+  const autoMarkedRef = useRef(false);
+  const shouldAutoMarkFeed = item.kind === 'feed' && !item.readOnly && item.readAt === null;
+  useEffect(() => {
+    if (!shouldAutoMarkFeed || autoMarkedRef.current) {
+      return;
+    }
+    autoMarkedRef.current = true;
+    markRead.mutate(item.id, {
+      onSuccess: () => setRead(true),
+    });
+  }, [shouldAutoMarkFeed, item.id, markRead]);
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
   const isMemoryPromotion = item.kind === 'memory_promotion';

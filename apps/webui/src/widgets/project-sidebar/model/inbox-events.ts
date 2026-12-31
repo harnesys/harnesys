@@ -106,6 +106,26 @@ export interface InboxEventInput {
   status: InboxStatus;
 }
 
+export function inboxThreadSectionCounts(
+  waitingThreads: readonly Thread[],
+  errorThreads: readonly Thread[],
+): { error: number; waiting: number } {
+  const errorIds = new Set<string>();
+  for (const thread of errorThreads) {
+    if (thread.kind !== 'workflow') {
+      errorIds.add(thread.id);
+    }
+  }
+  const waitingIds = new Set<string>();
+  for (const thread of waitingThreads) {
+    if (thread.kind === 'workflow' || errorIds.has(thread.id)) {
+      continue;
+    }
+    waitingIds.add(thread.id);
+  }
+  return { error: errorIds.size, waiting: waitingIds.size };
+}
+
 export function buildInboxEntries(input: InboxEventInput): InboxEventEntry[] {
   const entries: InboxEventEntry[] = [];
   const seenItems = new Set<string>();
