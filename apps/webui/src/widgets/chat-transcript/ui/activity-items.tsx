@@ -1,4 +1,4 @@
-import { FileTextIcon, Link2Icon, ShieldAlertIcon, WebhookIcon } from 'lucide-react';
+import { FileTextIcon, Link2Icon, WebhookIcon } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import type { FeedChunk, FeedItem } from '@/entities/session';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
@@ -6,6 +6,7 @@ import { filterHiddenToolItems } from '../model/tool-display-filter';
 import { ActivityLine } from './activity-line';
 import { ActivityRail } from './activity-rail';
 import { AskLine } from './ask-line';
+import { GuardLine } from './guard-line';
 import { ThinkingLine } from './thinking-line';
 import { ToolGroup } from './tool-group';
 
@@ -54,16 +55,6 @@ function ActivityItemsImpl({
   );
 }
 
-function guardLabel(action: string | undefined): string {
-  if (action === 'quarantine') {
-    return 'Content quarantined';
-  }
-  if (action === 'block') {
-    return 'Content blocked';
-  }
-  return action === 'tag' ? 'Content flagged' : 'Content guard';
-}
-
 function StandaloneChunk({
   chunk,
   live,
@@ -85,21 +76,7 @@ function StandaloneChunk({
     return <ActivityLine key={chunk.key} icon={WebhookIcon} label="Hook" hint={hint} />;
   }
   if (chunk.type === 'guard') {
-    const event = chunk.event;
-    const percent = Math.round((event.score ?? 0) * 100);
-    const where = event.tool ?? event.origin ?? event.seam;
-    const hint =
-      event.skipped === undefined
-        ? `${event.label ?? 'flagged'} · ${where} · ${percent}%`
-        : `${event.skipped} · ${where}`;
-    return (
-      <ActivityLine
-        key={chunk.key}
-        icon={ShieldAlertIcon}
-        label={guardLabel(event.action)}
-        hint={hint}
-      />
-    );
+    return <GuardLine key={chunk.key} event={chunk.event} live={live} />;
   }
   if (chunk.type === 'source') {
     const src = chunk.event.source as Record<string, unknown> | undefined;

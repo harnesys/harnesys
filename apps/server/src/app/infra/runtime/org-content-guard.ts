@@ -1,7 +1,9 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: content guard runtime composition
+// biome-ignore-all lint/complexity/noExcessiveCognitiveComplexity: content guard runtime composition
 import { createHash } from 'node:crypto';
 import type { Logger } from '@harnesys/brix';
 import type {
+  GuardFindingHit,
   GuardInspection,
   GuardScopeContext,
   GuardScreenRequest,
@@ -65,6 +67,8 @@ export interface ContentGuardInput {
   scope?: GuardScopeContext;
 }
 
+const GUARD_EVENT_EXCERPT_CHARS = 1500;
+
 export async function createContentGuard(
   input: ContentGuardInput,
 ): Promise<ContentGuardPort | undefined> {
@@ -120,7 +124,8 @@ export async function createContentGuard(
   const emit = (
     request: GuardScreenRequest,
     result: GuardScreenResult,
-    findingId?: string,
+    findingId: string | undefined,
+    hits: readonly GuardFindingHit[],
   ): void => {
     if (input.events === undefined || input.runId === undefined) {
       return;
@@ -129,6 +134,12 @@ export async function createContentGuard(
     if (verdict === undefined) {
       return;
     }
+    const excerpt = redactSecrets(clipForScan(request.text, GUARD_EVENT_EXCERPT_CHARS));
+    const flagged = guardThresholdHit(policy.threshold, verdict, policy.signalFloors);
+    const plannedAction =
+      request.seam === 'external_event' || request.seam === 'trigger_event'
+        ? 'block'
+        : policy.onHit;
     try {
       const appended = input.events.appendForThread(input.threadId, input.runId, [
         {
@@ -142,6 +153,21 @@ export async function createContentGuard(
           label: verdict.label,
           signals: [...verdict.signals],
           ...(verdict.skipped === undefined ? {} : { skipped: verdict.skipped }),
+          ...(request.text.length === 0 ? {} : { excerpt, contentChars: request.text.length }),
+          ...(request.text.length > GUARD_EVENT_EXCERPT_CHARS ? { excerptTruncated: true } : {}),
+          ...(hits.length === 0
+            ? {}
+            : {
+                hits: hits.map((hit) => ({
+                  id: hit.id,
+                  label: hit.label,
+                  line: hit.line,
+                  match: hit.match,
+                })),
+              }),
+          threshold: policy.threshold,
+          mode: policy.mode,
+          ...(policy.mode === 'dry_run' && flagged ? { plannedAction } : {}),
         },
       ]);
       void Promise.resolve(appended).catch(() => undefined);
@@ -153,9 +179,10 @@ export async function createContentGuard(
   const finish = (
     request: GuardScreenRequest,
     result: GuardScreenResult,
-    findingId?: string,
+    findingId: string | undefined,
+    hits: readonly GuardFindingHit[],
   ): GuardScreenResult => {
-    emit(request, result, findingId);
+    emit(request, result, findingId, hits);
     return result;
   };
 
@@ -307,11 +334,12 @@ export async function createContentGuard(
           request,
           { action: 'pass', text: request.text, verdict: skippedVerdict },
           findingId,
+          hits,
         );
       }
       const target: FindingTarget = { request, outcome, hits };
       const applied = await applyOutcome(applyDeps, target);
-      return finish(request, applied.result, applied.findingId);
+      return finish(request, applied.result, applied.findingId, hits);
     },
     inspect: async (request): Promise<GuardInspection> => {
       if (!policy.seams.tool_output) {

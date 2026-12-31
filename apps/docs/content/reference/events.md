@@ -22,10 +22,13 @@ The engine emits the event types in `packages/harnesys/src/constants.ts` (`EVENT
 - Graph/state: `node.scheduled`, `node.started`, `node.completed`, `node.failed`, `graph.trace`, `state.committed`, `user.message`, `context.event`.
 - Model: `model.requested`, `model.retry`, `model.throttle`, `model.delta`, `model.reasoning`, `model.reasoning-start`, `model.reasoning-end`, `model.tool-input-start`, `model.tool-input-delta`, `model.tool-input-end`, `model.tool-call`, `model.source`, `model.file`, `model.chunk`, `model.completed`, `model.failed`.
 - Tools/control: `tool.requested`, `tool.completed`, `tool.failed`, `control.approval`, `control.policy`, `control.budget`, `control.cancellation`, `control.repair`.
+- Content guard: `guard` — one event per screened item (fields below).
 - Delegation: `agent.spawned`, `agent.handoff`, `agent.completed`, `agent.failed`.
 - Aggregation: `map.started`, `map.item.started`, `map.item.completed`, `map.item.failed`, `map.completed`, `wait.started`, `wait.resumed`, `interrupt.triggered`, `work.issued`, `work.completed`, `work.failed`.
 
 Terminal event types are `run.completed`, `run.failed`, and `run.cancelled`; non-terminal run statuses are `queued`, `running`, `needs_input`, `waiting`. Their transport and thread persistence are covered in [Realtime](/api/realtime/) and [Runs](/threads/runs/).
+
+A `guard` event carries `seam` (`tool_output`, `external_event`, `trigger_event`, `memory_fact`, `skill`), `action` (`pass`, `tag`, `quarantine`, `block`), `score`, `label`, `signals`, `threshold`, and `mode` (`dry_run` or `enforce`), plus optional `findingId`, `tool`, `origin`, `skipped` (skip reason on a passed-through scan), and `plannedAction` (dry run only, when the verdict is flagged; inbound messages and trigger events plan `block`). It also includes `excerpt` (secrets redacted and clipped to 1,500 characters), `contentChars`, and `excerptTruncated: true` when clipped; excerpt fields are omitted for empty content. Heuristic matches are recorded as `hits` entries `{ id, label, line, match }` and omitted when no rule matched. [Security: Content guard](/security/guard/) describes the screening flow and finding record.
 
 ### Platform event bus
 

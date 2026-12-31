@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: session event union is a single contract
 import type { MessageQuote, UsageKind, UsagePurpose } from '@harnesys/contracts';
 import type { Attachment } from '../domain/attachment.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
@@ -247,6 +248,16 @@ export type SessionEvent = SessionEventScope &
         label?: string;
         signals?: string[];
         skipped?: string;
+        /** Redacted preview of the content that was screened (capped for transcript storage). */
+        excerpt?: string;
+        excerptTruncated?: boolean;
+        contentChars?: number;
+        /** Heuristic rule hits collected before the Decision call. */
+        hits?: Array<{ id: string; label: string; line: number; match: string }>;
+        threshold?: number;
+        mode?: 'dry_run' | 'enforce';
+        /** Planned action when a dry-run verdict crosses the threshold. */
+        plannedAction?: 'tag' | 'quarantine' | 'block';
         seq?: number;
         runId?: string;
       }

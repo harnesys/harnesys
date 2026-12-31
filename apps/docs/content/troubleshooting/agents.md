@@ -69,6 +69,17 @@ Tool failures appear in the transcript as tool results with `isError: true` and 
 - **Poll/loop controls** — repeated snapshot/poll calls return `poll_loop_denied` with a message; wait instead of polling.
 - **Tool execution errors** — timeouts, file-not-found, command failures, MCP tool errors, and validation errors are returned as tool output with the message; fix the input or the underlying service. Shell commands have a default timeout of 120 seconds (max 600), grep 30 seconds, HTTP 30 seconds (max 600); pass explicit timeout parameters where the tool supports them.
 
+## Content guard lines
+
+Content-guard activity lines summarize screening; expanding the line shows the verdict, threshold, source, redacted excerpt, and heuristic hits. If the details are unclear:
+
+| What you see | Cause | What to do |
+| --- | --- | --- |
+| **The evaluated content was not recorded for this event.** | The guard event has no `excerpt`: it was recorded before excerpts were added to guard events, or the screened content was empty. | Trigger the tool or inbound action again to record a new event with the excerpt; old events are not backfilled. |
+| **No heuristic rule matched.** | The heuristic prefilter recorded no rule hits or signal ids for this content (heuristics are off, or the text matched no rule). | Rely on the verdict, confidence, and threshold explanation above; the Decision model still evaluated the content when heuristics are off. Finding details remain in **Settings → Content guard → Findings**. |
+| Hint shows a skip reason such as `no_model`, `budget`, `timeout`, `invalid`, or `seam_off` | The scan did not receive a Decision verdict. | The content passed through unchanged. Attach a Decision model, raise guard limits, check the model, or enable the seam; see [Content guard](/security/guard/). |
+| **Dry run** badge and **would ...** | The effective policy mode is `dry_run`; the verdict is recorded but no action is applied. | Switch the organization or scoped policy to `enforce` in **Settings → Content guard** when the action should apply. |
+
 ## Compaction issues
 
 Compaction runs automatically at a threshold of the context window, on manual **Compact**, and on a single forced retry when the provider rejects a request for context overflow. Notes in the transcript explain skipped/failed passes:

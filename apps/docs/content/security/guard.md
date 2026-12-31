@@ -59,7 +59,7 @@ The policy has a `mode`:
 - **Quarantine** replaces the content with a notice naming the seam/tool and origin, the label and score, an optional line number, heuristic signals, byte length, SHA-256 of the original content, the finding id, and the instruction to release it in **Settings → Content guard → Findings** and call the tool again if still needed.
 - **Block** for inbound messages prevents the message from starting or continuing the thread.
 
-Each screened item emits guard events on the run thread (`type: "guard"` with seam, action, score, label, signals, and optional `skipped`) when the run is recorded in the event store. Guard failures never break the run: finding-write failures are logged, and event append errors are ignored.
+Each screened item emits a guard event on the run thread (`type: "guard"`, with `seam`, `action`, `score`, `label`, `signals`, `threshold`, `mode`, optional `plannedAction`, `skipped`, `findingId`, `tool`, `origin`, redacted `excerpt` capped at 1,500 characters with `contentChars` and `excerptTruncated`, and heuristic `hits`) when the run is recorded in the event store. In the transcript each guard line expands to show the verdict explanation (label, confidence, threshold, dry-run planned action), the redacted content that was evaluated, and every heuristic rule hit with its line and matched text. Guard failures never break the run: finding-write failures are logged, and event append errors are ignored.
 
 ## Screening rules
 
