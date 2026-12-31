@@ -7,7 +7,6 @@ import Placeholder from '@tiptap/extension-placeholder';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import Typography from '@tiptap/extension-typography';
-import Underline from '@tiptap/extension-underline';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
@@ -60,7 +59,6 @@ export function MarkdownEditor({
     extensions: [
       StarterKit.configure({ codeBlock: false, link: false }),
       Placeholder.configure({ placeholder }),
-      Underline,
       Highlight.configure({ multicolor: false }),
       Link.configure({
         openOnClick: false,
