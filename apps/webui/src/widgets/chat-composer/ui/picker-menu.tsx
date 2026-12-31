@@ -1,4 +1,4 @@
-import { PencilIcon, PlusIcon, SearchIcon } from 'lucide-react';
+import { PencilIcon, PlusIcon, SearchIcon, ZapIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -178,7 +178,7 @@ export function PickerRow<T extends PickerOption>({
                 <Badge
                   key={tag}
                   variant="secondary"
-                  className="h-4 gap-1 px-1.5 py-0 font-mono font-normal text-[10px]"
+                  className="-ml-1.5 h-4 gap-1 px-1.5 py-0 font-mono font-normal text-[10px]"
                 >
                   <ZapIcon className="size-2.5" />
                   {tag}
