@@ -24,6 +24,11 @@ export const FEED_SEVERITY_DOT_TONE: Record<FeedSeverity, StatusDotTone> = {
   error: 'danger',
 };
 
+export const FEED_TONE_BADGE_CLASS: Record<FeedTone, string> = {
+  neutral: 'border-border/70 bg-muted/40 text-muted-foreground',
+  ...FEED_SEVERITY_BADGE_CLASS,
+};
+
 export const FEED_TONE_DOT_TONE: Record<FeedTone, StatusDotTone> = {
   neutral: 'idle',
   ...FEED_SEVERITY_DOT_TONE,

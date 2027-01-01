@@ -129,18 +129,16 @@ export function FeedTimeline({
     );
   } else {
     body = (
-      <div className="flex flex-col gap-6" data-testid="feed-entries">
+      <div className="flex flex-col gap-7" data-testid="feed-entries">
         {groups.map((group) => (
-          <section key={group.key} className="flex flex-col gap-2">
-            <div
-              className="flex items-center gap-2 py-1 font-medium text-[11px] text-muted-foreground leading-none"
-              data-testid="feed-day-divider"
-            >
-              <span className="h-px flex-1 bg-border" />
-              <span>{group.label}</span>
-              <span className="h-px flex-1 bg-border" />
+          <section key={group.key} className="flex flex-col gap-3">
+            <div className="flex items-center gap-3" data-testid="feed-day-divider">
+              <span className="shrink-0 rounded-full border border-border/70 bg-card px-2.5 py-0.5 font-medium text-[11px] text-muted-foreground leading-4">
+                {group.label}
+              </span>
+              <span className="h-px flex-1 bg-border/70" />
             </div>
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3">
               {group.entries.map((entry) => (
                 <FeedEntryCard key={entry.id} entry={entry} orgId={orgId} />
               ))}

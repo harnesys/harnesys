@@ -4,6 +4,7 @@ import {
   CheckIcon,
   CheckSquare2Icon,
   ChevronDownIcon,
+  ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
   GitBranchIcon,
@@ -20,7 +21,8 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Markdown } from '@/shared/ui/markdown';
 import { StatusDot } from '@/shared/ui/status-dot';
-import { FEED_TONE_DOT_TONE } from '../model/feed-tones';
+import { stripDuplicateLeadingHeading } from '../model/feed-markdown';
+import { FEED_TONE_BADGE_CLASS, FEED_TONE_DOT_TONE } from '../model/feed-tones';
 import { FeedAttachmentGrid } from './feed-attachment-grid';
 
 function escapeHtml(value: string): string {
@@ -141,80 +143,130 @@ export function FeedBlockView({
   orgId: string;
 }) {
   switch (block.type) {
-    case 'markdown':
-      return <Markdown text={block.text} className="text-sm" />;
+    case 'markdown': {
+      const text = stripDuplicateLeadingHeading(block.text, entry.title);
+      return text.trim().length > 0 ? <Markdown text={text} className="-mx-1.5 text-sm" /> : null;
+    }
     case 'status':
       return (
-        <div className="inline-flex items-center gap-1.5 text-sm">
+        <span
+          className={cn(
+            'inline-flex w-fit items-center gap-1.5 rounded-md border px-2 py-1 font-medium text-xs leading-none',
+            FEED_TONE_BADGE_CLASS[block.tone],
+          )}
+        >
           <StatusDot tone={FEED_TONE_DOT_TONE[block.tone]} />
-          <span className="font-medium">{block.label}</span>
-        </div>
+          <span>{block.label}</span>
+        </span>
       );
     case 'fields':
       return (
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
-          {block.fields.map((field, index) => (
-            <div key={`${index}:${field.label}:${field.value}`} className="min-w-0">
-              <dt className="truncate text-muted-foreground text-xs">{field.label}</dt>
-              <dd className="mt-0.5 break-words text-sm leading-snug">
-                <SafeHrefLink
-                  href={field.href}
-                  className={
-                    isSafeHref(field.href)
-                      ? 'text-primary underline-offset-2 hover:underline'
-                      : undefined
-                  }
+        <div className="overflow-hidden rounded-lg border border-border/60 bg-card/40">
+          <dl className="-mr-px -mb-px grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+            {block.fields.map((field, index) => (
+              <div
+                key={`${index}:${field.label}:${field.value}`}
+                className="min-w-0 border-border/50 border-r border-b px-3 py-2"
+              >
+                <dt
+                  className="truncate text-[11px] text-muted-foreground leading-4"
+                  title={field.label}
                 >
-                  {field.value}
-                </SafeHrefLink>
-              </dd>
-            </div>
-          ))}
-        </dl>
+                  {field.label}
+                </dt>
+                <dd className="mt-0.5 break-words text-sm leading-snug">
+                  <SafeHrefLink
+                    href={field.href}
+                    className={
+                      isSafeHref(field.href)
+                        ? 'rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+                        : undefined
+                    }
+                  >
+                    {field.value}
+                  </SafeHrefLink>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       );
     case 'metrics':
       return (
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-          {block.items.map((item, index) => (
-            <div key={`${index}:${item.label}:${item.value}`} className="min-w-0">
-              <div className="truncate text-muted-foreground text-xs">{item.label}</div>
-              <div className="mt-0.5 truncate font-medium text-lg tabular-nums leading-tight">
-                {item.value}
+        <div className="overflow-hidden rounded-lg border border-border/60 bg-card/40">
+          <div className="-mr-px -mb-px grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
+            {block.items.map((item, index) => (
+              <div
+                key={`${index}:${item.label}:${item.value}`}
+                className="min-w-0 border-border/50 border-r border-b px-3 py-2.5"
+              >
+                <div
+                  className="truncate text-[11px] text-muted-foreground leading-4"
+                  title={item.label}
+                >
+                  {item.label}
+                </div>
+                <div
+                  className="mt-1.5 truncate font-medium font-mono text-xl tabular-nums leading-none tracking-[-0.02em]"
+                  title={item.value}
+                >
+                  {item.value}
+                </div>
+                {item.hint ? (
+                  <div
+                    className="mt-1.5 truncate text-[11px] text-muted-foreground leading-4"
+                    title={item.hint}
+                  >
+                    {item.hint}
+                  </div>
+                ) : null}
               </div>
-              {item.hint ? (
-                <div className="truncate text-[11px] text-muted-foreground">{item.hint}</div>
-              ) : null}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       );
-    case 'link':
+    case 'link': {
+      const safe = isSafeHref(block.href);
+      const internal = safe && block.href.startsWith('/');
+      let trailingIcon: ReactNode = null;
+      if (safe) {
+        trailingIcon = internal ? (
+          <ChevronRightIcon
+            className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+            aria-hidden
+          />
+        ) : (
+          <ExternalLinkIcon
+            className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+            aria-hidden
+          />
+        );
+      }
       return (
         <SafeHrefLink
           href={block.href}
-          className={cn('flex items-start gap-2.5', isSafeHref(block.href) && 'group')}
+          className={cn(
+            'group flex items-center gap-3 rounded-lg border border-border/60 bg-card/40 px-3 py-2.5 transition-colors',
+            safe &&
+              'hover:border-border hover:bg-card/80 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+            !safe && 'opacity-80',
+          )}
         >
-          <LinkIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/60 bg-muted/40 text-muted-foreground transition-colors group-hover:text-foreground">
+            <LinkIcon className="size-3.5" aria-hidden />
+          </span>
           <span className="min-w-0 flex-1">
-            <span
-              className={cn(
-                'flex items-center gap-1.5 font-medium text-sm',
-                isSafeHref(block.href) && 'hover:underline',
-              )}
-            >
-              <span className="min-w-0 truncate">{block.label}</span>
-              {isSafeHref(block.href) ? (
-                <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-              ) : null}
-            </span>
+            <span className="block truncate font-medium text-sm leading-5">{block.label}</span>
             {block.description ? (
               <span className="mt-0.5 block text-muted-foreground text-xs leading-snug">
                 {block.description}
               </span>
             ) : null}
           </span>
+          {trailingIcon}
         </SafeHrefLink>
       );
+    }
     case 'code':
       return <FeedCodeBlock code={block.code} language={block.language} />;
     case 'checklist':
@@ -261,7 +313,7 @@ export function FeedBlockView({
       );
     }
     case 'divider':
-      return <hr className="border-border" />;
+      return <hr className="border-border/60" />;
     default:
       return null;
   }
@@ -316,7 +368,7 @@ export function EntryRefLinks({ entry, orgId }: { entry: FeedEntry; orgId: strin
     return null;
   }
   return (
-    <div className="-ml-2 flex flex-wrap items-center gap-0.5">
+    <div className="flex flex-wrap items-center gap-1 border-border/60 border-t px-3 py-1.5">
       {unique.map((link) => {
         const Icon = link.icon;
         return (
