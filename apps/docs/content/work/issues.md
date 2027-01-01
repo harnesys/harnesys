@@ -28,6 +28,8 @@ The REST endpoint `POST /api/orgs/:orgId/issues` and the `issue_create` tool acc
 | `clientKey` | Per-board retry-safe key (max 128). Repeating it returns the existing card with `created: false` and fires nothing. |
 | `deferRules` | Creates without firing rules; the WebUI draft does this and `POST :issueId/commit` applies rules after editing. |
 
+In the issue drawer, the source subfolder saves on Enter or when the field loses focus, **Create worktree** pre-creates the branch worktree, and **Run details** holds profile, run, worktree, and placement information. The Escalation block shows the current state and its primary action (**Escalate** or **Reassign**) in the header, while policy details and escalation history stay collapsed until opened.
+
 A created issue fires `issue_created` and the entered status's `status_entered` rules. If rules assign an agent in a started column, a run starts unless open `blocks` blockers suppress it; the result carries `fireSuppressed` with the blocker ids and titles, and the move/create still happens. A person assignee never starts a run. Batch creation accepts an `issues` array with top-level defaults; each entry succeeds or fails independently and returns `{ created, duplicates, issues, failed, warning? }`. When connected non-default repositories exist and a card has no source binding, the result includes a warning naming them.
 
 ## Searching issues

@@ -218,7 +218,7 @@ export function pickCheckoutSibling(
 }
 
 export function blockedWorktreeNotificationText(branch: string): string {
-  return `issue needs a worktree for branch ${branch} — create it on the issue (Create now / auto on status)`;
+  return `issue needs a worktree for branch ${branch} — create it on the issue (Create worktree / auto on status)`;
 }
 
 export function checkoutSiblingNotificationText(sibling: OpenIssueRef, branch: string): string {

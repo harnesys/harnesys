@@ -23,7 +23,7 @@
         "deploy/**",
         "apps/desktop/src-tauri/src/**"
       ],
-      "fingerprint": "393893e2612b4933d42b776f79485bd597a187a77cfee9e45a21db78c1cd43c6"
+      "fingerprint": "5b971292d019157d4783b6c9b68cc498c77a117fc13de188fb837e19ef778f65"
     },
     {
       "id": "start-onboarding",
@@ -41,7 +41,7 @@
         "packages/contracts/src/agent-preset-config.ts",
         "packages/contracts/src/agent-bundle.ts"
       ],
-      "fingerprint": "e0f5990830ba8d1a0e0fddd0bb6f648da2cb46282ef34a75bdac260987bbb68b"
+      "fingerprint": "dbc78505d9bb116559fb95b486d9e85d441c81059a2ce5a8ca0b6373ee2e726e"
     },
     {
       "id": "start-ai-agents",
@@ -103,7 +103,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "b75e421f9ba8de4cc4e0252490f4f8d65b945cec5fa21bab1833480745c9c326"
+      "fingerprint": "f495487ceaad0f5f486f9cc18e7da58fe149ce69415e4265e58bb03931b1089e"
     },
     {
       "id": "threads",
@@ -122,7 +122,7 @@
         "apps/webui/src/features/compact-thread/**",
         "apps/webui/src/features/manage-thread-members/**"
       ],
-      "fingerprint": "c8b05daa942fbc675cca54c84908f4e2c4d09acc65faa4bb7ffc4c74652a8bfb"
+      "fingerprint": "726ef65fcf7eabfb1154daa5df05e7967c496529bb5eed9aff69aa0daee4e3d7"
     },
     {
       "id": "workspace-core",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "b8c532018e83d099b67ab4fe9e47d11e619bfb92a081af00b7f6c5ce2689e42f"
+      "fingerprint": "771d12a33a9ffd53f4e2f24eb20010b5654cd95ead7084fb42d0bac9ce159a2d"
     },
     {
       "id": "workspace-dashboards",
@@ -260,7 +260,7 @@
         "packages/harnesys/src/application/**",
         "packages/harnesys/src/domain/**"
       ],
-      "fingerprint": "d2c516b4fccfd85766e9e36e1d26e3daf594c5f5445fdd5eaaa9ca806cc19048"
+      "fingerprint": "a60eab32f3f8975ab47604efe86e1c9120aef8754bf98d7d596953457e9e2ce6"
     },
     {
       "id": "agents-graph",
@@ -291,7 +291,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "c3f80495c50000a8a805d100ffd583a3fdd0a2f3996bf48b054ba5b0b03e2e54"
+      "fingerprint": "1ecaafcebae9ad755561e5683c7a191421d5cd7da4e7920f8d31e83c788815be"
     },
     {
       "id": "tools",
@@ -315,7 +315,7 @@
         "apps/server/src/app/application/capabilities/**",
         "apps/webui/src/features/manage-agent/model/operation-labels.ts"
       ],
-      "fingerprint": "39fe3c524a38c584b34faa21c93e427d1bfde65598da513fc0ccbac18bc6f7ff"
+      "fingerprint": "62a6d2a89309d887d1cdc5b806c5b550d13ab2eef73ffd0f8276ca834c26c934"
     },
     {
       "id": "knowledge",
@@ -464,7 +464,7 @@
         "apps/webui/src/features/manage-issues/**",
         "apps/webui/src/features/manage-structure/**"
       ],
-      "fingerprint": "7bb2cd66f5f5b818cdf83d213b2701f05479ddbaeb6d4bd6389aec71313b8a59"
+      "fingerprint": "e9787c5b0eb02df75701a8ccd59f40b1af4861104be3ba31a975702328a14888"
     },
     {
       "id": "fleet",
@@ -493,7 +493,7 @@
         "apps/cli/src/host-*.ts",
         "apps/server/src/app/api/rest/connect.controller.ts"
       ],
-      "fingerprint": "638d9ad93a0bdb073e8c63e38dc7a99a80d74fbd83f6b6b3e2686c9a3c026b8f"
+      "fingerprint": "476e9c80ffcc8f8378e5810150836e265a78cdec4a079e6a0a8733bb6f70deb7"
     },
     {
       "id": "security",
@@ -560,7 +560,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "acbb79d89d51aa3bf999561a5531c27da72f3daa2537e1d7715504b36c5dffd4"
+      "fingerprint": "8455f7322f7fe7ea928c19089dc4479de30e83bf61f07e48828f2cb1606bf781"
     },
     {
       "id": "reference",
@@ -586,7 +586,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "f13289001abe9b78bdd414f063250a16e51c28e10738607bcbabfd0d1aef6af5"
+      "fingerprint": "8baf2c2da4327d86fe12993432310f11542c3771e287671737b63f68ce1ced4a"
     },
     {
       "id": "troubleshooting",
@@ -605,7 +605,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "75708608d1a62e69cb29bb02fbcc31718f2b266e13b5b51fd3266b37019cd7cc"
+      "fingerprint": "50b40706167c96533dac3664b4e0e7eccbb545b1286cd09f1b171bb57971114c"
     },
     {
       "id": "meta-maintenance",

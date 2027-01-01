@@ -64,10 +64,13 @@ export function IssueWorktreeCard({
         </p>
       ) : (
         <>
-          <p className="text-muted-foreground">
+          <p
+            className={plan === 'held' ? 'text-status-warn' : 'text-muted-foreground'}
+            data-testid="issue-worktree-status"
+          >
             {plan === 'held'
-              ? 'No worktree — the run will be held'
-              : `No worktree — the run will use the active checkout${activeBranch ? ` (${activeBranch})` : ''}`}
+              ? 'No worktree — run held'
+              : `No worktree — using active checkout${activeBranch ? ` (${activeBranch})` : ''}`}
           </p>
           {hasActions ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -81,14 +84,12 @@ export function IssueWorktreeCard({
                   data-testid="issue-worktree-create-now"
                 >
                   {creating ? <LoaderCircleIcon className="size-3.5 animate-spin" /> : null}
-                  Create now
+                  Create worktree
                 </Button>
               ) : null}
               {canHook ? (
                 <div className="flex items-center gap-1.5">
-                  <span className="whitespace-nowrap text-muted-foreground">
-                    Auto-create on entering
-                  </span>
+                  <span className="whitespace-nowrap text-muted-foreground">Auto-create on</span>
                   <Select
                     items={[
                       { value: NO_STATUS, label: 'Off' },

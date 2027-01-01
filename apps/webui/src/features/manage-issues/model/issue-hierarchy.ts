@@ -63,6 +63,115 @@ export function filterToEpic(issues: IssueRecord[], rootId: string): IssueRecord
   return issues.filter((issue) => ids.has(issue.id));
 }
 
+export interface IssueTreeRow {
+  issue: IssueRecord;
+  depth: number;
+  hasChildren: boolean;
+  isLast: boolean;
+  /** For each ancestor depth, whether its connector line continues past this row. */
+  ancestorLines: readonly boolean[];
+  descendantCount: number;
+}
+
+function assignDescendantCounts(rows: IssueTreeRow[]): void {
+  for (let start = 0; start < rows.length; start += 1) {
+    const row = rows[start];
+    if (row === undefined) {
+      continue;
+    }
+    let end = start + 1;
+    while (end < rows.length && (rows[end]?.depth ?? 0) > row.depth) {
+      end += 1;
+    }
+    row.descendantCount = end - start - 1;
+  }
+}
+
+export function buildIssueTree(issues: readonly IssueRecord[]): IssueTreeRow[] {
+  const byId = new Map(issues.map((issue) => [issue.id, issue]));
+  const children = new Map<string, IssueRecord[]>();
+  const roots: IssueRecord[] = [];
+  for (const issue of issues) {
+    const parentId = issue.parentIssueId;
+    if (parentId === null || parentId === issue.id || !byId.has(parentId)) {
+      roots.push(issue);
+      continue;
+    }
+    const bucket = children.get(parentId);
+    if (bucket === undefined) {
+      children.set(parentId, [issue]);
+    } else {
+      bucket.push(issue);
+    }
+  }
+  const rows: IssueTreeRow[] = [];
+  const walked = new Set<string>();
+  const visit = (
+    issue: IssueRecord,
+    depth: number,
+    isLast: boolean,
+    ancestorLines: readonly boolean[],
+  ): void => {
+    if (walked.has(issue.id)) {
+      return;
+    }
+    walked.add(issue.id);
+    const kids = children.get(issue.id) ?? [];
+    rows.push({
+      issue,
+      depth,
+      hasChildren: kids.length > 0,
+      isLast,
+      ancestorLines,
+      descendantCount: 0,
+    });
+    const childAncestorLines = depth === 0 ? [] : [...ancestorLines, !isLast];
+    for (let index = 0; index < kids.length; index += 1) {
+      const kid = kids[index];
+      if (kid !== undefined) {
+        visit(kid, depth + 1, index === kids.length - 1, childAncestorLines);
+      }
+    }
+  };
+  for (let index = 0; index < roots.length; index += 1) {
+    const root = roots[index];
+    if (root !== undefined) {
+      visit(root, 0, index === roots.length - 1, []);
+    }
+  }
+  for (const issue of issues) {
+    if (!walked.has(issue.id)) {
+      visit(issue, 0, true, []);
+    }
+  }
+  assignDescendantCounts(rows);
+  return rows;
+}
+
+export function visibleIssueTreeRows(
+  rows: readonly IssueTreeRow[],
+  collapsed: ReadonlySet<string>,
+): IssueTreeRow[] {
+  if (collapsed.size === 0) {
+    return [...rows];
+  }
+  const visible: IssueTreeRow[] = [];
+  const collapsedDepths: number[] = [];
+  for (const row of rows) {
+    while (collapsedDepths.length > 0 && collapsedDepths[collapsedDepths.length - 1] >= row.depth) {
+      collapsedDepths.pop();
+    }
+    if (collapsedDepths.length > 0) {
+      continue;
+    }
+    visible.push(row);
+    if (row.hasChildren && collapsed.has(row.issue.id)) {
+      collapsedDepths.push(row.depth);
+    }
+  }
+  return visible;
+}
+
 export function childTypeFor(parent: IssueType): IssueType {
   switch (parent) {
     case 'initiative':

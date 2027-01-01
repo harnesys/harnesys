@@ -1,5 +1,5 @@
 import type { EscalationIssuePreview } from '@harnesys/contracts';
-import { TriangleAlertIcon } from 'lucide-react';
+import { ChevronRightIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ActorAvatar } from '@/entities/actor';
@@ -16,6 +16,7 @@ import { formatDateTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
 import { SettingsErrorBanner, SettingsWarnBanner } from '@/shared/ui/settings-kit';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { useIssueEscalationPreview } from '../model/use-issue-escalation';
@@ -65,9 +66,17 @@ export function IssueEscalationBanner({
     );
   }
 
+  const data = preview.data ?? null;
+  const showReassign =
+    canEscalate &&
+    data !== null &&
+    data.step === null &&
+    data.options.includes('reassign') &&
+    onReassign !== undefined;
+
   return (
     <section
-      className="flex flex-col gap-3 rounded-lg border border-status-warn/40 bg-status-warn/5 px-3 py-3"
+      className="flex flex-col gap-2 rounded-lg border border-status-warn/40 bg-status-warn/5 px-3 py-3"
       data-testid="issue-escalation-banner"
     >
       <header className="flex items-center gap-2">
@@ -75,10 +84,22 @@ export function IssueEscalationBanner({
           <TriangleAlertIcon className="size-3.5" />
         </span>
         <span className="min-w-0 flex-1 truncate font-medium text-sm">Escalation</span>
-        {canEscalate && preview.data?.event ? (
-          <RowChip tone="neutral">{escalationEventLabel(preview.data.event)}</RowChip>
+        {canEscalate && data?.event ? (
+          <RowChip tone="neutral">{escalationEventLabel(data.event)}</RowChip>
         ) : null}
-        {canEscalate ? (
+        {showReassign ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="bg-background"
+            data-testid="issue-escalation-reassign"
+            onClick={onReassign}
+          >
+            Reassign
+          </Button>
+        ) : null}
+        {canEscalate && !showReassign ? (
           <Button
             type="button"
             variant="outline"
@@ -93,14 +114,13 @@ export function IssueEscalationBanner({
       </header>
       {canEscalate ? (
         <BannerContent
-          data={preview.data ?? null}
+          data={data}
           isPending={preview.isPending}
           error={preview.isError ? preview.error : null}
           onRetry={() => void preview.refetch()}
           orgId={orgId}
           canEscalate={canEscalate}
           onPreview={openDialog}
-          onReassign={onReassign}
         />
       ) : (
         <p className="text-[11px] text-muted-foreground leading-snug">
@@ -134,7 +154,6 @@ function BannerContent({
   orgId,
   canEscalate,
   onPreview,
-  onReassign,
 }: {
   data: EscalationIssuePreview | null;
   isPending: boolean;
@@ -143,11 +162,10 @@ function BannerContent({
   orgId: string;
   canEscalate: boolean;
   onPreview: () => void;
-  onReassign?: () => void;
 }) {
   const timeZone = useOrgTimeZone();
   if (isPending) {
-    return <Skeleton className="h-14 rounded-md" />;
+    return <Skeleton className="h-10 rounded-md" />;
   }
   if (error) {
     return (
@@ -163,26 +181,50 @@ function BannerContent({
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline gap-1.5">
-        <span className="font-medium text-xs">
-          {data.policy ? data.policy.name : 'No applicable policy'}
-        </span>
-        {data.anchorAt ? (
-          <span className="text-[11px] text-muted-foreground">
-            anchor {relativeTimeText(data.anchorAt)}
-          </span>
-        ) : null}
-      </div>
       {data.step ? (
         <NextStepCard data={data} timeZone={timeZone} />
       ) : (
-        <NoStepNotice
-          data={data}
-          orgId={orgId}
-          canEscalate={canEscalate}
-          onPreview={onPreview}
-          onReassign={onReassign}
-        />
+        <p className="text-status-warn text-xs" data-testid="issue-escalation-status">
+          {data.event === null ? 'No escalation applies right now' : 'No pending escalation step'}
+        </p>
+      )}
+      {data.step && !data.anchorAt ? (
+        <p className="text-[11px] text-muted-foreground">
+          Policy · {data.policy ? data.policy.name : 'No applicable policy'}
+        </p>
+      ) : (
+        <Collapsible className="group/policy">
+          <CollapsibleTrigger
+            className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            data-testid="issue-escalation-policy-trigger"
+          >
+            <ChevronRightIcon
+              className="size-3 shrink-0 transition-transform group-data-[open]/policy:rotate-90"
+              aria-hidden="true"
+            />
+            <span className="shrink-0">Policy details</span>
+            <span className="truncate">
+              · {data.policy ? data.policy.name : 'No applicable policy'}
+            </span>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-1.5 flex flex-col gap-2">
+              {data.anchorAt ? (
+                <p className="text-[11px] text-muted-foreground">
+                  anchor {relativeTimeText(data.anchorAt)}
+                </p>
+              ) : null}
+              {data.step ? null : (
+                <NoStepNotice
+                  data={data}
+                  orgId={orgId}
+                  canEscalate={canEscalate}
+                  onPreview={onPreview}
+                />
+              )}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </div>
   );
@@ -247,13 +289,11 @@ function NoStepNotice({
   orgId,
   canEscalate,
   onPreview,
-  onReassign,
 }: {
   data: EscalationIssuePreview;
   orgId: string;
   canEscalate: boolean;
   onPreview: () => void;
-  onReassign?: () => void;
 }) {
   return (
     <SettingsWarnBanner
@@ -265,18 +305,6 @@ function NoStepNotice({
         <p className="mt-1">Reassign the issue or wait for new activity to re-arm escalation.</p>
       ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {onReassign && data.options.includes('reassign') ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="bg-background"
-            data-testid="issue-escalation-reassign"
-            onClick={onReassign}
-          >
-            Reassign
-          </Button>
-        ) : null}
         {canEscalate ? (
           <Button type="button" variant="ghost" size="xs" onClick={onPreview}>
             Preview escalation

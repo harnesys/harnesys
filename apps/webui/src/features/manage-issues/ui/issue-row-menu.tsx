@@ -1,5 +1,13 @@
 import type { IssueRecord } from '@harnesys/studio-shared';
-import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, MoreHorizontalIcon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  CheckIcon,
+  EllipsisIcon,
+  FlagIcon,
+  Trash2Icon,
+} from 'lucide-react';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -17,38 +25,49 @@ import { archiveIssue, deleteIssue, setIssuePriority } from '../model/issues';
 
 export function IssueRowMenu({ issue, orgId }: { issue: IssueRecord; orgId: string }) {
   const archived = issue.archivedAt !== null;
+  const currentPriority = priorityMeta(issue.priority);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
+            type="button"
             variant="ghost"
             size="icon-xs"
-            className="text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground/70 hover:text-foreground"
+            aria-label="Issue actions"
+            title="Issue actions"
           />
         }
         onClick={(event) => event.stopPropagation()}
       >
-        <MoreHorizontalIcon className="size-4" />
-        <span className="sr-only">Issue actions</span>
+        <EllipsisIcon className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="text-xs">Priority</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
+          <DropdownMenuSubTrigger>
+            <FlagIcon className="text-muted-foreground" />
+            <span className="flex-1">Priority</span>
+            <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+              <span className={cn('size-1.5 rounded-full', currentPriority.dot)} />
+              {currentPriority.label}
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-40">
             {ISSUE_PRIORITY_OPTIONS.map((value) => {
               const meta = priorityMeta(value);
+              const active = issue.priority === value;
               return (
                 <DropdownMenuItem
                   key={value}
-                  className="flex items-center gap-2 text-xs"
+                  className="gap-2"
                   onClick={() => {
                     void setIssuePriority(orgId, issue.id, value);
                   }}
                 >
                   {meta.icon}
                   <span className="flex-1">{meta.label}</span>
-                  {issue.priority === value ? <CheckIcon className="size-3 text-primary" /> : null}
+                  {active ? <CheckIcon className="size-3.5 text-primary" /> : null}
                 </DropdownMenuItem>
               );
             })}
@@ -56,21 +75,16 @@ export function IssueRowMenu({ issue, orgId }: { issue: IssueRecord; orgId: stri
         </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="flex items-center gap-2 text-xs"
           onClick={() => {
             void archiveIssue(orgId, issue.id, !archived);
           }}
         >
-          {archived ? (
-            <ArchiveRestoreIcon className="size-3.5" />
-          ) : (
-            <ArchiveIcon className="size-3.5" />
-          )}
-          {archived ? 'Restore' : 'Archive'}
+          {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          {archived ? 'Restore issue' : 'Archive issue'}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          className="text-xs"
           onClick={() => {
             void confirmDeleteIssue(issue).then((confirmed) => {
               if (confirmed) {
@@ -79,7 +93,8 @@ export function IssueRowMenu({ issue, orgId }: { issue: IssueRecord; orgId: stri
             });
           }}
         >
-          Delete
+          <Trash2Icon />
+          Delete issue
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChartGanttIcon, KanbanIcon, ListIcon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -10,6 +9,7 @@ import { orgActorsQuery } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
@@ -29,8 +29,10 @@ import { BoardFlowDiagram } from './board-flow-page';
 import { boardHeaderActions } from './board-header-actions';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
+import { BoardSearchInput } from './board-search';
 import { BoardSearchFilterActions } from './board-search-actions';
 import { openBoardSettingsDialog } from './board-settings-dialog';
+import { BoardViewTabs, boardViewSegment } from './board-view-options';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
 
@@ -58,6 +60,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   const actors = actorsQuery.data?.items ?? [];
   const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
   const settings = useBoardViewSettings(boardId);
+  const isMobile = useIsMobile();
   const setViewMode = (mode: IssueViewMode) =>
     useIssueViewStore.getState().patch(boardId, { mode });
   const [epicId, setEpicId] = useState<string | null>(null);
@@ -104,6 +107,41 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
       type: childTypeFor('epic'),
     });
   };
+  const allMenu = boardHeaderActions({
+    statuses,
+    epics,
+    selectedEpic,
+    filters: settings.filters,
+    hiddenStatuses: settings.hiddenStatuses,
+    epicRailOpen: settings.epicRail.open,
+    sortField: settings.sort.field,
+    onClearEpic: () => setEpicId(null),
+    onToggleEpics: () =>
+      useIssueViewStore.getState().patch(boardId, {
+        epicRail: { ...settings.epicRail, open: !settings.epicRail.open },
+      }),
+    onExportJson: () => exportBoardIssuesJson(board, boardIssues),
+    onOpenFilters: () => setFiltersOpen(true),
+    onToggleColumn: (key) =>
+      useIssueViewStore.getState().patch(boardId, {
+        hiddenStatuses: settings.hiddenStatuses.includes(key)
+          ? settings.hiddenStatuses.filter((item) => item !== key)
+          : [...settings.hiddenStatuses, key],
+      }),
+    onSort: (field) => useIssueViewStore.getState().setSort(boardId, field),
+    onOpenSettings: () => {
+      void openBoardSettingsDialog(orgId, boardId).then((result) => {
+        if (result !== 'removed') {
+          return;
+        }
+        useIdeStore.getState().closeByEntity(orgId, 'board', boardId);
+        openDesk();
+      });
+    },
+  });
+  const menu = isMobile
+    ? allMenu
+    : allMenu.filter((item) => item.id !== 'new-issue' && item.id !== 'filters');
   const filterCount = activeFilterCount(settings.filters);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-board">
@@ -122,130 +160,61 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           ) : undefined
         }
         subtitle={subtitle || undefined}
+        segments={isMobile ? [boardViewSegment(settings.mode, setViewMode)] : undefined}
         actions={
-          <BoardSearchFilterActions
-            searchValue={searchQuery}
-            onSearchChange={setSearchQuery}
-            searchClassName="w-44"
-            filterCount={filterCount}
-            filterContent={
+          isMobile ? undefined : (
+            <>
+              <BoardViewTabs value={settings.mode} onChange={setViewMode} />
+              <BoardSearchFilterActions
+                leadingDivider
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchClassName="w-44 lg:w-56"
+                filterCount={filterCount}
+                filterContent={
+                  <BoardFilterPanel
+                    orgId={orgId}
+                    filters={settings.filters}
+                    statuses={statuses}
+                    onPatch={(patch) => useIssueViewStore.getState().setFilters(boardId, patch)}
+                  />
+                }
+              />
+            </>
+          )
+        }
+        menu={menu}
+      />
+      {isMobile ? (
+        <div className="px-3 pb-2">
+          <BoardSearchInput value={searchQuery} onChange={setSearchQuery} className="w-full" />
+        </div>
+      ) : null}
+      {isMobile ? (
+        <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <SheetContent
+            side="bottom"
+            showCloseButton={false}
+            className="max-h-[80vh] gap-0 rounded-t-xl p-0"
+            data-testid="board-filters-sheet"
+          >
+            <SheetHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-3">
+              <SheetTitle className="text-sm">Filters</SheetTitle>
+              <Button type="button" variant="ghost" size="xs" onClick={() => setFiltersOpen(false)}>
+                Done
+              </Button>
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
               <BoardFilterPanel
                 orgId={orgId}
                 filters={settings.filters}
                 statuses={statuses}
                 onPatch={(patch) => useIssueViewStore.getState().setFilters(boardId, patch)}
               />
-            }
-          />
-        }
-        segments={[
-          {
-            id: 'board-view',
-            ariaLabel: 'Board view',
-            value: settings.mode,
-            onChange: (value) => {
-              if (
-                value === 'kanban' ||
-                value === 'list' ||
-                value === 'diagram' ||
-                value === 'flow' ||
-                value === 'roadmap'
-              ) {
-                setViewMode(value);
-              }
-            },
-            options: [
-              {
-                value: 'kanban',
-                label: 'Board',
-                iconOnly: true,
-                title: 'Board',
-                icon: <KanbanIcon className="size-4" />,
-                testId: 'issue-view-kanban',
-              },
-              {
-                value: 'list',
-                label: 'List',
-                iconOnly: true,
-                title: 'List',
-                icon: <ListIcon className="size-4" />,
-                testId: 'issue-view-list',
-              },
-              {
-                value: 'flow',
-                label: 'Automation flow',
-                iconOnly: true,
-                title: 'Automation flow — columns, settle edges, rules and warnings',
-                icon: <WorkflowIcon className="size-4" />,
-                testId: 'issue-view-flow',
-              },
-              {
-                value: 'roadmap',
-                label: 'Roadmap',
-                iconOnly: true,
-                title: 'Roadmap — schedule, duration and deadlines',
-                icon: <ChartGanttIcon className="size-4" />,
-                testId: 'issue-view-roadmap',
-              },
-            ],
-          },
-        ]}
-        menu={boardHeaderActions({
-          statuses,
-          epics,
-          selectedEpic,
-          filters: settings.filters,
-          hiddenStatuses: settings.hiddenStatuses,
-          epicRailOpen: settings.epicRail.open,
-          sortField: settings.sort.field,
-          onClearEpic: () => setEpicId(null),
-          onToggleEpics: () =>
-            useIssueViewStore.getState().patch(boardId, {
-              epicRail: { ...settings.epicRail, open: !settings.epicRail.open },
-            }),
-          onExportJson: () => exportBoardIssuesJson(board, boardIssues),
-          onOpenFilters: () => setFiltersOpen(true),
-          onToggleColumn: (key) =>
-            useIssueViewStore.getState().patch(boardId, {
-              hiddenStatuses: settings.hiddenStatuses.includes(key)
-                ? settings.hiddenStatuses.filter((item) => item !== key)
-                : [...settings.hiddenStatuses, key],
-            }),
-          onSort: (field) => useIssueViewStore.getState().setSort(boardId, field),
-          onOpenSettings: () => {
-            void openBoardSettingsDialog(orgId, boardId).then((result) => {
-              if (result !== 'removed') {
-                return;
-              }
-              useIdeStore.getState().closeByEntity(orgId, 'board', boardId);
-              openDesk();
-            });
-          },
-        })}
-      />
-      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <SheetContent
-          side="bottom"
-          showCloseButton={false}
-          className="max-h-[80vh] gap-0 rounded-t-xl p-0"
-          data-testid="board-filters-sheet"
-        >
-          <SheetHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-3">
-            <SheetTitle className="text-sm">Filters</SheetTitle>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setFiltersOpen(false)}>
-              Done
-            </Button>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
-            <BoardFilterPanel
-              orgId={orgId}
-              filters={settings.filters}
-              statuses={statuses}
-              onPatch={(patch) => useIssueViewStore.getState().setFilters(boardId, patch)}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
+            </div>
+          </SheetContent>
+        </Sheet>
+      ) : null}
       {settings.mode === 'kanban' ? (
         <BoardKanban
           boardId={boardId}

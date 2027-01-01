@@ -179,7 +179,7 @@ describe('pickCheckoutSibling', () => {
 describe('notification texts', () => {
   test('blocked text carries the branch and the escape hatches', () => {
     expect(blockedWorktreeNotificationText('feature/x')).toBe(
-      'issue needs a worktree for branch feature/x — create it on the issue (Create now / auto on status)',
+      'issue needs a worktree for branch feature/x — create it on the issue (Create worktree / auto on status)',
     );
   });
 

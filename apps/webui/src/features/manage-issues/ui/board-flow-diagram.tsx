@@ -324,16 +324,14 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
             <Panel position="top-left">
               <BoardFlowAddColumn onCreate={(draft) => createColumn(draft)} />
             </Panel>
-            <Panel position="top-right">
-              <BoardFlowToolbar
-                refreshing={props.refreshing}
-                onReload={props.onReload}
-                onResetLayout={resetLayout}
-                onFitView={() => void instance?.fitView({ padding: 0.2, duration: 350 })}
-                onTogglePanel={isMobile ? () => setPanelOpen(true) : undefined}
-              />
-            </Panel>
           </ReactFlow>
+          <BoardFlowToolbar
+            refreshing={props.refreshing}
+            onReload={props.onReload}
+            onResetLayout={resetLayout}
+            onFitView={() => void instance?.fitView({ padding: 0.2, duration: 350 })}
+            onTogglePanel={isMobile ? () => setPanelOpen(true) : undefined}
+          />
         </div>
       </div>
       {isMobile ? (

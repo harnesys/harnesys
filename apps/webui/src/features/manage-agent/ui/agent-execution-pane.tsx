@@ -1,18 +1,26 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: execution settings pane keeps profile, engine and workspace controls together
 import type { Source, WorkspaceRef } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CloudIcon,
+  FolderGit2Icon,
+  FolderIcon,
+  FolderSearchIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import type { Agent } from '@/entities/agent';
 import { executionProfilesQuery, LOCAL_EXECUTION_PROFILE_ID } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { listSources } from '@/shared/api/sources';
-import { Button } from '@/shared/ui/button';
 import { Field, FieldError, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
-import { FolderBrowser } from '@/widgets/folder-browser';
+import { SubfolderInput } from '@/shared/ui/subfolder-input';
+import { FolderBrowserDialog } from '@/widgets/folder-browser';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import type { AgentToolsDraft } from '../model/agent-tools-payload';
 import type { PackAssignmentMap } from '../model/draft-overrides';
@@ -20,11 +28,6 @@ import { AgentHarnessFields } from './agent-harness-fields';
 import { AgentSandboxPolicyField } from './agent-sandbox-policy-field';
 
 type AgentFieldsForm = UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
-
-const CUSTOM_DIRECTORY_VALUE = '__custom__';
-const THREAD_MODE_VALUE = '__thread__';
-const SOURCE_PREFIX = 'source:';
-const FOLDER_PREFIX = 'folder:';
 
 interface AgentExecutionPaneProps {
   form: AgentFieldsForm;
@@ -37,6 +40,7 @@ interface SourceRootOption {
   sourceId: string;
   name: string;
   path: string | null;
+  source: Source;
 }
 
 type SourceWithPath = Source & { path?: string | null };
@@ -70,6 +74,7 @@ export function AgentExecutionPane({
     sourceId: source.id,
     name: source.name,
     path: sourcePathOf(source),
+    source,
   }));
 
   return (
@@ -224,46 +229,42 @@ function DefaultWorkspaceField({
   orgId: string;
   sourceOptions: SourceRootOption[];
 }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
-  const [customPath, setCustomPath] = useState('');
+  const [customInitialPath, setCustomInitialPath] = useState('');
   const [subpathDraft, setSubpathDraft] = useState<string | null>(null);
+  const [sourceBrowseOpen, setSourceBrowseOpen] = useState(false);
   const workspaceRef = useWatch({ control: form.control, name: 'defaultWorkspaceRef' }) ?? null;
-  const workspaceValue = workspaceValueOf(workspaceRef);
   const subpathValue = subpathDraft ?? subpathOf(workspaceRef);
   const workspaceDetail = workspaceDetailOf(workspaceRef, sourceOptions);
-  const items = workspaceItems(workspaceRef, sourceOptions);
   const subpathInvalid = subpathValue.trim().startsWith('/');
+  const selectedSource =
+    workspaceRef && isSubpathRef(workspaceRef)
+      ? (sourceOptions.find((item) => item.sourceId === workspaceRef.sourceId) ?? null)
+      : null;
+  const sourceRoot = selectedSource?.path ?? null;
   const saveWorkspace = (ref: WorkspaceRef) => {
     setSubpathDraft(null);
     form.setValue('defaultWorkspaceRef', ref, { shouldDirty: true });
   };
-  const selectWorkspace = (value: string | null) => {
-    if (value === null) {
-      return;
-    }
-    if (value === CUSTOM_DIRECTORY_VALUE) {
-      setCustomPath('');
-      setCustomOpen(true);
-      return;
-    }
-    setCustomOpen(false);
-    if (value === THREAD_MODE_VALUE) {
-      saveWorkspace({ kind: 'thread' });
-      return;
-    }
-    if (value.startsWith(SOURCE_PREFIX)) {
-      saveWorkspace({ kind: 'source', sourceId: value.slice(SOURCE_PREFIX.length) });
-      return;
-    }
-    if (value.startsWith(FOLDER_PREFIX)) {
-      saveWorkspace({ kind: 'folder', path: value.slice(FOLDER_PREFIX.length) });
-    }
+  const chooseWorkspace = (ref: WorkspaceRef) => {
+    setPickerOpen(false);
+    saveWorkspace(ref);
   };
-  const applySubpath = () => {
+  const openCustomPicker = () => {
+    setPickerOpen(false);
+    setCustomInitialPath(workspaceRef?.kind === 'folder' ? workspaceRef.path : '');
+    setCustomOpen(true);
+  };
+  const commitSubpath = () => {
     if (!workspaceRef || !isSubpathRef(workspaceRef)) {
       return;
     }
     const trimmed = subpathValue.trim();
+    if (trimmed === subpathOf(workspaceRef)) {
+      setSubpathDraft(null);
+      return;
+    }
     if (trimmed.startsWith('/')) {
       return;
     }
@@ -271,89 +272,177 @@ function DefaultWorkspaceField({
       trimmed === '' ? withoutSubpath(workspaceRef) : { ...workspaceRef, subpath: trimmed },
     );
   };
+  let triggerLabel = 'Thread directory';
+  let triggerIcon: React.ReactNode = (
+    <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+  );
+  if (workspaceRef?.kind === 'folder') {
+    triggerLabel = workspaceRef.path;
+  } else if (workspaceRef && isSubpathRef(workspaceRef)) {
+    const option = selectedSource;
+    triggerLabel = option ? option.name : 'Unavailable';
+    triggerIcon = option ? (
+      sourceIconOf(option.source)
+    ) : (
+      <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
+    );
+  }
+  const isThreadMode =
+    !workspaceRef || workspaceRef.kind === 'inherit' || workspaceRef.kind === 'thread';
   return (
     <>
       <Field>
         <FieldLabel>Default workspace</FieldLabel>
-        <Select items={items} value={workspaceValue} onValueChange={selectWorkspace}>
-          <SelectTrigger data-testid="agent-default-workspace">
-            <SelectValue placeholder="Thread directory (default)" />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {workspaceRef && isSubpathRef(workspaceRef) ? (
-          <div className="flex items-center gap-1.5">
-            <Input
-              className="h-7 font-mono text-xs"
-              placeholder="subfolder (optional)"
-              aria-label="Default workspace subfolder"
-              aria-invalid={subpathInvalid || undefined}
-              value={subpathValue}
-              onChange={(event) => setSubpathDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  applySubpath();
-                }
-              }}
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={subpathInvalid}
-              onClick={applySubpath}
+        <div className="flex items-center gap-1.5">
+          <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+            <PopoverTrigger
+              className="flex h-7 min-w-0 flex-1 select-none items-center justify-between gap-1.5 whitespace-nowrap rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
+              aria-label="Default workspace"
+              data-testid="agent-default-workspace"
             >
-              Apply
-            </Button>
-          </div>
-        ) : null}
+              {triggerIcon}
+              <span className="min-w-0 flex-1 truncate text-left">{triggerLabel}</span>
+              <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="w-[min(24rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-2"
+            >
+              <div className="flex max-h-80 flex-col overflow-y-auto">
+                <WorkspaceOptionRow
+                  icon={<FolderIcon className="size-4" />}
+                  label="Thread directory"
+                  detail="New threads start in a private thread directory"
+                  selected={isThreadMode}
+                  onClick={() => chooseWorkspace({ kind: 'thread' })}
+                />
+                {sourceOptions.length > 0 ? (
+                  <div className="mt-1 px-2 py-1 font-mono text-[10px] text-muted-foreground uppercase tracking-wide">
+                    Sources
+                  </div>
+                ) : null}
+                {sourceOptions.map((option) => (
+                  <WorkspaceOptionRow
+                    key={option.sourceId}
+                    icon={sourceIconOf(option.source)}
+                    label={option.name}
+                    detail={option.path ?? option.sourceId}
+                    selected={selectedSource?.sourceId === option.sourceId}
+                    onClick={() => chooseWorkspace({ kind: 'source', sourceId: option.sourceId })}
+                  />
+                ))}
+                {workspaceRef?.kind === 'folder' ? (
+                  <WorkspaceOptionRow
+                    icon={<FolderIcon className="size-4" />}
+                    label={workspaceRef.path.split('/').filter(Boolean).pop() ?? workspaceRef.path}
+                    detail={workspaceRef.path}
+                    selected
+                    onClick={() => setPickerOpen(false)}
+                  />
+                ) : null}
+                <div className="mt-1 border-t pt-1">
+                  <WorkspaceOptionRow
+                    icon={<FolderSearchIcon className="size-4" />}
+                    label="Custom path..."
+                    detail="Browse folders on this host"
+                    selected={false}
+                    onClick={openCustomPicker}
+                  />
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+          {workspaceRef && isSubpathRef(workspaceRef) ? (
+            <SubfolderInput
+              value={subpathValue}
+              invalid={subpathInvalid}
+              disabled={false}
+              ariaLabel="Default workspace subfolder"
+              onChange={setSubpathDraft}
+              onBlur={commitSubpath}
+              onBrowse={() => setSourceBrowseOpen(true)}
+              browseDisabled={sourceRoot === null}
+            />
+          ) : null}
+        </div>
         {subpathInvalid ? <FieldError>Subfolder must not start with a slash</FieldError> : null}
         <WorkspaceHint detail={workspaceDetail} />
       </Field>
+      {sourceBrowseOpen && selectedSource?.path ? (
+        <FolderBrowserDialog
+          orgId={orgId}
+          nodeLabel={selectedSource.name}
+          initialPath={selectedSource.path}
+          rootPath={selectedSource.path}
+          onResolve={(path) => {
+            setSourceBrowseOpen(false);
+            if (path === undefined || !workspaceRef || !isSubpathRef(workspaceRef)) {
+              return;
+            }
+            if (path === selectedSource.path) {
+              saveWorkspace(withoutSubpath(workspaceRef));
+            } else if (path.startsWith(`${selectedSource.path}/`)) {
+              saveWorkspace({
+                ...workspaceRef,
+                subpath: path.slice((selectedSource.path ?? '').length + 1),
+              });
+            }
+          }}
+        />
+      ) : null}
       {customOpen ? (
-        <Popover open onOpenChange={(open) => (open ? undefined : setCustomOpen(false))}>
-          <PopoverTrigger className="hidden" aria-hidden />
-          <PopoverContent align="start" className="w-96 p-2">
-            <div className="flex flex-col gap-2">
-              <FolderBrowser orgId={orgId || undefined} autoFocus onChange={setCustomPath} />
-              <div className="flex items-center justify-end gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setCustomOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!customPath.trim().startsWith('/')}
-                  data-testid="agent-default-workspace-select"
-                  onClick={() => {
-                    const trimmed = customPath.trim();
-                    if (!trimmed.startsWith('/')) {
-                      return;
-                    }
-                    saveWorkspace({ kind: 'folder', path: trimmed });
-                    setCustomOpen(false);
-                  }}
-                >
-                  Select
-                </Button>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+        <FolderBrowserDialog
+          orgId={orgId}
+          nodeLabel="host"
+          initialPath={customInitialPath || undefined}
+          onResolve={(path) => {
+            setCustomOpen(false);
+            if (path !== undefined) {
+              saveWorkspace({ kind: 'folder', path });
+            }
+          }}
+        />
       ) : null}
     </>
+  );
+}
+
+function sourceIconOf(source: Source): React.ReactNode {
+  if (source.vcs != null) {
+    return <FolderGit2Icon className="size-4 text-muted-foreground" />;
+  }
+  if (source.distribution.kind !== 'host-bound') {
+    return <CloudIcon className="size-4 text-muted-foreground" />;
+  }
+  return <FolderIcon className="size-4 text-muted-foreground" />;
+}
+
+function WorkspaceOptionRow({
+  icon,
+  label,
+  detail,
+  selected,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  detail: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+      onClick={onClick}
+    >
+      <span className="shrink-0 text-muted-foreground">{icon}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate">{label}</span>
+        <span className="truncate font-mono text-muted-foreground text-xs">{detail}</span>
+      </span>
+      {selected ? <CheckIcon className="ml-auto size-4 shrink-0" /> : null}
+    </button>
   );
 }
 
@@ -376,47 +465,6 @@ function WorkspaceHint({ detail }: { detail: string | null }) {
       New threads for this agent start in their private thread directory.
     </p>
   );
-}
-
-function workspaceValueOf(ref: WorkspaceRef | null): string {
-  if (!ref || ref.kind === 'inherit' || ref.kind === 'thread') {
-    return THREAD_MODE_VALUE;
-  }
-  if (ref.kind === 'folder') {
-    return `${FOLDER_PREFIX}${ref.path}`;
-  }
-  return `${SOURCE_PREFIX}${ref.sourceId}`;
-}
-
-function sourceOptionLabel(option: SourceRootOption): string {
-  return option.path ? `${option.name} · ${option.path}` : option.name;
-}
-
-function workspaceItems(ref: WorkspaceRef | null, roots: SourceRootOption[]) {
-  const items = [
-    { value: THREAD_MODE_VALUE, label: 'Thread directory' },
-    ...roots.map((option) => ({
-      value: `${SOURCE_PREFIX}${option.sourceId}`,
-      label: sourceOptionLabel(option),
-    })),
-  ];
-  if (
-    ref?.kind === 'folder' &&
-    !items.some((item) => item.value === `${FOLDER_PREFIX}${ref.path}`)
-  ) {
-    items.push({ value: `${FOLDER_PREFIX}${ref.path}`, label: ref.path });
-  }
-  if (
-    (ref?.kind === 'source' || ref?.kind === 'worktree') &&
-    !items.some((item) => item.value === `${SOURCE_PREFIX}${ref.sourceId}`)
-  ) {
-    items.push({
-      value: `${SOURCE_PREFIX}${ref.sourceId}`,
-      label: 'Unavailable',
-    });
-  }
-  items.push({ value: CUSTOM_DIRECTORY_VALUE, label: 'Custom path...' });
-  return items;
 }
 
 function workspaceDetailOf(ref: WorkspaceRef | null, roots: SourceRootOption[]): string | null {

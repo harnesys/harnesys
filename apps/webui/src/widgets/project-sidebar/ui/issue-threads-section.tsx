@@ -257,7 +257,7 @@ export function IssueThreadsSection({
       expanded={expanded}
       onToggle={toggleExpanded}
       icon={<MessageSquareIcon />}
-      label="Issue threads"
+      label="Threads"
       count={shownThreads.length > 0 ? shownThreads.length : undefined}
       unread={hasUnread && !expanded}
       toggleTestId="issue-threads-toggle"

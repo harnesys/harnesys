@@ -19,7 +19,7 @@ Opening a board shows a header with view segments:
 | **Automation flow** | The flow canvas and side panel for columns, settle edges, rules, scripts, workflows, warnings, and a dry run on a card. |
 | **Roadmap** | Scheduled cards placed by start and due dates. |
 
-Header actions include **Export JSON**, **Filter**, **Columns** (hide/show columns), **Sort**, and **Board settings**; the header search icon expands into **Search issues**. Epic filtering shows a rail of parent issues of type `epic`. The board settings dialog holds board identity, owning unit, board concurrent runs, shared labels, archiving, deletion, export, board presets, and a shortcut to **Open Automation flow**.
+Header actions include **Export JSON**, **Filter**, **Columns** (hide/show columns), **Sort**, and **Board settings**; the header search icon expands into **Search issues**. On desktop, the board view tabs, search, and **Filter** appear as icon buttons in the header toolbar and **Filter** opens a popover; on mobile all actions and view modes stay in the header menu and **Filter** opens a bottom sheet. Epic filtering shows a rail of parent issues of type `epic`. The board settings dialog holds board identity, owning unit, board concurrent runs, shared labels, archiving, deletion, export, board presets, and a shortcut to **Open Automation flow**.
 
 ## Cards
 

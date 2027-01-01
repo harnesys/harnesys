@@ -6,7 +6,7 @@ import type {
 } from '@harnesys/contracts';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { GitBranchIcon } from 'lucide-react';
+import { ChevronRightIcon, GitBranchIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { AgentRecordAvatar } from '@/entities/agent';
@@ -160,38 +160,59 @@ export function IssueVcsPanel({
       />
       {locationNote ? <p className="text-[11px] text-muted-foreground">{locationNote}</p> : null}
 
-      <div className="space-y-1.5 rounded-md border px-3 py-2 text-xs">
-        <Row label="Assignee" value={issue.assignee?.displayName ?? 'Unassigned'} />
-        <Row label="Executor" value={executor?.name ?? '—'} mark={executor} />
-        <Row
-          label="Profile"
-          value={`${profileName}${
-            detail.launchPreview.profileSource ? ` · ${detail.launchPreview.profileSource}` : ''
-          }`}
-        />
-        {detail.execution ? (
-          <Row
-            label="Run"
-            value={`${detail.execution.state}${detail.execution.runId ? ` · ${detail.execution.runId.slice(0, 8)}` : ''}`}
-          />
-        ) : null}
-        <WorktreeSummary worktree={detail.worktree} />
-        <PlacementSummary placement={detail.placement} capacityReason={capacityReason} />
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="text-muted-foreground">Executor</span>
+            {executor ? <AgentRecordAvatar agent={executor} /> : null}
+            <span className="truncate font-medium text-foreground">{executor?.name ?? '—'}</span>
+          </span>
+          <span className="text-muted-foreground" aria-hidden>
+            ·
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="text-muted-foreground">Assignee</span>
+            <span className="truncate font-medium text-foreground">
+              {issue.assignee?.displayName ?? 'Unassigned'}
+            </span>
+          </span>
+        </div>
+        {capacityReason !== null ? <CapacityWaitNote reason={capacityReason} /> : null}
+        <Collapsible className="group/run-details">
+          <CollapsibleTrigger className="flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
+            <ChevronRightIcon
+              className="size-3 shrink-0 transition-transform group-data-[open]/run-details:rotate-90"
+              aria-hidden="true"
+            />
+            Run details
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-1.5 space-y-1.5 rounded-md border px-3 py-2 text-xs">
+              <Row
+                label="Profile"
+                value={`${profileName}${
+                  detail.launchPreview.profileSource
+                    ? ` · ${detail.launchPreview.profileSource}`
+                    : ''
+                }`}
+              />
+              {detail.execution ? (
+                <Row
+                  label="Run"
+                  value={`${detail.execution.state}${detail.execution.runId ? ` · ${detail.execution.runId.slice(0, 8)}` : ''}`}
+                />
+              ) : null}
+              <WorktreeSummary worktree={detail.worktree} />
+              <PlacementSummary placement={detail.placement} />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     </section>
   );
 }
 
-function PlacementSummary({
-  placement,
-  capacityReason,
-}: {
-  placement: IssuePlacementDiagnosis | null;
-  capacityReason: string | null;
-}) {
-  if (capacityReason !== null) {
-    return <CapacityWaitNote reason={capacityReason} />;
-  }
+function PlacementSummary({ placement }: { placement: IssuePlacementDiagnosis | null }) {
   if (placement !== null) {
     return <PlacementBlock placement={placement} />;
   }
@@ -210,12 +231,11 @@ function CapacityWaitNote({ reason }: { reason: string }) {
   );
 }
 
-function Row({ label, value, mark }: { label: string; value: string; mark?: Agent | null }) {
+function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <span className="text-muted-foreground">{label}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-right font-medium text-foreground">
-        {mark ? <AgentRecordAvatar agent={mark} /> : null}
         <span className="truncate">{value}</span>
       </span>
     </div>
@@ -224,7 +244,7 @@ function Row({ label, value, mark }: { label: string; value: string; mark?: Agen
 
 function WorktreeSummary({ worktree }: { worktree: RepositoryWorktree | null }) {
   if (!worktree) {
-    return <p className="text-muted-foreground">No worktree yet</p>;
+    return null;
   }
   return (
     <div className="space-y-0.5">

@@ -13,7 +13,7 @@ An agent's working root is resolved at the start of each run from layers, highes
 - **Custom path** — an absolute folder on the local host (outside the protected organization data directories). The server fills `hostId` with the local machine id if omitted.
 - **Unsupported for agent defaults** — `inherit` is rejected with "agent default workspace cannot inherit a parent layer", and `worktree` with "agent default workspace cannot be a worktree". Worktrees belong to a specific thread or issue execution.
 
-The UI note in the Sources section says: "All agents can work in the org workspace." The **Default workspace** selector shows **Thread directory**, sources (`name · path`), the current custom folder if any, and **Custom path...** which opens a folder browser. A subfolder field appears for source-backed workspaces; a subfolder must not start with `/` (`Subfolder must not start with a slash`).
+The UI note in the Sources section says: "All agents can work in the org workspace." The **Default workspace** selector shows **Thread directory**, sources with their paths, the current custom folder if any, and **Custom path...** which opens a folder browser. A subfolder field appears next to the selector for source-backed workspaces and saves on Enter or blur; a subfolder must not start with `/` (`Subfolder must not start with a slash`).
 
 Workspace validation on save enforces: source exists (`workspace source not found`), subpath is a safe relative path, folder is absolute, and folders inside protected roots are refused.
 
