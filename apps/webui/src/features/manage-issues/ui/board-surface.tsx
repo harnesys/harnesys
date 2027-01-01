@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChartGanttIcon, KanbanIcon, ListIcon, NetworkIcon, WorkflowIcon } from 'lucide-react';
+import { ChartGanttIcon, KanbanIcon, ListIcon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/sheet'
 import { toast } from '@/shared/ui/toast';
 import { resolveBoardIcon } from '../model/board-icons';
 import { exportBoardIssuesJson } from '../model/export-issues-json';
-import { applyIssueFilters, sortIssues } from '../model/issue-filters';
+import { activeFilterCount, applyIssueFilters, sortIssues } from '../model/issue-filters';
 import type { EpicOption } from '../model/issue-hierarchy';
 import { childTypeFor, epicOptions, filterToEpic } from '../model/issue-hierarchy';
 import { issueMatchesSearch } from '../model/issue-search';
@@ -29,7 +29,7 @@ import { BoardFlowDiagram } from './board-flow-page';
 import { boardHeaderActions } from './board-header-actions';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
-import { BoardSearchInput } from './board-search';
+import { BoardSearchFilterActions } from './board-search-actions';
 import { openBoardSettingsDialog } from './board-settings-dialog';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
@@ -104,6 +104,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
       type: childTypeFor('epic'),
     });
   };
+  const filterCount = activeFilterCount(settings.filters);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-board">
       <PageHeader
@@ -122,7 +123,20 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
         }
         subtitle={subtitle || undefined}
         actions={
-          <BoardSearchInput value={searchQuery} onChange={setSearchQuery} className="w-44" />
+          <BoardSearchFilterActions
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchClassName="w-44"
+            filterCount={filterCount}
+            filterContent={
+              <BoardFilterPanel
+                orgId={orgId}
+                filters={settings.filters}
+                statuses={statuses}
+                onPatch={(patch) => useIssueViewStore.getState().setFilters(boardId, patch)}
+              />
+            }
+          />
         }
         segments={[
           {
@@ -158,14 +172,6 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                 testId: 'issue-view-list',
               },
               {
-                value: 'diagram',
-                label: 'Dependency graph',
-                iconOnly: true,
-                title: 'Dependency graph — cards, blockers and relations',
-                icon: <NetworkIcon className="size-4" />,
-                testId: 'issue-view-diagram',
-              },
-              {
                 value: 'flow',
                 label: 'Automation flow',
                 iconOnly: true,
@@ -185,7 +191,6 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           },
         ]}
         menu={boardHeaderActions({
-          archived,
           statuses,
           epics,
           selectedEpic,
@@ -198,17 +203,6 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
             useIssueViewStore.getState().patch(boardId, {
               epicRail: { ...settings.epicRail, open: !settings.epicRail.open },
             }),
-          onCreateIssue: () => {
-            if (!entryStatus) {
-              reportMissingEntryStatus(boardId);
-              return;
-            }
-            void startCreateIssue(orgId, {
-              boardId,
-              statusKey: entryStatus.key,
-              ...(epicId === null ? {} : { parentIssueId: epicId, type: childTypeFor('epic') }),
-            });
-          },
           onExportJson: () => exportBoardIssuesJson(board, boardIssues),
           onOpenFilters: () => setFiltersOpen(true),
           onToggleColumn: (key) =>

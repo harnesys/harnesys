@@ -16,11 +16,10 @@ Opening a board shows a header with view segments:
 | --- | --- |
 | **Board** | Columns as a kanban; drag cards between columns, quick-create in non-closed columns, per-column rule footer. |
 | **List** | Cards sorted and filtered as rows. |
-| **Dependency graph** | Cards and `blocks`/`relates`/`duplicate` links as a graph, with an event-rules and watchdogs side panel; clicking a card opens **Reason**, **Next**, **Attempts**, **Last run**, **Script steps**, **Workflows**, **Route**, and **Watchdog**. |
 | **Automation flow** | The flow canvas and side panel for columns, settle edges, rules, scripts, workflows, warnings, and a dry run on a card. |
 | **Roadmap** | Scheduled cards placed by start and due dates. |
 
-Header actions include **New issue**, **Export JSON**, **Filter**, **Columns** (hide/show columns), **Sort**, and **Board settings**. Epic filtering shows a rail of parent issues of type `epic`. The board settings dialog holds board identity, owning unit, board concurrent runs, shared labels, archiving, deletion, export, board presets, and a shortcut to **Open Automation flow**.
+Header actions include **Export JSON**, **Filter**, **Columns** (hide/show columns), **Sort**, and **Board settings**; the header search icon expands into **Search issues**. Epic filtering shows a rail of parent issues of type `epic`. The board settings dialog holds board identity, owning unit, board concurrent runs, shared labels, archiving, deletion, export, board presets, and a shortcut to **Open Automation flow**.
 
 ## Cards
 

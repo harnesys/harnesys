@@ -6,7 +6,6 @@ import {
   DownloadIcon,
   FilterIcon,
   LayersIcon,
-  PlusIcon,
   XIcon,
 } from 'lucide-react';
 import type { PageHeaderAction } from '@/shared/ui/page-header';
@@ -25,7 +24,6 @@ const SORT_FIELDS: readonly (readonly [IssueSortField, string])[] = [
 ];
 
 export interface BoardHeaderActionsInput {
-  archived: boolean;
   statuses: BoardStatus[];
   epics: EpicOption[];
   selectedEpic: EpicOption | undefined;
@@ -35,7 +33,6 @@ export interface BoardHeaderActionsInput {
   sortField: IssueSortField;
   onClearEpic: () => void;
   onToggleEpics: () => void;
-  onCreateIssue: () => void;
   onExportJson: () => void;
   onOpenFilters: () => void;
   onToggleColumn: (key: string) => void;
@@ -44,7 +41,6 @@ export interface BoardHeaderActionsInput {
 }
 
 export function boardHeaderActions({
-  archived,
   statuses,
   epics,
   selectedEpic,
@@ -54,7 +50,6 @@ export function boardHeaderActions({
   sortField,
   onClearEpic,
   onToggleEpics,
-  onCreateIssue,
   onExportJson,
   onOpenFilters,
   onToggleColumn,
@@ -81,17 +76,6 @@ export function boardHeaderActions({
       section: 'primary',
       variant: 'outline',
       onClick: onToggleEpics,
-    });
-  }
-  if (!archived) {
-    items.push({
-      id: 'new-issue',
-      label: 'New issue',
-      icon: <PlusIcon className="size-3.5" />,
-      testId: 'issue-create-open',
-      section: 'primary',
-      variant: 'default',
-      onClick: onCreateIssue,
     });
   }
   const filterCount = activeFilterCount(filters);

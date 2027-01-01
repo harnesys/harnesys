@@ -8,7 +8,7 @@ description: "Creating and editing issue cards: fields, labels, assignments, att
 
 ## Creating issues
 
-In the WebUI, **New issue** on a board header or the plus button in a non-closed column opens a draft issue in the issue drawer. The draft starts with the title "New issue", the board's entry column (or the clicked column), priority **Medium** (`3`), type `task`, empty labels, and no source. Edit the title, Markdown description, status, assignee, type, priority, start date, due date, labels, and source/branch, then click **Create Issue** (or press the save shortcut). The same drawer edits existing issues and saves with **Save Changes**.
+In the WebUI, the plus button in a non-closed column opens a draft issue in the issue drawer. The draft starts with the title "New issue", the board's entry column (or the clicked column), priority **Medium** (`3`), type `task`, empty labels, and no source. Edit the title, Markdown description, status, assignee, type, priority, start date, due date, labels, and source/branch, then click **Create Issue** (or press the save shortcut). The same drawer edits existing issues and saves with **Save Changes**.
 
 The REST endpoint `POST /api/orgs/:orgId/issues` and the `issue_create` tool accept:
 
