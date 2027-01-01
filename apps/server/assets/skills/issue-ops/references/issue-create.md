@@ -1,9 +1,9 @@
 # issue creation reference
 
-> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> New work uses the unified action tools (`issue`, `issue_write`, `issue_edit`, `issue_dispatch`, `issue_links`, `issue_board`, `issue_board_rules`) in [tools.md](tools.md); the legacy
 > tool names in this file remain supported aliases with the same results.
 
-Field-level contract for `issue` action `create` (legacy `issue_create`): single and batch creates, JSON fields, defaults, firing and
+Field-level contract for `issue_write` action `create` (legacy `issue_create`): single and batch creates, JSON fields, defaults, firing and
 validation. Board rules, dispatch and worktree lifecycle live in
 [dispatch-lifecycle.md](dispatch-lifecycle.md) and
 [board-rules-verdicts.md](board-rules-verdicts.md); the tool catalog is in [tools.md](tools.md).

@@ -11,19 +11,15 @@ const ISSUE_MUTATION_TOOLS = new Set([
   'issue_attachment_add',
 ]);
 const ISSUE_HANDOFF_TOOLS = new Set(['issue_nudge', 'issue_redispatch', 'issue_escalate']);
-const UNIFIED_ISSUE_MUTATION_ACTIONS = new Set([
-  'comment',
-  'verdict',
-  'move',
-  'update',
-  'assign',
-  'archive',
-  'unarchive',
-  'dependency_add',
-  'dependency_remove',
-  'attachment_add',
-]);
-const UNIFIED_ISSUE_HANDOFF_ACTIONS = new Set(['nudge', 'redispatch', 'escalate']);
+const UNIFIED_MUTATION_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  issue: new Set(['comment', 'verdict']),
+  issue_edit: new Set(['update', 'move', 'archive', 'unarchive']),
+  issue_dispatch: new Set(['assign']),
+  issue_links: new Set(['dependency_add', 'dependency_remove', 'attachment_add']),
+};
+const UNIFIED_HANDOFF_ACTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  issue_dispatch: new Set(['nudge', 'redispatch', 'escalate']),
+};
 const TOOL_BATCH_KEYS = ['comments', 'moves', 'updates', 'links', 'attachments'];
 
 export function hasIssueHandoff(
@@ -43,27 +39,42 @@ function isIssueMutationTool(event: SessionEvent, issueId: string): boolean {
   if (!isRecord(event.input)) {
     return false;
   }
-  const unifiedAction = unifiedIssueAction(event);
+  const action = unifiedToolAction(event);
   const isMutation =
     ISSUE_MUTATION_TOOLS.has(event.name) ||
-    (unifiedAction !== undefined && UNIFIED_ISSUE_MUTATION_ACTIONS.has(unifiedAction));
+    (action !== undefined && UNIFIED_MUTATION_ACTIONS[event.name]?.has(action) === true);
   if (!isMutation) {
     return false;
   }
   if (isErrorOutput(event.output)) {
     return false;
   }
-  if ((event.name === 'issue_move' || unifiedAction === 'move') && event.input.preview === true) {
+  if (isMovePreview(event.name, action, event.input)) {
     return false;
   }
   return toolTargetsIssue(event.input, issueId);
 }
 
-function unifiedIssueAction(event: SessionEvent): string | undefined {
-  if (event.type !== 'tool' || event.name !== 'issue' || !isRecord(event.input)) {
+function isMovePreview(
+  toolName: string,
+  action: string | undefined,
+  input: Record<string, unknown>,
+): boolean {
+  if (input.preview !== true) {
+    return false;
+  }
+  return toolName === 'issue_move' || (toolName === 'issue_edit' && action === 'move');
+}
+
+function unifiedToolAction(event: SessionEvent): string | undefined {
+  if (event.type !== 'tool' || !isRecord(event.input)) {
     return undefined;
   }
-  return typeof event.input.action === 'string' ? event.input.action : undefined;
+  const actions = UNIFIED_MUTATION_ACTIONS[event.name] ?? UNIFIED_HANDOFF_ACTIONS[event.name];
+  if (actions === undefined || typeof event.input.action !== 'string') {
+    return undefined;
+  }
+  return event.input.action;
 }
 
 function isErrorOutput(output: unknown): boolean {
@@ -90,14 +101,16 @@ function isIssueHandoffTool(event: SessionEvent, issueId: string, startedAt: str
   if (event.type !== 'tool' || event.phase !== 'completed' || !isRecord(event.input)) {
     return false;
   }
-  const unifiedAction = unifiedIssueAction(event);
-  if (!ISSUE_HANDOFF_TOOLS.has(event.name) && !isUnifiedHandoffAction(unifiedAction)) {
+  const action = unifiedToolAction(event);
+  const unifiedHandoff =
+    action !== undefined && UNIFIED_HANDOFF_ACTIONS[event.name]?.has(action) === true;
+  if (!ISSUE_HANDOFF_TOOLS.has(event.name) && !unifiedHandoff) {
     return false;
   }
   if (!toolTargetsIssue(event.input, issueId)) {
     return false;
   }
-  const kind = handoffKindOf(event.name, unifiedAction);
+  const kind = handoffKindOf(event.name, action);
   switch (kind) {
     case 'nudge':
       return nudgeFired(event.output, issueId);
@@ -110,21 +123,18 @@ function isIssueHandoffTool(event: SessionEvent, issueId: string, startedAt: str
   }
 }
 
-function isUnifiedHandoffAction(action: string | undefined): boolean {
-  return action !== undefined && UNIFIED_ISSUE_HANDOFF_ACTIONS.has(action);
-}
-
 function handoffKindOf(
   eventName: string,
   unifiedAction: string | undefined,
 ): 'nudge' | 'redispatch' | 'escalate' | undefined {
-  if (eventName === 'issue_nudge' || unifiedAction === 'nudge') {
+  const action = eventName === 'issue_dispatch' ? unifiedAction : undefined;
+  if (eventName === 'issue_nudge' || action === 'nudge') {
     return 'nudge';
   }
-  if (eventName === 'issue_redispatch' || unifiedAction === 'redispatch') {
+  if (eventName === 'issue_redispatch' || action === 'redispatch') {
     return 'redispatch';
   }
-  if (eventName === 'issue_escalate' || unifiedAction === 'escalate') {
+  if (eventName === 'issue_escalate' || action === 'escalate') {
     return 'escalate';
   }
   return undefined;

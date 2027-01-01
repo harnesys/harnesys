@@ -21,12 +21,37 @@ const metaTools = [
   {
     name: 'issue',
     description:
-      'Manage issues through one action-based tool: get, list, create, update, move, assign, escalate, archive, unarchive, nudge, redispatch, comment, verdict, dependency_add, dependency_remove and attachment_add. The standalone issue_* tools remain available but are deprecated.',
+      'Read and report on issues by action: get, list, comment, verdict. The standalone issue_get/issue_list/issue_comment/issue_verdict tools remain available but are deprecated.',
+  },
+  {
+    name: 'issue_write',
+    description:
+      'Create issues by action: create (single or issues batch). The standalone issue_create tool remains available but is deprecated.',
+  },
+  {
+    name: 'issue_edit',
+    description:
+      'Edit, move or archive issues by action: update, move, archive, unarchive. The standalone issue_update/issue_move/issue_archive tools remain available but are deprecated.',
+  },
+  {
+    name: 'issue_dispatch',
+    description:
+      'Assign, escalate or re-fire issue dispatch by action: assign, escalate, nudge, redispatch. The standalone issue_assign/issue_escalate/issue_nudge/issue_redispatch tools remain available but are deprecated.',
+  },
+  {
+    name: 'issue_links',
+    description:
+      'Manage issue dependencies and attachments by action: dependency_add, dependency_remove, attachment_add. The standalone issue_dependency/issue_attachment_add tools remain available but are deprecated.',
   },
   {
     name: 'issue_board',
     description:
-      'Manage boards, columns, rules, watchdogs, labels and sources through one action-based tool: list, source_list, create, update, archive, delete, unit_set, status_add, status_update, status_remove, status_reorder, rule_save, rule_delete, flow_get, watchdog_set, label_list, label_create and label_delete. The standalone board*, label, source_list and issue_board_list tools remain available but are deprecated.',
+      'Read and manage boards, columns, labels and sources by action: list, source_list, flow_get, label_list, create, update, archive, delete, unit_set, status_add, status_update, status_remove, status_reorder, label_create, label_delete. The standalone board/board_status/board_flow_get/issue_board_list/source_list/label tools remain available but are deprecated.',
+  },
+  {
+    name: 'issue_board_rules',
+    description:
+      'Manage board automation rules and the board watchdog by action: rule_save, rule_delete, watchdog_set. The standalone board_rule_save/board_rule_delete/board_watchdog_set tools remain available but are deprecated.',
   },
   {
     name: 'issue_board_list',
@@ -147,7 +172,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue (unified by action: get/list/create/update/move/assign/escalate/archive/unarchive/nudge/redispatch/comment/verdict/dependency_add/dependency_remove/attachment_add) / issue_board (unified by action: list/source_list/create/update/archive/delete/unit_set/status_add/status_update/status_remove/status_reorder/rule_save/rule_delete/flow_get/watchdog_set/label_list/label_create/label_delete) / legacy board*, issue_*, label and source_list tools (deprecated)',
+    'Issue boards: issue (get/list/comment/verdict) / issue_write (create) / issue_edit (update/move/archive/unarchive) / issue_dispatch (assign/escalate/nudge/redispatch) / issue_links (dependency_add/dependency_remove/attachment_add) / issue_board (list/source_list/flow_get/label_list/create/update/archive/delete/unit_set/status_add/status_update/status_remove/status_reorder/label_create/label_delete) / issue_board_rules (rule_save/rule_delete/watchdog_set) / legacy board*, issue_*, label and source_list tools (deprecated)',
   icon: 'issues',
   meta: {
     tools: metaTools.map(markLegacyIssueToolMetaDeprecated),
@@ -169,7 +194,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
         ...createUnifiedIssueTools(legacyTools),
       ],
       instructions:
-        'Manage issue work through two action-based tools: issue (card operations: get, list, create, update, move, assign, escalate, archive, unarchive, nudge, redispatch, comment, verdict, dependency_add, dependency_remove, attachment_add) and issue_board (boards, columns, rules, flow, watchdogs, labels, sources). Legacy board*, issue_*, label and source_list tools remain supported but are deprecated; prefer the unified tools. Load the issue-ops skill for board work — planning, dispatch, board rules, edges, verdicts, escalation and workflow recipes — and follow it; each issue tool description states its own contract. Prefer batch inputs for bulk board edits. Never park a run on a wait signal for a dispatched issue: end the turn and subscribe to platform:issues:execution-settled for that issue instead.',
+        'Manage issue work through action-based tools: issue (get, list, comment, verdict), issue_write (create), issue_edit (update, move, archive, unarchive), issue_dispatch (assign, escalate, nudge, redispatch), issue_links (dependency_add, dependency_remove, attachment_add), issue_board (boards, columns, flow, labels, sources) and issue_board_rules (rules, watchdog). Legacy board*, issue_*, label and source_list tools remain supported but are deprecated; prefer the unified tools. Load the issue-ops skill for board work — planning, dispatch, board rules, edges, verdicts, escalation and workflow recipes — and follow it; each issue tool description states its own contract. Prefer batch inputs for bulk board edits. Never park a run on a wait signal for a dispatched issue: end the turn and subscribe to platform:issues:execution-settled for that issue instead.',
     };
   },
 });

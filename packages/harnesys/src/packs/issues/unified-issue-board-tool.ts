@@ -1,15 +1,6 @@
 import type { JsonSchema } from '../../domain/json-schema.ts';
-import { type SideEffect, type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
-import { runGuard } from './run-guard.ts';
-import {
-  assertKnownAction,
-  fieldsWithoutAction,
-  mergedProperties,
-  mustTool,
-  rejectUnsupportedFields,
-  requireFields,
-  stripDescriptions,
-} from './unified-tool-support.ts';
+import type { SideEffect, ToolDefinition } from '../../ports/tools.ts';
+import { createDelegatedActionTool, mergedProperties } from './unified-tool-support.ts';
 
 export const ISSUE_BOARD_TOOL_ACTIONS = [
   'list',
@@ -23,10 +14,7 @@ export const ISSUE_BOARD_TOOL_ACTIONS = [
   'status_update',
   'status_remove',
   'status_reorder',
-  'rule_save',
-  'rule_delete',
   'flow_get',
-  'watchdog_set',
   'label_list',
   'label_create',
   'label_delete',
@@ -38,10 +26,7 @@ const ISSUE_BOARD_LEGACY_TOOLS = [
   'source_list',
   'board',
   'board_status',
-  'board_rule_save',
-  'board_rule_delete',
   'board_flow_get',
-  'board_watchdog_set',
   'label',
 ] as const;
 
@@ -54,7 +39,6 @@ const ISSUE_BOARD_READ_ACTIONS: readonly IssueBoardToolAction[] = [
 const ISSUE_BOARD_DESTRUCTIVE_ACTIONS: readonly IssueBoardToolAction[] = [
   'delete',
   'status_remove',
-  'rule_delete',
   'label_delete',
 ];
 
@@ -106,22 +90,7 @@ const ISSUE_BOARD_ACTION_FIELDS: Record<IssueBoardToolAction, readonly string[]>
   ],
   status_remove: ['boardId', 'statusKey', 'confirm'],
   status_reorder: ['boardId', 'order'],
-  rule_save: [
-    'boardId',
-    'ruleId',
-    'name',
-    'trigger',
-    'conditions',
-    'guards',
-    'actions',
-    'position',
-    'enabled',
-    'preview',
-    'issueId',
-  ],
-  rule_delete: ['boardId', 'ruleId', 'confirm'],
   flow_get: ['boardId', 'include'],
-  watchdog_set: ['boardId', 'policyId', 'name', 'statuses', 'enabled', 'steps'],
   label_list: [],
   label_create: ['title', 'color', 'labels'],
   label_delete: ['labelId', 'labelIds', 'confirm'],
@@ -139,10 +108,7 @@ const ISSUE_BOARD_REQUIRED_FIELDS: Record<IssueBoardToolAction, readonly string[
   status_update: ['boardId'],
   status_remove: ['boardId'],
   status_reorder: ['boardId'],
-  rule_save: ['boardId'],
-  rule_delete: ['boardId', 'ruleId'],
   flow_get: ['boardId'],
-  watchdog_set: ['boardId', 'statuses', 'steps'],
   label_list: [],
   label_create: [],
   label_delete: [],
@@ -177,14 +143,8 @@ function issueBoardDelegatedCall(
       return { toolName: 'board_status', input: { ...fields, action: 'remove' } };
     case 'status_reorder':
       return { toolName: 'board_status', input: { ...fields, action: 'reorder' } };
-    case 'rule_save':
-      return { toolName: 'board_rule_save', input: fields };
-    case 'rule_delete':
-      return { toolName: 'board_rule_delete', input: fields };
     case 'flow_get':
       return { toolName: 'board_flow_get', input: fields };
-    case 'watchdog_set':
-      return { toolName: 'board_watchdog_set', input: fields };
     case 'label_list':
       return { toolName: 'label', input: { action: 'list' } };
     case 'label_create':
@@ -205,43 +165,31 @@ function issueBoardSideEffect(action: unknown): SideEffect {
 }
 
 function issueBoardInputSchema(tools: readonly ToolDefinition[]): JsonSchema {
-  return stripDescriptions({
+  return {
     type: 'object',
     properties: {
-      action: {
-        type: 'string',
-        enum: [...ISSUE_BOARD_TOOL_ACTIONS],
-      },
+      action: { type: 'string', enum: [...ISSUE_BOARD_TOOL_ACTIONS] },
       ...mergedProperties(tools, ISSUE_BOARD_LEGACY_TOOLS),
     },
     required: ['action'],
     additionalProperties: false,
-  }) as JsonSchema;
+  };
 }
 
 export function createIssueBoardUnifiedTool(tools: readonly ToolDefinition[]): ToolDefinition {
-  return tool('issue_board', {
-    group: 'issues',
-    sideEffect: 'destructive',
-    sideEffectFor: (input) =>
-      issueBoardSideEffect((input as Record<string, unknown> | undefined)?.action),
+  return createDelegatedActionTool(tools, {
+    name: 'issue_board',
     description:
-      'Manage issue boards, columns, rules, watchdogs, labels and sources by action. Load the issue-ops skill; references/tools.md maps fields, nested objects, enums and limits.\n' +
-      'list() source_list() create(name,template) update(boardId,fields) archive(boardId,archived?) delete(boardId,confirm) unit_set(boardId,departmentId)\n' +
-      'status_add(boardId,key,label,category?) status_update(boardId,statusKey,fields) status_remove(boardId,statusKey,confirm) status_reorder(boardId,order)\n' +
-      'rule_save(boardId,ruleId?,trigger?,actions?,preview?) rule_delete(boardId,ruleId,confirm) flow_get(boardId,include?) watchdog_set(boardId,statuses,steps,policyId?)\n' +
-      'label_list() label_create(title|labels,color?) label_delete(labelId|labelIds,confirm)\n' +
-      'Same operations/results as the standalone board*, board_status, board_rule_*, board_flow_get, board_watchdog_set, issue_board_list, source_list and label tools (deprecated, kept for compatibility).',
+      'Read and manage boards, columns, labels and sources by action. Load the issue-ops skill; references/tools.md maps fields and limits.\n' +
+      'list() source_list() flow_get(boardId,include?) label_list() create(name,template) update(boardId,fields) archive(boardId,archived?) delete(boardId,confirm) unit_set(boardId,departmentId)\n' +
+      'status_add(boardId,key,label,category?) status_update(boardId,statusKey,fields) status_remove(boardId,statusKey,confirm) status_reorder(boardId,order) label_create(title|labels,color?) label_delete(labelId|labelIds,confirm)\n' +
+      'Same results as standalone board/board_status/board_flow_get/issue_board_list/source_list/label tools (deprecated). For rules and watchdogs use issue_board_rules.',
     input: issueBoardInputSchema(tools),
-    execute: (raw: unknown, ctx: ToolContext) =>
-      runGuard(async () => {
-        const input = (raw ?? {}) as Record<string, unknown>;
-        assertKnownAction(input.action, ISSUE_BOARD_TOOL_ACTIONS);
-        const action = input.action;
-        rejectUnsupportedFields('issue_board', action, input, ISSUE_BOARD_ACTION_FIELDS[action]);
-        requireFields('issue_board', action, input, ISSUE_BOARD_REQUIRED_FIELDS[action]);
-        const call = issueBoardDelegatedCall(action, fieldsWithoutAction(input));
-        return await mustTool(tools, call.toolName).execute(call.input, ctx);
-      }),
+    actions: ISSUE_BOARD_TOOL_ACTIONS,
+    fields: ISSUE_BOARD_ACTION_FIELDS,
+    required: ISSUE_BOARD_REQUIRED_FIELDS,
+    sideEffect: 'destructive',
+    sideEffectFor: (action) => issueBoardSideEffect(action),
+    delegate: (action, fields) => issueBoardDelegatedCall(action as IssueBoardToolAction, fields),
   });
 }

@@ -1,5 +1,6 @@
 import type { JsonSchema } from '../../domain/json-schema.ts';
-import type { ToolDefinition } from '../../ports/tools.ts';
+import { type SideEffect, type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
+import { runGuard } from './run-guard.ts';
 
 export function mustTool(tools: readonly ToolDefinition[], name: string): ToolDefinition {
   const found = tools.find((entry) => entry.name === name);
@@ -14,6 +15,10 @@ export function propertiesOf(
   name: string,
 ): Record<string, JsonSchema> {
   return (mustTool(tools, name).input.properties ?? {}) as Record<string, JsonSchema>;
+}
+
+export function fieldNames(tools: readonly ToolDefinition[], name: string): string[] {
+  return Object.keys(propertiesOf(tools, name)).filter((key) => key !== 'action');
 }
 
 export function requiredFields(tools: readonly ToolDefinition[], name: string): string[] {
@@ -101,4 +106,48 @@ export function assertKnownAction<T extends string>(
 export function fieldsWithoutAction(input: Record<string, unknown>): Record<string, unknown> {
   const { action: _action, ...fields } = input;
   return fields;
+}
+
+export interface DelegatedActionToolSpec {
+  name: string;
+  description: string;
+  input: JsonSchema;
+  actions: readonly string[];
+  fields: Record<string, readonly string[]>;
+  required: Record<string, readonly string[]>;
+  sideEffect: SideEffect;
+  sideEffectFor: (action: unknown, input: Record<string, unknown>) => SideEffect;
+  delegate: (
+    action: string,
+    fields: Record<string, unknown>,
+  ) => { toolName: string; input: Record<string, unknown> };
+}
+
+export function createDelegatedActionTool(
+  tools: readonly ToolDefinition[],
+  spec: DelegatedActionToolSpec,
+): ToolDefinition {
+  const actions = spec.actions;
+  const fields = spec.fields;
+  const required = spec.required;
+  return tool(spec.name, {
+    group: 'issues',
+    sideEffect: spec.sideEffect,
+    sideEffectFor: (input) => {
+      const record = (input ?? {}) as Record<string, unknown>;
+      return spec.sideEffectFor(record.action, record);
+    },
+    description: spec.description,
+    input: stripDescriptions(spec.input) as JsonSchema,
+    execute: (raw: unknown, ctx: ToolContext) =>
+      runGuard(async () => {
+        const input = (raw ?? {}) as Record<string, unknown>;
+        assertKnownAction(input.action, actions);
+        const action = input.action;
+        rejectUnsupportedFields(spec.name, action, input, fields[action] ?? []);
+        requireFields(spec.name, action, input, required[action] ?? []);
+        const call = spec.delegate(action, fieldsWithoutAction(input));
+        return await mustTool(tools, call.toolName).execute(call.input, ctx);
+      }),
+  });
 }

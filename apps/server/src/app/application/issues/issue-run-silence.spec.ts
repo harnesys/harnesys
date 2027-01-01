@@ -206,7 +206,7 @@ describe('hasIssueHandoff', () => {
     expect(hasIssueHandoff(preview, ISSUE, STARTED_AT)).toBe(false);
   });
 
-  test('unified issue actions count as mutations and handoffs', () => {
+  test('unified issue tools count as mutations and handoffs', () => {
     const verdict = run([
       tool(
         'issue',
@@ -216,41 +216,61 @@ describe('hasIssueHandoff', () => {
     ]);
     const preview = run([
       tool(
-        'issue',
+        'issue_edit',
         { action: 'move', issueId: ISSUE, to: 'done', preview: true },
         { dispatch: 'fire' },
       ),
     ]);
     const move = run([
-      tool('issue', { action: 'move', issueId: ISSUE, to: 'done' }, { id: ISSUE }),
+      tool('issue_edit', { action: 'move', issueId: ISSUE, to: 'done' }, { id: ISSUE }),
+    ]);
+    const assign = run([
+      tool(
+        'issue_dispatch',
+        { action: 'assign', issueId: ISSUE, target: { kind: 'actor', actorId: 'a-1' } },
+        { issue: { id: ISSUE }, dispatch: { kind: 'agent' } },
+      ),
     ]);
     const firedNudge = run([
       tool(
-        'issue',
+        'issue_dispatch',
         { action: 'nudge', issueId: ISSUE },
         { issue: { id: ISSUE }, outcome: 'fired', retryAt: null, message: null },
       ),
     ]);
     const waitingNudge = run([
       tool(
-        'issue',
+        'issue_dispatch',
         { action: 'nudge', issueId: ISSUE },
         { issue: { id: ISSUE }, outcome: 'waiting', retryAt: null, message: 'active' },
       ),
     ]);
     const firedEscalation = run([
       tool(
-        'issue',
+        'issue_dispatch',
         { action: 'escalate', issueId: ISSUE, fire: true, confirm: true },
         { fired: true, preview: { issueId: ISSUE }, event: { id: 'event-1' } },
       ),
     ]);
+    const linked = run([
+      tool(
+        'issue_links',
+        { action: 'dependency_add', issueId: ISSUE, dependsOnIssueId: 'issue-2' },
+        { ok: true },
+      ),
+    ]);
+    const created = run([
+      tool('issue_write', { action: 'create', boardId: 'b-1', title: 'T' }, { id: 'issue-2' }),
+    ]);
     expect(hasIssueHandoff(verdict, ISSUE, STARTED_AT)).toBe(true);
     expect(hasIssueHandoff(preview, ISSUE, STARTED_AT)).toBe(false);
     expect(hasIssueHandoff(move, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(assign, ISSUE, STARTED_AT)).toBe(true);
     expect(hasIssueHandoff(firedNudge, ISSUE, STARTED_AT)).toBe(true);
     expect(hasIssueHandoff(waitingNudge, ISSUE, STARTED_AT)).toBe(false);
     expect(hasIssueHandoff(firedEscalation, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(linked, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(created, ISSUE, STARTED_AT)).toBe(false);
   });
 
   test('handoffs that target another issue do not suppress the notice', () => {

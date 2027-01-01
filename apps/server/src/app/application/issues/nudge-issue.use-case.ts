@@ -295,7 +295,7 @@ export class NudgeIssueUseCase {
   }
 
   private guardBlockedMessage(issue: IssueRecord): string {
-    return `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue action "redispatch" to force a run`;
+    return `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue_dispatch action "redispatch" to force a run`;
   }
 
   private blockedByGuard(issue: IssueRecord): boolean {

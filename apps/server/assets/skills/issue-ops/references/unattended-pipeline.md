@@ -1,6 +1,6 @@
 # Unattended pipelines from a business process
 
-> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> New work uses the unified action tools (`issue`, `issue_write`, `issue_edit`, `issue_dispatch`, `issue_links`, `issue_board`, `issue_board_rules`) in [tools.md](tools.md); the legacy
 > tool names in this file remain supported aliases with the same results.
 
 A process that runs without a person has five parts: stages that hand work on, a gate where a

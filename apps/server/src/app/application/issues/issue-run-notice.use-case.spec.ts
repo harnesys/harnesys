@@ -213,10 +213,10 @@ describe('IssueRunNoticeUseCase', () => {
     expect(h.comments.rows[0]?.body).toContain('the card is now in review');
     expect(h.comments.rows[0]?.body).toContain('no run is active there');
     expect(h.comments.rows[0]?.body).toContain('run cap');
-    expect(h.comments.rows[0]?.body).toContain('issue action "redispatch"');
+    expect(h.comments.rows[0]?.body).toContain('issue_dispatch action "redispatch"');
     expect(h.comments.rows[0]?.body).toContain('maxRunsPerStatus');
     expect(h.comments.rows[0]?.body).toContain('open blockers');
-    expect(h.comments.rows[0]?.body).toContain('issue action "nudge"');
+    expect(h.comments.rows[0]?.body).toContain('issue_dispatch action "nudge"');
   });
 
   test('a moved card with a dispatched run gets no notice', async () => {
@@ -265,14 +265,14 @@ describe('IssueRunNoticeUseCase', () => {
     const body = h.comments.rows[0]?.body ?? '';
     expect(body).toContain('failed in doing');
     expect(body).toContain('no enabled run_settled rule covers that outcome');
-    expect(body).toContain('issue_board action "rule_save"');
+    expect(body).toContain('issue_board_rules action "rule_save"');
     expect(body).toContain('missing-outcome');
     expect(body).toContain('dead-end');
     expect(body).toContain('missing-executor');
     expect(body).toContain('issue action "get" names the reason');
     expect(body).not.toContain('then reports missing-outcome');
     expect(body).not.toContain('manual');
-    expect(body).not.toContain('issue action "nudge"');
+    expect(body).not.toContain('issue_dispatch action "nudge"');
     expect(h.notifications.calls[0]?.title).toBe(
       'No settle rule for failed in doing: Fix dispatch',
     );
@@ -287,7 +287,7 @@ describe('IssueRunNoticeUseCase', () => {
     const body = h.comments.rows[0]?.body ?? '';
     expect(body).toContain('failed while the issue waited for hand-off');
     expect(body).toContain('a settle rule covers this outcome');
-    expect(body).toContain('issue action "nudge"');
+    expect(body).toContain('issue_dispatch action "nudge"');
     expect(body).not.toContain('moves cards by hand');
     expect(body).not.toContain('no enabled run_settled rule');
   });

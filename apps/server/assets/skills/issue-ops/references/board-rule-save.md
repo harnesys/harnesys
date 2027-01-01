@@ -1,9 +1,9 @@
 # Board rule save reference
 
-> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> New work uses the unified action tools (`issue`, `issue_write`, `issue_edit`, `issue_dispatch`, `issue_links`, `issue_board`, `issue_board_rules`) in [tools.md](tools.md); the legacy
 > tool names in this file remain supported aliases with the same results.
 
-Field-level contract for `issue_board` action `rule_save` and `rule_delete` (legacy `board_rule_save` / `board_rule_delete`). The edge model, verdict
+Field-level contract for `issue_board_rules` action `rule_save` and `rule_delete` (legacy `board_rule_save` / `board_rule_delete`). The edge model, verdict
 semantics, script/workflow behavior and business recipes live in
 [board-rules-verdicts.md](board-rules-verdicts.md); board-wide audit warnings live in
 [tools.md](tools.md).

@@ -6,54 +6,56 @@ import { type ToolDefinition, toolSideEffectFor } from '../../ports/tools.ts';
 import { issuesCapability } from './index.ts';
 import { ctx, mustTool, toolsOf } from './unified-tools.test-fixtures.ts';
 
+const UNIFIED_NAMES = [
+  'issue',
+  'issue_write',
+  'issue_edit',
+  'issue_dispatch',
+  'issue_links',
+  'issue_board',
+  'issue_board_rules',
+] as const;
+
+const EXPECTED_ACTIONS: Record<string, string[]> = {
+  issue: ['get', 'list', 'comment', 'verdict'],
+  issue_write: ['create'],
+  issue_edit: ['update', 'move', 'archive', 'unarchive'],
+  issue_dispatch: ['assign', 'escalate', 'nudge', 'redispatch'],
+  issue_links: ['dependency_add', 'dependency_remove', 'attachment_add'],
+  issue_board: [
+    'list',
+    'source_list',
+    'create',
+    'update',
+    'archive',
+    'delete',
+    'unit_set',
+    'status_add',
+    'status_update',
+    'status_remove',
+    'status_reorder',
+    'flow_get',
+    'label_list',
+    'label_create',
+    'label_delete',
+  ],
+  issue_board_rules: ['rule_save', 'rule_delete', 'watchdog_set'],
+};
+
 describe('unified issue tools', () => {
-  test('pack exposes issue and issue_board with a flat action schema and strips descriptions', () => {
+  test('exposes 7 flat action tools with stripped descriptions and bounded weight', () => {
     const tools = toolsOf();
-    const issue = mustTool(tools, 'issue');
-    const board = mustTool(tools, 'issue_board');
-    expect(issue.input.required).toEqual(['action']);
-    expect(issue.input.additionalProperties).toBe(false);
-    expect(issue.input.oneOf).toBeUndefined();
-    expect(board.input.required).toEqual(['action']);
-    expect(board.input.additionalProperties).toBe(false);
-    expect(toolActionNames(issue.input)).toEqual([
-      'get',
-      'list',
-      'create',
-      'update',
-      'move',
-      'assign',
-      'escalate',
-      'archive',
-      'unarchive',
-      'nudge',
-      'redispatch',
-      'comment',
-      'verdict',
-      'dependency_add',
-      'dependency_remove',
-      'attachment_add',
-    ]);
-    expect(toolActionNames(board.input)).toEqual([
-      'list',
-      'source_list',
-      'create',
-      'update',
-      'archive',
-      'delete',
-      'unit_set',
-      'status_add',
-      'status_update',
-      'status_remove',
-      'status_reorder',
-      'rule_save',
-      'rule_delete',
-      'flow_get',
-      'watchdog_set',
-      'label_list',
-      'label_create',
-      'label_delete',
-    ]);
+    for (const name of UNIFIED_NAMES) {
+      const tool = mustTool(tools, name);
+      expect(tool.input.required).toEqual(['action']);
+      expect(tool.input.additionalProperties).toBe(false);
+      expect(tool.input.oneOf).toBeUndefined();
+      expect(toolActionNames(tool.input)).toEqual(EXPECTED_ACTIONS[name] ?? []);
+      expect(tool.description).toContain('issue-ops skill');
+      expect(tool.description).toContain('references/tools.md');
+      const payload = JSON.stringify({ name, description: tool.description, input: tool.input });
+      expect(payload.length).toBeLessThanOrEqual(3200);
+    }
     const walk = (value: unknown): void => {
       if (Array.isArray(value)) {
         for (const item of value) {
@@ -69,31 +71,43 @@ describe('unified issue tools', () => {
         walk(entry);
       }
     };
-    walk(issue.input);
-    walk(board.input);
-    expect(issue.description).toContain('issue-ops skill');
-    expect(issue.description).toContain('references/tools.md');
-    expect(issue.description.length).toBeLessThan(1200);
-    expect(board.description).toContain('issue-ops skill');
-    expect(board.description).toContain('references/tools.md');
-    expect(board.description.length).toBeLessThan(1200);
+    for (const name of UNIFIED_NAMES) {
+      walk(mustTool(tools, name).input);
+    }
+  });
+
+  test('validates flat action inputs and rejects unknown fields', () => {
+    const tools = toolsOf();
+    const issue = mustTool(tools, 'issue');
+    const write = mustTool(tools, 'issue_write');
+    const edit = mustTool(tools, 'issue_edit');
+    const dispatch = mustTool(tools, 'issue_dispatch');
+    const links = mustTool(tools, 'issue_links');
+    const board = mustTool(tools, 'issue_board');
+    const rules = mustTool(tools, 'issue_board_rules');
     expect(validateToolInput(issue.input, { action: 'get', issueId: 'i-1' }).ok).toBe(true);
+    expect(validateToolInput(write.input, { action: 'create', boardId: 'b-1' }).ok).toBe(true);
+    expect(validateToolInput(edit.input, { action: 'move', issueId: 'i-1', to: 'done' }).ok).toBe(
+      true,
+    );
+    expect(validateToolInput(dispatch.input, { action: 'assign', issueId: 'i-1' }).ok).toBe(true);
     expect(
-      validateToolInput(issue.input, {
+      validateToolInput(links.input, {
         action: 'dependency_add',
         issueId: 'i-1',
         dependsOnIssueId: 'i-2',
         dependencyType: 'blocks',
       }).ok,
     ).toBe(true);
-    expect(validateToolInput(issue.input, { action: 'bogus' }).ok).toBe(false);
-    expect(validateToolInput(issue.input, { action: 'get', unknown: true }).ok).toBe(false);
     expect(validateToolInput(board.input, { action: 'list' }).ok).toBe(true);
-    expect(validateToolInput(board.input, { action: 'bogus' }).ok).toBe(false);
-    expect(validateToolInput(board.input, { action: 'list', unknown: true }).ok).toBe(false);
+    expect(validateToolInput(rules.input, { action: 'watchdog_set' }).ok).toBe(true);
+    for (const tool of [issue, write, edit, dispatch, links, board, rules]) {
+      expect(validateToolInput(tool.input, { action: 'bogus' }).ok).toBe(false);
+      expect(validateToolInput(tool.input, { action: 'get', unknown: true }).ok).toBe(false);
+    }
   });
 
-  test('legacy issue tools stay available and point at the unified tools', () => {
+  test('legacy issue tools stay available and point at the matching unified tool', () => {
     const tools = toolsOf();
     for (const legacy of [
       'issue_get',
@@ -122,10 +136,12 @@ describe('unified issue tools', () => {
     ]) {
       const tool = mustTool(tools, legacy);
       expect(tool.description).toContain('DEPRECATED');
-      expect(tool.description).toMatch(/use issue(_board)? action/);
+      expect(tool.description).toMatch(
+        /use (issue|issue_write|issue_edit|issue_dispatch|issue_links|issue_board|issue_board_rules) action/,
+      );
     }
     for (const meta of issuesCapability.meta.tools) {
-      if (meta.name === 'issue' || meta.name === 'issue_board') {
+      if ((UNIFIED_NAMES as readonly string[]).includes(meta.name)) {
         continue;
       }
       if (
@@ -139,35 +155,47 @@ describe('unified issue tools', () => {
     }
   });
 
-  test('read actions allow; writes ask; issue escalate preview is read', () => {
+  test('read actions allow; writes ask; destructive board actions ask', () => {
     const tools = toolsOf();
     const issue = mustTool(tools, 'issue');
+    const write = mustTool(tools, 'issue_write');
+    const edit = mustTool(tools, 'issue_edit');
+    const dispatch = mustTool(tools, 'issue_dispatch');
+    const links = mustTool(tools, 'issue_links');
     const board = mustTool(tools, 'issue_board');
+    const rules = mustTool(tools, 'issue_board_rules');
     expect(toolSideEffectFor(issue, { action: 'get' })).toBe('read');
     expect(toolSideEffectFor(issue, { action: 'list' })).toBe('read');
-    expect(toolSideEffectFor(issue, { action: 'escalate', issueId: 'i-1' })).toBe('read');
-    expect(toolSideEffectFor(issue, { action: 'escalate', issueId: 'i-1', confirm: true })).toBe(
+    expect(defaultGateForTool(issue, { action: 'get' })).toBe('allow');
+    expect(defaultGateForTool(issue, { action: 'verdict' })).toBe('ask');
+    expect(defaultGateForTool(write, { action: 'create' })).toBe('ask');
+    expect(defaultGateForTool(edit, { action: 'move' })).toBe('ask');
+    expect(toolSideEffectFor(dispatch, { action: 'escalate', issueId: 'i-1' })).toBe('read');
+    expect(toolSideEffectFor(dispatch, { action: 'escalate', issueId: 'i-1', confirm: true })).toBe(
       'write',
     );
-    expect(toolSideEffectFor(issue, { action: 'move' })).toBe('write');
-    expect(defaultGateForTool(issue, { action: 'get' })).toBe('allow');
-    expect(defaultGateForTool(issue, { action: 'escalate', issueId: 'i-1' })).toBe('allow');
-    expect(defaultGateForTool(issue, { action: 'move' })).toBe('ask');
-    expect(defaultGateForTool(issue, { action: 'verdict' })).toBe('ask');
+    expect(defaultGateForTool(dispatch, { action: 'escalate', issueId: 'i-1' })).toBe('allow');
+    expect(defaultGateForTool(dispatch, { action: 'assign' })).toBe('ask');
+    expect(defaultGateForTool(links, { action: 'dependency_add' })).toBe('ask');
     expect(toolSideEffectFor(board, { action: 'list' })).toBe('read');
     expect(toolSideEffectFor(board, { action: 'flow_get' })).toBe('read');
-    expect(toolSideEffectFor(board, { action: 'rule_save' })).toBe('write');
     expect(toolSideEffectFor(board, { action: 'delete' })).toBe('destructive');
     expect(defaultGateForTool(board, { action: 'list' })).toBe('allow');
-    expect(defaultGateForTool(board, { action: 'flow_get' })).toBe('allow');
-    expect(defaultGateForTool(board, { action: 'rule_save' })).toBe('ask');
+    expect(defaultGateForTool(board, { action: 'status_add' })).toBe('ask');
     expect(defaultGateForTool(board, { action: 'delete' })).toBe('ask');
+    expect(toolSideEffectFor(rules, { action: 'rule_save' })).toBe('write');
+    expect(toolSideEffectFor(rules, { action: 'rule_delete' })).toBe('destructive');
+    expect(defaultGateForTool(rules, { action: 'rule_save' })).toBe('ask');
+    expect(defaultGateForTool(rules, { action: 'rule_delete' })).toBe('ask');
   });
 
   test('rejects unknown actions, missing required fields and extra per-action fields', async () => {
     const tools = toolsOf();
     const issue = mustTool(tools, 'issue');
+    const edit = mustTool(tools, 'issue_edit');
+    const links = mustTool(tools, 'issue_links');
     const board = mustTool(tools, 'issue_board');
+    const rules = mustTool(tools, 'issue_board_rules');
     const run = async (tool: ToolDefinition, input: Record<string, unknown>) =>
       (await tool.execute(input, ctx)) as { error?: string };
     expect((await run(issue, { action: 'bogus' })).error).toContain('unknown action: "bogus"');
@@ -179,14 +207,16 @@ describe('unified issue tools', () => {
       'does not accept body',
     );
     expect(
-      (await run(issue, { action: 'dependency_add', issueId: 'i-1', type: 'blocks' })).error,
+      (await run(links, { action: 'dependency_add', issueId: 'i-1', type: 'blocks' })).error,
     ).toContain('does not accept type');
-    expect((await run(issue, { action: 'get', issueId: 'i-1', archived: true })).error).toContain(
-      'does not accept archived',
+    expect((await run(edit, { action: 'get', issueId: 'i-1' })).error).toContain(
+      'unknown action: "get"',
     );
-    expect((await run(board, { action: 'bogus' })).error).toContain('unknown action: "bogus"');
-    expect((await run(board, { action: 'rule_save' })).error).toContain('requires boardId');
-    expect((await run(board, { action: 'rule_delete', boardId: 'b-1' })).error).toContain(
+    expect((await run(board, { action: 'rule_save' })).error).toContain(
+      'unknown action: "rule_save"',
+    );
+    expect((await run(rules, { action: 'rule_save' })).error).toContain('requires boardId');
+    expect((await run(rules, { action: 'rule_delete', boardId: 'b-1' })).error).toContain(
       'requires ruleId',
     );
     expect((await run(board, { action: 'list', title: 'x' })).error).toContain(

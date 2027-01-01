@@ -23,7 +23,7 @@ describe('IssueRunNoticeUseCase settle coverage', () => {
     expect(body).toContain('tests failed');
     expect(body).toContain('this board moves cards by hand');
     expect(body).toContain('move the card');
-    expect(body).toContain('issue action "nudge"');
+    expect(body).toContain('issue_dispatch action "nudge"');
     expect(body).not.toContain('a settle rule covers this outcome');
     expect(body).not.toContain('conditions and guards');
     expect(body).not.toContain('no enabled run_settled rule');
