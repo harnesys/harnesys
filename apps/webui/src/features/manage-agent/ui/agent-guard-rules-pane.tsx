@@ -152,23 +152,10 @@ export function AgentGuardRulesPane({ form, orgId }: { form: AgentFieldsForm; or
               rule above it for exceptions.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-1.5">
-            <Button type="button" variant="outline" size="xs" onClick={() => addRule()}>
-              <PlusIcon />
-              Add first rule
-            </Button>
-            {GUARD_RULE_EXAMPLES.slice(0, 3).map((example) => (
-              <Button
-                key={example.id}
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => addRule(example.rule)}
-              >
-                {example.title}
-              </Button>
-            ))}
-          </div>
+          <Button type="button" variant="outline" size="xs" onClick={() => addRule()}>
+            <PlusIcon />
+            Add first rule
+          </Button>
         </div>
       ) : (
         <RowList testId="agent-guard-rules-list">
