@@ -99,11 +99,19 @@ function baseFacts(node: WorkflowNode): Array<InspectorFact | null> {
   ];
 }
 
+function modeFact(node: WorkflowNode): InspectorFact | null {
+  if (node.type !== 'agent' || node.modeId === undefined) {
+    return null;
+  }
+  return { label: 'Mode', value: node.modeId, mono: true };
+}
+
 function stepExecutionFacts(node: WorkflowNode): Array<InspectorFact | null> | null {
   switch (node.type) {
     case 'agent':
       return [
         { label: 'Agent', value: node.agentId, mono: true },
+        modeFact(node),
         { label: 'Prompt', value: node.prompt, multiline: true },
         node.model === undefined ? null : { label: 'Model', value: node.model, mono: true },
         node.effort === undefined ? null : { label: 'Effort', value: node.effort, mono: true },

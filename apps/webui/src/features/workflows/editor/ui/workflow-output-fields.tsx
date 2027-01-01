@@ -153,7 +153,7 @@ function authText(auth: WorkflowHttpAuth | undefined): string {
   return JSON.stringify(auth);
 }
 
-export function HttpFields({
+export function HttpGeneralFields({
   node,
   onChange,
 }: {
@@ -203,6 +203,19 @@ export function HttpFields({
           onChange({ ...node, auth: value });
         }}
       />
+    </div>
+  );
+}
+
+export function HttpPayloadFields({
+  node,
+  onChange,
+}: {
+  node: HttpNode;
+  onChange: (node: HttpNode) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
       <JsonInspectorField
         id="wf-node-http-headers"
         label="Headers"
@@ -231,6 +244,19 @@ export function HttpFields({
         value={node.body ?? {}}
         onChange={(value) => onChange({ ...node, body: value })}
       />
+    </div>
+  );
+}
+
+export function HttpOutputFields({
+  node,
+  onChange,
+}: {
+  node: HttpNode;
+  onChange: (node: HttpNode) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
       <SchemaInspectorField
         id="wf-node-http-output-schema"
         label="Output schema"

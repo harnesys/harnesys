@@ -79,6 +79,9 @@ function sendRequestOf(
       agentId: request.agentId,
       origin: 'workflow',
       ...(request.modeId === undefined ? {} : { mode: request.modeId }),
+      ...(request.skills === undefined || request.skills.length === 0
+        ? {}
+        : { skills: request.skills }),
       // The hidden workflow thread carries workspaceRef at the thread layer.
       // Passing it again as a run-layer source ref would resolve to `cwd:'thread'`
       // for non-issue runs (see resolveEnvironment sourceCwdOf) and lose the root.

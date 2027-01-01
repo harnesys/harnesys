@@ -1,11 +1,14 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: detail surface keeps editor state, history and tabs together
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { topLevelAgents } from '@/entities/agent';
 import { useIdeStore } from '@/features/ide';
+import type { WorkflowDrillStep } from '@/features/workflows/common';
 import {
   isWorkflowArchived,
+  useWorkflowDrillStore,
   useWorkflowRunsWatch,
   workflowAncestorChain,
 } from '@/features/workflows/library';
@@ -25,7 +28,7 @@ import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent } from '@/shared/ui/tabs';
 import { useWorkflowLiveRun } from '../model/use-workflow-live-run';
 import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
-import { cloneWorkflowSpec } from '../model/workflow-editor-model';
+import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
 import { useWorkflowDetailNavigation } from './use-workflow-detail-navigation';
 import { WorkflowContextSidePanel } from './workflow-context-side-panel';
@@ -87,6 +90,12 @@ export function WorkflowDetailSurface({
       ? ''
       : `${definition.id}:${definition.draft?.contentHash ?? draftVersionQuery.data?.contentHash ?? definition.activeVersion?.contentHash ?? definition.updatedAt}`;
   const [editorSpec, setEditorSpec] = useState<EditorSpecState | null>(null);
+  const [history, setHistory] = useState<{ past: WorkflowSpec[]; future: WorkflowSpec[] }>({
+    past: [],
+    future: [],
+  });
+  const undoRef = useRef<() => void>(() => {});
+  const redoRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (initialSpec === null) {
       return;
@@ -95,7 +104,12 @@ export function WorkflowDetailSurface({
       setEditorSpec({ spec: cloneWorkflowSpec(initialSpec), key: specKey, dirty: false });
     }
   }, [editorSpec, initialSpec, specKey]);
+  useEffect(() => {
+    void specKey;
+    setHistory({ past: [], future: [] });
+  }, [specKey]);
   const spec = editorSpec?.spec ?? initialSpec;
+  const archived = definition !== undefined && isWorkflowArchived(definition);
   const dirty = editorSpec?.dirty ?? false;
   const definitions = (definitionsQuery.data ?? []).filter((item) => item.status !== 'archived');
   const subflowCatalog = useWorkflowSubflowCatalog(orgId, spec, definitions);
@@ -128,6 +142,41 @@ export function WorkflowDetailSurface({
     openIssueInGraph,
     openValidationOverview,
   } = navigation;
+  useEffect(() => {
+    if (!active || archived || tab !== 'graph') {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('.monaco-editor') !== null
+        ) {
+          return;
+        }
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        undoRef.current();
+        return;
+      }
+      if ((key === 'z' && event.shiftKey) || key === 'y') {
+        event.preventDefault();
+        redoRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active, archived, tab]);
   if (definitionQuery.isPending || (needsDraftVersion && draftVersionQuery.isPending)) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -163,14 +212,49 @@ export function WorkflowDetailSurface({
   if (spec === null || summary === null) {
     return null;
   }
-  const archived = isWorkflowArchived(definition);
   const saveAction = workflowSaveActionOf(dirty, definition, draftVersionQuery.data);
+  const isDirtySpec = (next: WorkflowSpec): boolean =>
+    initialSpec === null || formatWorkflowSpecJson(next) !== formatWorkflowSpecJson(initialSpec);
   const updateSpec = (next: WorkflowSpec) => {
-    if (archived) {
+    if (archived || next === spec) {
       return;
     }
-    setEditorSpec({ spec: next, key: specKey, dirty: true });
+    setHistory((current) => ({
+      past: [...current.past.slice(-(100 - 1)), spec],
+      future: [],
+    }));
+    setEditorSpec({ spec: next, key: specKey, dirty: isDirtySpec(next) });
   };
+  const undo = () => {
+    if (archived || history.past.length === 0) {
+      return;
+    }
+    const previous = history.past[history.past.length - 1];
+    if (previous === undefined) {
+      return;
+    }
+    setHistory({
+      past: history.past.slice(0, -1),
+      future: [spec, ...history.future].slice(0, 100),
+    });
+    setEditorSpec({ spec: previous, key: specKey, dirty: isDirtySpec(previous) });
+  };
+  const redo = () => {
+    if (archived || history.future.length === 0) {
+      return;
+    }
+    const next = history.future[0];
+    if (next === undefined) {
+      return;
+    }
+    setHistory({
+      past: [...history.past.slice(-(100 - 1)), spec],
+      future: history.future.slice(1),
+    });
+    setEditorSpec({ spec: next, key: specKey, dirty: isDirtySpec(next) });
+  };
+  undoRef.current = undo;
+  redoRef.current = redo;
   const { runWorkflow, publish, exportCurrent, saveTemplate, archiveCurrent } =
     createWorkflowDetailActions({
       orgId,
@@ -197,7 +281,20 @@ export function WorkflowDetailSurface({
   const workflowOptions = definitions
     .filter((item) => item.id !== workflowId)
     .map((item) => ({ id: item.id, name: item.name }));
-  const openReferencedWorkflow = (targetWorkflowId: string) => {
+  const openReferencedWorkflow = (
+    targetWorkflowId: string,
+    _versionId?: string,
+    drillPath?: readonly WorkflowDrillStep[],
+  ) => {
+    if (workflowId !== undefined && targetWorkflowId === workflowId) {
+      useWorkflowDrillStore.getState().setDrillPath(targetWorkflowId, drillPath ?? []);
+      return;
+    }
+    if (drillPath !== undefined && drillPath.length > 0) {
+      useWorkflowDrillStore.getState().setDrillPath(targetWorkflowId, drillPath);
+    } else {
+      useWorkflowDrillStore.getState().reset(targetWorkflowId);
+    }
     useIdeStore.getState().openWorkflow(orgId, targetWorkflowId);
     void navigate(studioPath.workflow(orgId, targetWorkflowId));
   };
@@ -249,6 +346,10 @@ export function WorkflowDetailSurface({
               onFocusRequestHandled={() => setFocusRequest(null)}
               overviewRequest={overviewRequest}
               onOverviewRequestHandled={() => setOverviewRequest(0)}
+              canUndo={history.past.length > 0}
+              canRedo={history.future.length > 0}
+              onUndo={undo}
+              onRedo={redo}
               viewTab={tab}
               onViewTabChange={changeTab}
             />

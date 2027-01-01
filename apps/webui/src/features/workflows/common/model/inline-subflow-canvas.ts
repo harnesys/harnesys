@@ -52,6 +52,7 @@ function inlineMeta(
     containingGroupId: entry.containingGroupId,
     ancestorGroupIds: entry.ancestorGroupIds,
     ...(entry.subflow === undefined ? {} : { subflow: entry.subflow }),
+    ...(entry.container === undefined ? {} : { container: entry.container }),
     ...(group === undefined ? {} : { frame: group.frame }),
   };
 }

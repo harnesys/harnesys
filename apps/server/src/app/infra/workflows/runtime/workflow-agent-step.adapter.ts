@@ -33,6 +33,7 @@ function rtRequest(request: WorkflowAgentStepStartRequest): RtStartRequest {
     prompt: request.prompt,
     ...(outputSchema === undefined ? {} : { outputSchema }),
     ...(request.modeId === undefined ? {} : { modeId: request.modeId }),
+    ...(request.skills === undefined ? {} : { skills: request.skills }),
     ...(request.workspaceRef === undefined ? {} : { workspaceRef: request.workspaceRef }),
     ...(request.capabilities === undefined ? {} : { capabilities: request.capabilities }),
     ...(request.permissions === undefined ? {} : { permissions: request.permissions }),

@@ -15,18 +15,43 @@ export function resolveWorkflowInlineSpec(input: {
   }
   let spec = input.spec;
   let graph = input.graph;
-  for (const nodeId of input.path) {
+  let index = 0;
+  while (index < input.path.length) {
+    const nodeId = input.path[index];
+    if (nodeId === undefined) {
+      return null;
+    }
     const node = graph.nodes.find((entry) => entry.id === nodeId);
-    if (node === undefined || node.type !== 'subflow') {
+    if (node === undefined) {
       return null;
     }
-    const source = resolveWorkflowSubflowSource(input.catalog, node.workflowId, node.versionId);
-    const nextSpec = source?.spec;
-    if (nextSpec === null || nextSpec === undefined) {
-      return null;
+    if (node.type === 'subflow') {
+      const source = resolveWorkflowSubflowSource(input.catalog, node.workflowId, node.versionId);
+      const nextSpec = source?.spec;
+      if (nextSpec === null || nextSpec === undefined) {
+        return null;
+      }
+      spec = nextSpec;
+      graph = nextSpec.graph;
+      index += 1;
+      continue;
     }
-    spec = nextSpec;
-    graph = nextSpec.graph;
+    if (node.type === 'loop' || node.type === 'foreach') {
+      graph = node.body;
+      index += 1;
+      continue;
+    }
+    if (node.type === 'parallel') {
+      const branchId = input.path[index + 1];
+      const branch = node.branches.find((entry) => entry.id === branchId);
+      if (branch === undefined) {
+        return null;
+      }
+      graph = branch.graph;
+      index += 2;
+      continue;
+    }
+    return null;
   }
   return spec;
 }

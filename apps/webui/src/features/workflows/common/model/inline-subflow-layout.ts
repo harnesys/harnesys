@@ -1,4 +1,6 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: inline planning keeps subflow and container frame layout together
 import type { SubflowNode, WorkflowGraph, WorkflowNode } from '@harnesys/contracts';
+import { isWorkflowBodyContainer, type WorkflowBodyContainerNode } from './graph-drill';
 import {
   estimateWorkflowNodeSize,
   layoutWorkflowGraph,
@@ -19,6 +21,7 @@ import {
   WORKFLOW_INLINE_MAX_DEPTH,
   WORKFLOW_INLINE_MIN_FRAME_HEIGHT,
   WORKFLOW_INLINE_MIN_FRAME_WIDTH,
+  type WorkflowInlineContainerInfo,
   type WorkflowInlineFrame,
   type WorkflowInlineInput,
   type WorkflowInlineSubflowAvailability,
@@ -28,14 +31,21 @@ import {
   type WorkflowSubflowSource,
 } from './inline-subflow-types';
 
+const INLINE_BRANCH_GAP = 28;
+
+export interface WorkflowInlinePlanChild {
+  plan: WorkflowInlineGraphPlan;
+  offset: WorkflowPoint;
+  branchId?: string;
+}
+
 export interface WorkflowInlinePlanNode {
   node: WorkflowNode;
   size: WorkflowNodeSize;
   subflow?: WorkflowInlineSubflowInfo;
+  container?: WorkflowInlineContainerInfo;
   frame?: WorkflowInlineFrame;
-  childPlan?: WorkflowInlineGraphPlan;
-  /** Offset applied to the child plan origin relative to the frame top-left. */
-  childOffset?: WorkflowPoint;
+  childPlans?: WorkflowInlinePlanChild[];
 }
 
 export interface WorkflowInlineGraphPlan {
@@ -43,6 +53,7 @@ export interface WorkflowInlineGraphPlan {
   path: readonly string[];
   depth: number;
   containingGroupId: string | null;
+  ancestorGroupIds: readonly string[];
   nodes: WorkflowInlinePlanNode[];
   positions: Record<string, WorkflowPoint>;
 }
@@ -66,6 +77,11 @@ interface ContentBounds {
   maxY: number;
 }
 
+interface FrameLayout {
+  frame: WorkflowInlineFrame;
+  offsets: WorkflowPoint[];
+}
+
 function directNodeBounds(plan: WorkflowInlineGraphPlan): ContentBounds {
   if (plan.nodes.length === 0) {
     return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -84,11 +100,47 @@ function directNodeBounds(plan: WorkflowInlineGraphPlan): ContentBounds {
   return { minX, minY, maxX, maxY };
 }
 
+function layoutChildPlans(plans: readonly WorkflowInlineGraphPlan[]): FrameLayout {
+  const measured = plans.map((plan) => {
+    const bounds = directNodeBounds(plan);
+    return {
+      bounds,
+      spanX: bounds.maxX - bounds.minX,
+      spanY: bounds.maxY - bounds.minY,
+    };
+  });
+  const maxSpanX = measured.reduce((value, entry) => Math.max(value, entry.spanX), 0);
+  const totalSpanY = measured.reduce(
+    (value, entry, index) => value + entry.spanY + (index === 0 ? 0 : INLINE_BRANCH_GAP),
+    0,
+  );
+  const width = Math.max(
+    WORKFLOW_INLINE_MIN_FRAME_WIDTH,
+    maxSpanX + WORKFLOW_INLINE_FRAME_PADDING * 2,
+  );
+  const height = Math.max(
+    WORKFLOW_INLINE_MIN_FRAME_HEIGHT,
+    WORKFLOW_INLINE_HEADER_HEIGHT + totalSpanY + WORKFLOW_INLINE_FRAME_PADDING * 2,
+  );
+  let cursorY = WORKFLOW_INLINE_HEADER_HEIGHT + WORKFLOW_INLINE_FRAME_PADDING;
+  const offsets = measured.map((entry) => {
+    const offset: WorkflowPoint = {
+      x: WORKFLOW_INLINE_FRAME_PADDING + (maxSpanX - entry.spanX) / 2 - entry.bounds.minX,
+      y: cursorY - entry.bounds.minY,
+    };
+    cursorY += entry.spanY + INLINE_BRANCH_GAP;
+    return offset;
+  });
+  return {
+    frame: { width, height, headerHeight: WORKFLOW_INLINE_HEADER_HEIGHT },
+    offsets,
+  };
+}
+
 interface SubflowResolution {
   info: WorkflowInlineSubflowInfo;
   frame?: WorkflowInlineFrame;
-  childPlan?: WorkflowInlineGraphPlan;
-  childOffset?: WorkflowPoint;
+  childPlans?: WorkflowInlinePlanChild[];
 }
 
 function unavailableResolution(
@@ -121,6 +173,8 @@ function expandedResolution(
   path: readonly string[],
   depth: number,
   ancestry: readonly string[],
+  ancestors: readonly string[],
+  inlineId: string,
   context: PlanContext,
 ): SubflowResolution {
   const spec = source.spec;
@@ -141,27 +195,11 @@ function expandedResolution(
     [...ancestry, node.workflowId],
     false,
     context,
+    [...ancestors, inlineId],
+    inlineId,
   );
-  const bounds = directNodeBounds(childPlan);
-  const spanX = bounds.maxX - bounds.minX;
-  const spanY = bounds.maxY - bounds.minY;
-  const width = Math.max(
-    WORKFLOW_INLINE_MIN_FRAME_WIDTH,
-    spanX + WORKFLOW_INLINE_FRAME_PADDING * 2,
-  );
-  const height = Math.max(
-    WORKFLOW_INLINE_MIN_FRAME_HEIGHT,
-    WORKFLOW_INLINE_HEADER_HEIGHT + spanY + WORKFLOW_INLINE_FRAME_PADDING * 2,
-  );
-  const frame: WorkflowInlineFrame = {
-    width,
-    height,
-    headerHeight: WORKFLOW_INLINE_HEADER_HEIGHT,
-  };
-  const childOffset: WorkflowPoint = {
-    x: WORKFLOW_INLINE_FRAME_PADDING - bounds.minX,
-    y: WORKFLOW_INLINE_HEADER_HEIGHT + WORKFLOW_INLINE_FRAME_PADDING - bounds.minY,
-  };
+  const layout = layoutChildPlans([childPlan]);
+  const offset = layout.offsets[0] ?? { x: 0, y: 0 };
   return {
     info: {
       workflowId: node.workflowId,
@@ -171,9 +209,8 @@ function expandedResolution(
       state: 'expanded',
       childNodeCount: countWorkflowGraphNodes(spec.graph),
     },
-    frame,
-    childPlan,
-    childOffset,
+    frame: layout.frame,
+    childPlans: [{ plan: childPlan, offset }],
   };
 }
 
@@ -192,6 +229,7 @@ function resolveSubflowNode(
   path: readonly string[],
   depth: number,
   ancestry: readonly string[],
+  ancestors: readonly string[],
   context: PlanContext,
 ): SubflowResolution {
   const source = resolveWorkflowSubflowSource(context.catalog, node.workflowId, node.versionId);
@@ -246,7 +284,93 @@ function resolveSubflowNode(
       },
     };
   }
-  return expandedResolution(node, source, versionId, path, depth, ancestry, context);
+  return expandedResolution(
+    node,
+    source,
+    versionId,
+    path,
+    depth,
+    ancestry,
+    ancestors,
+    inlineId,
+    context,
+  );
+}
+
+interface ContainerResolution {
+  info: WorkflowInlineContainerInfo;
+  frame?: WorkflowInlineFrame;
+  childPlans?: WorkflowInlinePlanChild[];
+}
+
+function containerChildNodeCount(node: WorkflowBodyContainerNode): number {
+  switch (node.type) {
+    case 'parallel':
+      return node.branches.reduce((total, branch) => total + branch.graph.nodes.length, 0);
+    case 'foreach':
+    case 'loop':
+      return node.body.nodes.length;
+  }
+}
+
+function resolveContainerNode(
+  node: WorkflowBodyContainerNode,
+  path: readonly string[],
+  depth: number,
+  ancestry: readonly string[],
+  ancestors: readonly string[],
+  context: PlanContext,
+): ContainerResolution {
+  const inlineId = workflowInlineNodeId(path, node.id);
+  const base: WorkflowInlineContainerInfo = {
+    state: 'collapsed',
+    childNodeCount: containerChildNodeCount(node),
+    ...(node.type === 'parallel' ? { branchCount: node.branches.length } : {}),
+  };
+  if (!isInlinePathExpanded(context, inlineId) || depth >= context.maxDepth) {
+    return { info: base };
+  }
+  const childAncestors = [...ancestors, inlineId];
+  const childPath = [...path, node.id];
+  const plans =
+    node.type === 'parallel'
+      ? node.branches.map((branch) =>
+          prepareGraph(
+            branch.graph,
+            [...childPath, branch.id],
+            depth + 1,
+            ancestry,
+            false,
+            context,
+            childAncestors,
+            inlineId,
+          ),
+        )
+      : [
+          prepareGraph(
+            node.body,
+            childPath,
+            depth + 1,
+            ancestry,
+            false,
+            context,
+            childAncestors,
+            inlineId,
+          ),
+        ];
+  const layout = layoutChildPlans(plans);
+  const childPlans: WorkflowInlinePlanChild[] = plans.map((plan, index) => ({
+    plan,
+    offset: layout.offsets[index] ?? { x: 0, y: 0 },
+    ...(node.type === 'parallel' && node.branches[index] !== undefined
+      ? { branchId: node.branches[index].id }
+      : {}),
+  }));
+  return {
+    info: { ...base, state: 'expanded' },
+    frame: layout.frame,
+    childPlans,
+  };
 }
 
 function prepareNode(
@@ -254,23 +378,36 @@ function prepareNode(
   path: readonly string[],
   depth: number,
   ancestry: readonly string[],
+  ancestors: readonly string[],
   context: PlanContext,
 ): WorkflowInlinePlanNode {
-  if (node.type !== 'subflow') {
-    return { node, size: estimateWorkflowNodeSize(node) };
+  if (node.type === 'subflow') {
+    const resolved = resolveSubflowNode(node, path, depth, ancestry, ancestors, context);
+    const size = resolved.frame
+      ? { width: resolved.frame.width, height: resolved.frame.height }
+      : estimateWorkflowNodeSize(node);
+    return {
+      node,
+      size,
+      subflow: resolved.info,
+      ...(resolved.frame === undefined ? {} : { frame: resolved.frame }),
+      ...(resolved.childPlans === undefined ? {} : { childPlans: resolved.childPlans }),
+    };
   }
-  const resolved = resolveSubflowNode(node, path, depth, ancestry, context);
-  const size = resolved.frame
-    ? { width: resolved.frame.width, height: resolved.frame.height }
-    : estimateWorkflowNodeSize(node);
-  return {
-    node,
-    size,
-    subflow: resolved.info,
-    ...(resolved.frame === undefined ? {} : { frame: resolved.frame }),
-    ...(resolved.childPlan === undefined ? {} : { childPlan: resolved.childPlan }),
-    ...(resolved.childOffset === undefined ? {} : { childOffset: resolved.childOffset }),
-  };
+  if (isWorkflowBodyContainer(node)) {
+    const resolved = resolveContainerNode(node, path, depth, ancestry, ancestors, context);
+    const size = resolved.frame
+      ? { width: resolved.frame.width, height: resolved.frame.height }
+      : estimateWorkflowNodeSize(node);
+    return {
+      node,
+      size,
+      container: resolved.info,
+      ...(resolved.frame === undefined ? {} : { frame: resolved.frame }),
+      ...(resolved.childPlans === undefined ? {} : { childPlans: resolved.childPlans }),
+    };
+  }
+  return { node, size: estimateWorkflowNodeSize(node) };
 }
 
 function prepareGraph(
@@ -280,8 +417,12 @@ function prepareGraph(
   ancestry: readonly string[],
   isRoot: boolean,
   context: PlanContext,
+  ancestorGroupIds: readonly string[],
+  containingGroupId: string | null,
 ): WorkflowInlineGraphPlan {
-  const nodes = graph.nodes.map((node) => prepareNode(node, path, depth, ancestry, context));
+  const nodes = graph.nodes.map((node) =>
+    prepareNode(node, path, depth, ancestry, ancestorGroupIds, context),
+  );
   const sizes = new Map(nodes.map((entry) => [entry.node.id, entry.size] as const));
   const layout = layoutWorkflowGraph(graph, {
     rankdir: context.rankdir,
@@ -302,7 +443,8 @@ function prepareGraph(
     graph,
     path,
     depth,
-    containingGroupId: path.length === 0 ? null : path.join('/'),
+    containingGroupId,
+    ancestorGroupIds,
     nodes,
     positions,
   };
@@ -321,5 +463,5 @@ export function prepareWorkflowInlinePlan(input: WorkflowInlineInput): WorkflowI
     positions: input.positions,
   };
   const ancestry = input.rootWorkflowId === undefined ? [] : [input.rootWorkflowId];
-  return prepareGraph(input.graph, [], 0, ancestry, true, context);
+  return prepareGraph(input.graph, [], 0, ancestry, true, context, [], null);
 }

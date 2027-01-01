@@ -6,7 +6,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DESK_QUERY_KEY } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
-import { openWorkflowCreateDialog, useWorkflowRunsWatch } from '@/features/workflows/library';
+import type { WorkflowDrillStep } from '@/features/workflows/common';
+import {
+  EMPTY_WORKFLOW_DRILL_PATH,
+  openWorkflowCreateDialog,
+  useWorkflowDrillStore,
+  useWorkflowRunsWatch,
+} from '@/features/workflows/library';
 import {
   archiveWorkflow,
   archiveWorkflowRun,
@@ -62,6 +68,11 @@ export function WorkflowsSection({
   const [deletePending, setDeletePending] = useState(false);
   const workflowsExpanded = useWorkflowsFilter((state) => state.workflowsExpanded);
   const toggleWorkflowsExpanded = useWorkflowsFilter((state) => state.toggleWorkflowsExpanded);
+  const activeDrillPath = useWorkflowDrillStore((state) =>
+    activeWorkflowId === null
+      ? EMPTY_WORKFLOW_DRILL_PATH
+      : (state.byWorkflow[activeWorkflowId] ?? EMPTY_WORKFLOW_DRILL_PATH),
+  );
   const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
   const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
   const includeArchivedWorkflows = archivedView || showArchivedWorkflows;
@@ -155,6 +166,13 @@ export function WorkflowsSection({
     }
   };
   const openDefinition = (definition: WorkflowDefinition) => {
+    useWorkflowDrillStore.getState().reset(definition.id);
+    useIdeStore.getState().openWorkflow(orgId, definition.id);
+    void navigate(studioPath.workflow(orgId, definition.id));
+    onSelectDone();
+  };
+  const openDrillPath = (definition: WorkflowDefinition, path: readonly WorkflowDrillStep[]) => {
+    useWorkflowDrillStore.getState().setDrillPath(definition.id, path);
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
     onSelectDone();
@@ -215,11 +233,13 @@ export function WorkflowsSection({
         runs={allRuns}
         query={query}
         activeWorkflowId={activeWorkflowId}
+        activeDrillPath={activeDrillPath}
         activeRunId={activeWorkflowRunId}
         archivedView={archivedView}
         includeArchived={includeArchivedWorkflows}
         onClear={() => setQuery('workflows', '')}
         onOpen={openDefinition}
+        onOpenDrillPath={openDrillPath}
         onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
         onDeleteDefinition={(definition) =>
           setDeleteTarget({ kind: 'workflow', id: definition.id, name: definition.name })

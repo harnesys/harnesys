@@ -105,6 +105,34 @@ describe('workflow spec and nodes', () => {
       ).success,
     ).toBe(true);
     expect(
+      WorkflowSpecSchema.safeParse(
+        withNode(
+          {
+            type: 'agent',
+            prompt: 'do it',
+            agentId: AGENT_ID,
+            modeId: 'review',
+            skills: ['review', 'org:lint'],
+          },
+          [{ id: 'e2', from: 'step', fromHandle: 'out', to: 'done' }],
+        ),
+      ).success,
+    ).toBe(true);
+    expect(
+      WorkflowSpecSchema.safeParse(
+        withNode({ type: 'agent', prompt: 'do it', agentId: AGENT_ID, skills: ['bad skill'] }, [
+          { id: 'e2', from: 'step', fromHandle: 'out', to: 'done' },
+        ]),
+      ).success,
+    ).toBe(false);
+    expect(
+      WorkflowSpecSchema.safeParse(
+        withNode({ type: 'agent', prompt: 'do it', agentId: AGENT_ID, modeId: 'Bad Mode' }, [
+          { id: 'e2', from: 'step', fromHandle: 'out', to: 'done' },
+        ]),
+      ).success,
+    ).toBe(false);
+    expect(
       WorkflowSpecSchema.safeParse({
         meta: { name: 'Bad handle' },
         graph: graphOf(

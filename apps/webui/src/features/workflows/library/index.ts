@@ -1,5 +1,11 @@
 export { useWorkflowRunsWatch } from './model/use-workflow-runs-watch';
 export { useWorkflowsWatch } from './model/use-workflows-watch';
+export type { WorkflowContainerTreeRow } from './model/workflow-container-tree';
+export { buildWorkflowContainerRows } from './model/workflow-container-tree';
+export {
+  EMPTY_WORKFLOW_DRILL_PATH,
+  useWorkflowDrillStore,
+} from './model/workflow-drill.store';
 export type { WorkflowRunFilter } from './model/workflow-library';
 export {
   filterWorkflowDefinitions,

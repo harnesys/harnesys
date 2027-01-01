@@ -94,7 +94,13 @@ export function AgentNodeTabs({
       >
         <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-0 border-0 p-0">
           <TabsContent value="general" className="flex flex-col gap-4">
-            <AgentGeneralFields node={node} agents={agents} agent={agent} onChange={onChange} />
+            <AgentGeneralFields
+              node={node}
+              agents={agents}
+              agent={agent}
+              {...(orgId === undefined ? {} : { orgId })}
+              onChange={onChange}
+            />
             <InspectorSection label="Node">
               <NodeLabelField node={node} onChange={onChange} />
               <NodePhaseField node={node} spec={spec} onChange={onChange} />
@@ -108,7 +114,12 @@ export function AgentNodeTabs({
             </InspectorSection>
           </TabsContent>
           <TabsContent value="prompt">
-            <AgentPromptFields node={node} variables={variables} onChange={onChange} />
+            <AgentPromptFields
+              node={node}
+              variables={variables}
+              {...(orgId === undefined ? {} : { orgId })}
+              onChange={onChange}
+            />
           </TabsContent>
           <TabsContent value="model">
             <AgentModelFields node={node} agent={agent} orgId={orgId} onChange={onChange} />

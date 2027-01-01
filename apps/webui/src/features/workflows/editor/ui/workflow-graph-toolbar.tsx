@@ -1,3 +1,4 @@
+import { Redo2Icon, Undo2Icon } from 'lucide-react';
 import type { WorkflowRankdir } from '@/features/workflows/common';
 import { Button } from '@/shared/ui/button';
 
@@ -8,6 +9,10 @@ export interface WorkflowGraphViewToolbarProps {
   onRankdirChange: (rankdir: WorkflowRankdir) => void;
   onAutoLayout: () => void;
   onFit?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   readOnly: boolean;
 }
 
@@ -18,6 +23,10 @@ export function WorkflowGraphViewToolbar({
   onRankdirChange,
   onAutoLayout,
   onFit,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   readOnly,
 }: WorkflowGraphViewToolbarProps) {
   return (
@@ -27,6 +36,37 @@ export function WorkflowGraphViewToolbar({
     >
       {mode === 'canvas' ? (
         <>
+          {onUndo === undefined && onRedo === undefined ? null : (
+            <>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                className="text-muted-foreground"
+                aria-label="Undo"
+                title="Undo (⌘Z)"
+                disabled={readOnly || !canUndo}
+                onClick={onUndo}
+                data-testid="workflow-undo"
+              >
+                <Undo2Icon />
+              </Button>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                className="text-muted-foreground"
+                aria-label="Redo"
+                title="Redo (⇧⌘Z)"
+                disabled={readOnly || !canRedo}
+                onClick={onRedo}
+                data-testid="workflow-redo"
+              >
+                <Redo2Icon />
+              </Button>
+              <ToolbarDivider />
+            </>
+          )}
           {onFit === undefined ? null : (
             <Button
               type="button"

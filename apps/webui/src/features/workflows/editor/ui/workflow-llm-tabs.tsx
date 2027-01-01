@@ -10,12 +10,9 @@ import {
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
+import { PromptCodeField } from './workflow-code-field';
 import { SchemaInspectorField } from './workflow-inspector-data-fields';
-import {
-  ExpressionInspectorField,
-  InspectorSection,
-  NumberInspectorField,
-} from './workflow-inspector-fields';
+import { InspectorSection, NumberInspectorField } from './workflow-inspector-fields';
 import { LlmModelFields } from './workflow-llm-model-fields';
 import { LlmToolsFields } from './workflow-llm-tools-fields';
 import {
@@ -105,12 +102,10 @@ export function LlmNodeTabs({
             </InspectorSection>
           </TabsContent>
           <TabsContent value="prompt" className="flex flex-col gap-4">
-            <ExpressionInspectorField
+            <PromptCodeField
               id="wf-node-llm-prompt"
               label="Prompt"
               value={node.prompt}
-              multiline
-              rows={8}
               variables={variables}
               description="Template rendered as the user message for this model call. Available variables are listed below."
               onChange={(value) => onChange({ ...node, prompt: value })}

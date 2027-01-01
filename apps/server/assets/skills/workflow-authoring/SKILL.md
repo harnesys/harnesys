@@ -36,7 +36,8 @@ only when the task needs it:
    and columns are the source of truth; use a single agent/delegation for one bounded request.
    Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates,
    an `llm` node for one-shot generation/translation/formatting with optional tools and structured
-   output, and an `agent` step when you need a full agent run with instructions, skills or effects.
+   output, and an `agent` step when you need a full agent run with instructions, skills (use node
+   `modeId` to bind a mode whose skills are force-loaded) or effects.
 2. **Inspect first.** `workflow_def` action `list` (existing definitions), `workflow_def` action `get` with `{ workflowId }`
    (activeVersion/draft/inputSchema; large specs auto-project — use `summary:true` for the node
    overview or `nodeIds:[...]` to read selected nodes; edit with `workflow_def` action `update` `specPatch`),

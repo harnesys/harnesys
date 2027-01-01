@@ -30,6 +30,7 @@ export interface WorkflowAgentStepStartRequest {
   prompt: string;
   outputSchema?: Record<string, unknown>;
   modeId?: string;
+  skills?: string[];
   workspaceRef?: WorkspaceRef;
   capabilities?: WorkflowAgentStepCapabilities;
   permissions?: PermissionMap;

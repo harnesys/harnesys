@@ -1,9 +1,12 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: editor wiring keeps live viewport, inline inspector and toolbar together
 import type { WorkflowDefinition, WorkflowSpec } from '@harnesys/contracts';
 import { type OnMoveStart, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDeskStore } from '@/features/desk/model/desk.store';
+import type { WorkflowDrillStep } from '@/features/workflows/common';
 import {
   estimateWorkflowNodeSize,
+  isWorkflowBodyContainer,
   type WorkflowCanvasEdge,
   type WorkflowCanvasIssueInput,
   type WorkflowCanvasNode,
@@ -38,7 +41,11 @@ export interface WorkflowGraphEditorProps {
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   subflowCatalog?: WorkflowSubflowCatalog;
-  onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
+  onOpenWorkflow?: (
+    workflowId: string,
+    versionId?: string,
+    drillPath?: readonly WorkflowDrillStep[],
+  ) => void;
   readOnly?: boolean;
   live?: WorkflowGraphEditorLiveInput;
   active?: boolean;
@@ -48,6 +55,10 @@ export interface WorkflowGraphEditorProps {
   onFocusRequestHandled?: () => void;
   overviewRequest?: number;
   onOverviewRequestHandled?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   viewTab: DetailTab;
   onViewTabChange: (tab: DetailTab) => void;
 }
@@ -80,6 +91,10 @@ function WorkflowGraphEditorInner({
   onFocusRequestHandled,
   overviewRequest,
   onOverviewRequestHandled,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
   viewTab,
   onViewTabChange,
 }: WorkflowGraphEditorProps) {
@@ -231,7 +246,9 @@ function WorkflowGraphEditorInner({
     }
     lastFocusedRef.current = focusActiveNode(liveActiveNodeId) ? liveFocusKey : null;
   }, [focusActiveNode, liveActiveNodeId, liveFocusKey]);
-  const subflowsAvailable = currentGraph.nodes.some((node) => node.type === 'subflow');
+  const inlineGroupsAvailable = currentGraph.nodes.some(
+    (node) => node.type === 'subflow' || isWorkflowBodyContainer(node),
+  );
   const inlineNodeSpec =
     inlineNodeSelection === undefined
       ? null
@@ -330,6 +347,10 @@ function WorkflowGraphEditorInner({
           onRankdirChange={editor.setRankdir}
           onAutoLayout={editor.autoLayout}
           onFit={editor.fitCanvas}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={onUndo}
+          onRedo={onRedo}
           readOnly={readOnly}
         />
       </div>
@@ -340,8 +361,8 @@ function WorkflowGraphEditorInner({
           editor.clearSelection();
         }}
         mode={editor.mode}
-        onExpandAll={subflowsAvailable ? editor.expandAllSubflows : undefined}
-        onCollapseAll={subflowsAvailable ? editor.collapseAllSubflows : undefined}
+        onExpandAll={inlineGroupsAvailable ? editor.expandAllInline : undefined}
+        onCollapseAll={inlineGroupsAvailable ? editor.collapseAllInline : undefined}
         liveActiveNode={editor.mode === 'canvas' ? editor.liveActiveNode : null}
         liveActiveNodeLabel={editor.mode === 'canvas' ? editor.liveActiveNodeLabel : null}
         followingActive={followActive}

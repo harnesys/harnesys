@@ -1,5 +1,4 @@
 import type {
-  SubflowNode,
   WorkflowEdge,
   WorkflowGraph,
   WorkflowNode,
@@ -50,6 +49,15 @@ export interface WorkflowInlineFrame {
   headerHeight: number;
 }
 
+export type WorkflowInlineContainerState = 'expanded' | 'collapsed';
+
+/** Inline preview state of a loop/foreach/parallel container body on the parent canvas. */
+export interface WorkflowInlineContainerInfo {
+  state: WorkflowInlineContainerState;
+  childNodeCount: number;
+  branchCount?: number;
+}
+
 export interface WorkflowInlineMeta {
   path: string;
   depth: number;
@@ -57,6 +65,7 @@ export interface WorkflowInlineMeta {
   containingGroupId: string | null;
   ancestorGroupIds: readonly string[];
   subflow?: WorkflowInlineSubflowInfo;
+  container?: WorkflowInlineContainerInfo;
   frame?: WorkflowInlineFrame;
 }
 
@@ -71,17 +80,20 @@ export interface WorkflowInlineNode {
   containingGroupId: string | null;
   ancestorGroupIds: readonly string[];
   subflow?: WorkflowInlineSubflowInfo;
+  container?: WorkflowInlineContainerInfo;
 }
 
 export interface WorkflowInlineGroup {
   id: string;
-  node: SubflowNode;
+  node: WorkflowNode;
+  kind: 'subflow' | 'container';
   path: readonly string[];
   depth: number;
   position: WorkflowPoint;
   frame: WorkflowInlineFrame;
-  workflowId: string;
+  workflowId?: string;
   workflowName?: string;
+  branchCount?: number;
   childNodeCount: number;
   directChildIds: string[];
   containingGroupId: string | null;

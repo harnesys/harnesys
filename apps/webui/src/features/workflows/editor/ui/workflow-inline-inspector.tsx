@@ -69,8 +69,17 @@ export function WorkflowInlineInspector({
               data-testid="workflow-inline-readonly-notice"
             >
               <span className="min-w-0 flex-1">
-                Preview of <span className="font-medium">{subflowName}</span>. Open it to edit this
-                step.
+                {canOpen ? (
+                  <>
+                    Preview of <span className="font-medium">{subflowName}</span>. Open it to edit
+                    this step.
+                  </>
+                ) : (
+                  <>
+                    Read-only preview of <span className="font-medium">{subflowName}</span>.
+                    Double-click a node on the canvas to open its graph.
+                  </>
+                )}
               </span>
               {canOpen ? (
                 <Button

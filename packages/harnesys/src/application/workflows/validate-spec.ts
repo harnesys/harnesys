@@ -183,6 +183,8 @@ const NODE_KEYS: Record<string, string[]> = {
   agent: [
     'prompt',
     'agentId',
+    'modeId',
+    'skills',
     'outputSchema',
     'workspace',
     'model',

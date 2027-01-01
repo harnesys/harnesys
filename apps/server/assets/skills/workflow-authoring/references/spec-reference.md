@@ -96,10 +96,15 @@ there; otherwise the run fails with the node's error.
 - `note`: `{ text: template, level?: "info" | "warning" }` — progress note; handle `out`/`error`.
 
 ### `agent`
-`prompt` (template, 1..100k), `agentId` (UUID from `agents_list`), optional `outputSchema` (JSON
+`prompt` (template, 1..100k), `agentId` (UUID from `agents_list`), optional `modeId` (agent-local
+mode or organization mode preset id; omit to use the agent's default mode, or set `"default"` to
+disable mode overrides — the mode's instructions, tool/permission narrowings and force-loaded skills
+apply to the step), `outputSchema` (JSON
 Schema, draft 2020-12), `workspace` (`{kind:"inherit"|"thread"}`, `{kind:"source", sourceId, subpath?}`,
 `{kind:"worktree", sourceId, worktreeId, subpath?}`, `{kind:"folder", path, hostId?}`,
-`{kind:"issue"}`, `{kind:"worktree-per-item"}`), `model?`, `effort?`, `tools?` (≤200 names, within
+`{kind:"issue"}`, `{kind:"worktree-per-item"}`), `skills?` (≤10 skill names requested with the
+step prompt — the hidden run prepends the requested-skills block and sanctions them so the agent
+loads each with `load_skill`, same as a composer skill mention), `model?`, `effort?`, `tools?` (≤200 names, within
 agent capabilities), `budget?` (same shape as workflow budget), `permissions?` (`{ allow?: string[],
 deny?: string[] }` of tool policy keys `tool:<toolName>` or `tool:<toolName>:<action>` — only narrows
 or grants explicitly), `stallMs?` (1_000..3_600_000).

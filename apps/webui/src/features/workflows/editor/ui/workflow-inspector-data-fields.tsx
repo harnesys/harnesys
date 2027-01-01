@@ -1,9 +1,6 @@
 import { type WorkflowJsonSchema, WorkflowJsonSchemaSchema } from '@harnesys/contracts';
-import { useEffect, useRef, useState } from 'react';
 import { formatJsonText, parseJsonText } from '@/features/workflows/common';
-import { FieldError } from '@/shared/ui/field';
-import { Textarea } from '@/shared/ui/textarea';
-import { InspectorField } from './workflow-inspector-fields';
+import { CodePreviewField } from './workflow-code-field';
 
 export function parseJsonInspectorText(
   text: string,
@@ -24,7 +21,6 @@ export function JsonInspectorField({
   label,
   value,
   onChange,
-  rows = 4,
   description,
   validate,
   allowEmpty = false,
@@ -38,58 +34,33 @@ export function JsonInspectorField({
   validate?: (value: unknown) => string | null;
   allowEmpty?: boolean;
 }) {
-  const [text, setText] = useState(() => formatJsonText(value));
-  const [error, setError] = useState<string | null>(null);
-  const lastValueRef = useRef(formatJsonText(value));
-  const lastEmittedRef = useRef(formatJsonText(value));
-
-  useEffect(() => {
-    const formatted = formatJsonText(value);
-    if (formatted === lastValueRef.current) {
-      return;
-    }
-    lastValueRef.current = formatted;
-    if (formatted === lastEmittedRef.current) {
-      return;
-    }
-    setText(formatted);
-    setError(null);
-  }, [value]);
-
   return (
-    <InspectorField label={label} htmlFor={id} description={description}>
-      <Textarea
-        id={id}
-        rows={rows}
-        className="font-mono text-xs"
-        value={text}
-        onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          const parsed = parseJsonInspectorText(next, { allowEmpty });
-          if (!parsed.ok) {
-            setError(parsed.error);
-            return;
-          }
-          if (parsed.value === undefined) {
-            setError(null);
-            lastEmittedRef.current = formatJsonText(undefined);
-            onChange(undefined);
-            return;
-          }
-          const validation = validate?.(parsed.value) ?? null;
-          if (validation !== null) {
-            setError(validation);
-            return;
-          }
-          setError(null);
-          lastEmittedRef.current = formatJsonText(parsed.value);
-          onChange(parsed.value);
-        }}
-        data-testid={id}
-      />
-      {error === null ? null : <FieldError className="text-[10px]">{error}</FieldError>}
-    </InspectorField>
+    <CodePreviewField
+      id={id}
+      label={label}
+      value={formatJsonText(value)}
+      language="json"
+      path={`inmemory://workflow/${encodeURIComponent(id)}.json`}
+      description={description}
+      placeholder={allowEmpty ? 'Empty (untyped value)' : undefined}
+      modalDescription={description ?? 'Edit the JSON value and apply to update the node.'}
+      onApply={(draft) => {
+        const parsed = parseJsonInspectorText(draft, { allowEmpty });
+        if (!parsed.ok) {
+          return parsed.error;
+        }
+        if (parsed.value === undefined) {
+          onChange(undefined);
+          return null;
+        }
+        const validation = validate?.(parsed.value) ?? null;
+        if (validation !== null) {
+          return validation;
+        }
+        onChange(parsed.value);
+        return null;
+      }}
+    />
   );
 }
 

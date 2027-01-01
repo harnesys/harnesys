@@ -36,13 +36,26 @@ export function WorkflowInlineGroupView({
   const meta = data.inline;
   const frame = meta?.frame;
   const subflow = meta?.subflow;
-  if (meta === undefined || frame === undefined || subflow === undefined) {
+  const container = meta?.container;
+  if (
+    meta === undefined ||
+    frame === undefined ||
+    (subflow === undefined && container === undefined)
+  ) {
     return null;
   }
+  const isSubflow = subflow !== undefined;
   const rankdir = data.rankdir ?? 'LR';
   const Icon = appearance.icon;
-  const name = subflow.workflowName ?? workflowNodeLabel(data.node);
+  const name = isSubflow
+    ? (subflow.workflowName ?? workflowNodeLabel(data.node))
+    : workflowNodeLabel(data.node);
   const status = data.overlay?.status;
+  const childNodeCount = container?.childNodeCount ?? subflow?.childNodeCount ?? 0;
+  const branchLabel =
+    container?.branchCount !== undefined && container.branchCount > 1
+      ? ` · ${container.branchCount} branches`
+      : '';
   return (
     <section
       className={cn(
@@ -55,10 +68,11 @@ export function WorkflowInlineGroupView({
       data-testid={`workflow-node-${data.node.id}`}
       data-inline-path={meta.path}
       data-inline-group="true"
+      data-inline-group-kind={isSubflow ? 'subflow' : 'container'}
       data-node-type={data.node.type}
       data-status={status ?? 'none'}
       data-readonly={meta.readOnly ? 'true' : 'false'}
-      aria-label={`${name} (Subflow)`}
+      aria-label={`${name} (${isSubflow ? 'Subflow' : appearance.label})`}
     >
       <WorkflowTargetHandle
         node={data.node}
@@ -74,11 +88,11 @@ export function WorkflowInlineGroupView({
           type="button"
           className="nodrag flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label={`Collapse ${name}`}
-          title="Collapse subflow"
+          title={isSubflow ? 'Collapse subflow' : 'Collapse container'}
           data-testid={`workflow-inline-collapse-${meta.path}`}
           onClick={(event) => {
             event.stopPropagation();
-            actions.toggleInlineSubflow?.(meta.path);
+            actions.toggleInlinePath?.(meta.path);
           }}
         >
           <ChevronDownIcon className="size-3.5" aria-hidden="true" />
@@ -94,8 +108,11 @@ export function WorkflowInlineGroupView({
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-[12px] leading-4">{name}</p>
           <p className="flex min-w-0 items-center gap-1 truncate font-mono text-[9px] text-muted-foreground leading-3">
-            <span>subflow</span>
-            <span>· {subflow.childNodeCount ?? 0} nodes</span>
+            <span>{isSubflow ? 'subflow' : appearance.label.toLowerCase()}</span>
+            <span>
+              · {childNodeCount} {childNodeCount === 1 ? 'node' : 'nodes'}
+              {branchLabel}
+            </span>
             {meta.readOnly ? <span>· read-only</span> : null}
           </p>
         </div>
@@ -117,7 +134,7 @@ export function WorkflowInlineGroupView({
             {errors + warnings}
           </span>
         ) : null}
-        {actions.openSubflow === undefined ? null : (
+        {isSubflow && actions.openSubflow !== undefined ? (
           <Button
             type="button"
             size="xs"
@@ -132,7 +149,7 @@ export function WorkflowInlineGroupView({
             <ExternalLinkIcon className="size-3" />
             Open subflow
           </Button>
-        )}
+        ) : null}
       </div>
       <div className="min-h-0 flex-1" data-testid={`workflow-inline-group-body-${meta.path}`} />
       <WorkflowSourceHandles

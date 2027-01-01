@@ -16,15 +16,19 @@ export function SubflowFields({
   node,
   workflowOptions,
   orgId,
+  section,
   onChange,
 }: {
   node: SubflowNode;
   workflowOptions: readonly WorkflowOption[];
   orgId?: string;
+  section?: 'target' | 'inputs';
   onChange: (node: SubflowNode) => void;
 }) {
   const activeOrgId = orgId ?? getActiveOrgId() ?? '';
-  const versionsEnabled = activeOrgId.length > 0 && node.workflowId.length > 0;
+  const showTarget = section === undefined || section === 'target';
+  const showInputs = section === undefined || section === 'inputs';
+  const versionsEnabled = showTarget && activeOrgId.length > 0 && node.workflowId.length > 0;
   const versionsQuery = useQuery({
     queryKey: workflowVersionsQueryKey(activeOrgId, node.workflowId),
     queryFn: () => listWorkflowVersions(activeOrgId, node.workflowId),
@@ -50,38 +54,44 @@ export function SubflowFields({
   }
   return (
     <div className="flex flex-col gap-2.5">
-      <SelectInspectorField
-        id="wf-node-subflow-workflow"
-        label="Workflow"
-        value={node.workflowId}
-        items={items}
-        onChange={(value) => {
-          const { versionId: _versionId, ...rest } = node;
-          onChange({ ...rest, workflowId: value });
-        }}
-      />
-      <SelectInspectorField
-        id="wf-node-subflow-version"
-        label="Version"
-        value={subflowVersionSelectValue(node.versionId)}
-        items={versionItems}
-        description={versionDescription}
-        onChange={(value) => {
-          const versionId = subflowVersionIdFromSelectValue(value);
-          if (versionId === undefined) {
-            const { versionId: _versionId, ...rest } = node;
-            onChange(rest);
-            return;
-          }
-          onChange({ ...node, versionId });
-        }}
-      />
-      <JsonInspectorField
-        id="wf-node-subflow-inputs"
-        label="Inputs"
-        value={node.inputs}
-        onChange={(value) => onChange({ ...node, inputs: value as Record<string, unknown> })}
-      />
+      {showTarget ? (
+        <>
+          <SelectInspectorField
+            id="wf-node-subflow-workflow"
+            label="Workflow"
+            value={node.workflowId}
+            items={items}
+            onChange={(value) => {
+              const { versionId: _versionId, ...rest } = node;
+              onChange({ ...rest, workflowId: value });
+            }}
+          />
+          <SelectInspectorField
+            id="wf-node-subflow-version"
+            label="Version"
+            value={subflowVersionSelectValue(node.versionId)}
+            items={versionItems}
+            description={versionDescription}
+            onChange={(value) => {
+              const versionId = subflowVersionIdFromSelectValue(value);
+              if (versionId === undefined) {
+                const { versionId: _versionId, ...rest } = node;
+                onChange(rest);
+                return;
+              }
+              onChange({ ...node, versionId });
+            }}
+          />
+        </>
+      ) : null}
+      {showInputs ? (
+        <JsonInspectorField
+          id="wf-node-subflow-inputs"
+          label="Inputs"
+          value={node.inputs}
+          onChange={(value) => onChange({ ...node, inputs: value as Record<string, unknown> })}
+        />
+      ) : null}
     </div>
   );
 }

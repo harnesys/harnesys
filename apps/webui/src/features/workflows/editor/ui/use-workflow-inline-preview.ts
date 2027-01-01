@@ -15,14 +15,14 @@ export function useWorkflowInlinePreview(drillKey: string) {
   const setPreview = (next: WorkflowInlinePreviewState) => {
     setPreviewByGraph((previous) => ({ ...previous, [drillKey]: next }));
   };
-  const toggleInlineSubflow = (path: string) => {
+  const toggleInlinePath = (path: string) => {
     setPreview(toggleWorkflowInlinePath(preview, path));
   };
-  const expandAllSubflows = () => {
+  const expandAllInline = () => {
     setPreview(expandAllWorkflowInlinePaths());
   };
-  const collapseAllSubflows = () => {
+  const collapseAllInline = () => {
     setPreview(collapseAllWorkflowInlinePaths());
   };
-  return { preview, toggleInlineSubflow, expandAllSubflows, collapseAllSubflows };
+  return { preview, toggleInlinePath, expandAllInline, collapseAllInline };
 }

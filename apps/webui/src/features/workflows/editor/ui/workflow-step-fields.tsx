@@ -14,14 +14,13 @@ import {
 import { ScriptEnvField } from './workflow-script-env-field';
 import { WorkspaceInspectorField } from './workflow-workspace-field';
 
-export function ScriptFields({
+export function ScriptGeneralFields({
   node,
   onChange,
 }: {
   node: ScriptNode;
   onChange: (node: ScriptNode) => void;
 }) {
-  const orgId = useOrgId() ?? '';
   return (
     <div className="flex flex-col gap-2.5">
       <CodeInspectorField
@@ -73,6 +72,20 @@ export function ScriptFields({
         placeholder="relative or absolute path"
         onChange={(value) => onChange({ ...node, cwd: value.length === 0 ? undefined : value })}
       />
+    </div>
+  );
+}
+
+export function ScriptEnvironmentFields({
+  node,
+  onChange,
+}: {
+  node: ScriptNode;
+  onChange: (node: ScriptNode) => void;
+}) {
+  const orgId = useOrgId() ?? '';
+  return (
+    <div className="flex flex-col gap-2.5">
       <ScriptEnvField
         value={node.env ?? {}}
         orgId={orgId}
@@ -84,6 +97,19 @@ export function ScriptFields({
         value={node.workspace}
         onChange={(value) => onChange({ ...node, workspace: value })}
       />
+    </div>
+  );
+}
+
+export function ScriptDataFields({
+  node,
+  onChange,
+}: {
+  node: ScriptNode;
+  onChange: (node: ScriptNode) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
       <SchemaInspectorField
         id="wf-node-script-input-schema"
         label="Input schema"
@@ -106,7 +132,7 @@ export function ScriptFields({
   );
 }
 
-export function TransformFields({
+export function TransformGeneralFields({
   node,
   variables,
   onChange,
@@ -140,6 +166,19 @@ export function TransformFields({
         value={node.seed}
         onChange={(value) => onChange({ ...node, seed: value })}
       />
+    </div>
+  );
+}
+
+export function TransformDataFields({
+  node,
+  onChange,
+}: {
+  node: TransformNode;
+  onChange: (node: TransformNode) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
       <SchemaInspectorField
         id="wf-node-transform-input-schema"
         label="Input schema"

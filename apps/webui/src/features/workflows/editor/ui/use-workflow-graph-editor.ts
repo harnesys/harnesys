@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: graph editor state keeps inline preview, live view and drill wiring together
 import type { WorkflowNode, WorkflowNodeType, WorkflowSpec } from '@harnesys/contracts';
 import { type Connection, type EdgeChange, type NodeChange, useReactFlow } from '@xyflow/react';
 import { type DragEvent as ReactDragEvent, useEffect, useState } from 'react';
@@ -14,6 +15,7 @@ import {
   type WorkflowRankdir,
   type WorkflowSubflowCatalog,
 } from '@/features/workflows/common';
+import { EMPTY_WORKFLOW_DRILL_PATH, useWorkflowDrillStore } from '@/features/workflows/library';
 import { toast } from '@/shared/ui/toast';
 import {
   useWorkflowEditorLiveView,
@@ -49,7 +51,11 @@ export interface UseWorkflowGraphEditorInput {
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   subflowCatalog?: WorkflowSubflowCatalog;
-  onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
+  onOpenWorkflow?: (
+    workflowId: string,
+    versionId?: string,
+    drillPath?: readonly WorkflowDrillStep[],
+  ) => void;
   live?: WorkflowGraphEditorLiveInput;
 }
 export function useWorkflowGraphEditor({
@@ -64,12 +70,31 @@ export function useWorkflowGraphEditor({
   live,
 }: UseWorkflowGraphEditorInput) {
   const { screenToFlowPosition, fitView } = useReactFlow();
-  const [drillPath, setDrillPath] = useState<WorkflowDrillStep[]>([]);
+  const storedDrillPath = useWorkflowDrillStore((state) =>
+    workflowId === undefined
+      ? EMPTY_WORKFLOW_DRILL_PATH
+      : (state.byWorkflow[workflowId] ?? EMPTY_WORKFLOW_DRILL_PATH),
+  );
+  const [localDrillPath, setLocalDrillPath] = useState<WorkflowDrillStep[]>([]);
+  const drillPath = workflowId === undefined ? localDrillPath : storedDrillPath;
+  const setDrillPath = (
+    next:
+      | readonly WorkflowDrillStep[]
+      | ((current: readonly WorkflowDrillStep[]) => readonly WorkflowDrillStep[]),
+  ) => {
+    const resolved = typeof next === 'function' ? next(drillPath) : next;
+    if (workflowId === undefined) {
+      setLocalDrillPath([...resolved]);
+      return;
+    }
+    useWorkflowDrillStore.getState().setDrillPath(workflowId, resolved);
+  };
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [mode, setModeState] = useState<'canvas' | 'json'>('canvas');
   const [rankdir, setRankdir] = useState<WorkflowRankdir>('LR');
   const [dragPositions, setDragPositions] = useState<Record<string, WorkflowPoint>>({});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: drill setter is derived from the workflow store key
   useEffect(() => {
     if (workflowGraphAtPath(spec, drillPath) === null) {
       setDrillPath([]);
@@ -80,7 +105,7 @@ export function useWorkflowGraphEditor({
   const drillKey = drillPathKey(drillPath);
   const currentGraph = workflowGraphAtPath(spec, drillPath) ?? spec.graph;
   const currentIssues = scopeWorkflowIssuesToGraph(spec, issues, drillPath, currentGraph);
-  const { preview, toggleInlineSubflow, expandAllSubflows, collapseAllSubflows } =
+  const { preview, toggleInlinePath, expandAllInline, collapseAllInline } =
     useWorkflowInlinePreview(drillKey);
   const liveView = useWorkflowEditorLiveView({
     spec,
@@ -153,6 +178,11 @@ export function useWorkflowGraphEditor({
   const drillInto = (step: WorkflowDrillStep) => {
     setModeState('canvas');
     setDrillPath((current) => [...current, step]);
+    clearSelection();
+  };
+  const drillTo = (path: readonly WorkflowDrillStep[]) => {
+    setModeState('canvas');
+    setDrillPath(path);
     clearSelection();
   };
   const handleNodesChange = (changes: NodeChange<WorkflowCanvasNode>[]) => {
@@ -311,10 +341,13 @@ export function useWorkflowGraphEditor({
     clearSelection,
     selectNode,
     selectEdge,
-    toggleInlineSubflow,
-    expandAllSubflows,
-    collapseAllSubflows,
+    workflowId,
+    subflowCatalog,
+    toggleInlinePath,
+    expandAllInline,
+    collapseAllInline,
     drillInto,
+    drillTo,
     handleNodesChange,
     handleEdgesChange,
     handleConnect,

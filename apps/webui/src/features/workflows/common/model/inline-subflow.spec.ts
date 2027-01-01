@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: inline model cases cover subflows and nested containers together
 import { describe, expect, test } from 'bun:test';
 import type {
   SubflowNode,
@@ -214,6 +215,101 @@ describe('workflow inline subflow model', () => {
       state: 'unavailable',
       availability: 'depth-limit',
     });
+  });
+
+  test('expands loop and parallel container bodies inline and keeps collapsed info', () => {
+    const loopGraph: WorkflowGraph = {
+      nodes: [
+        { id: 'start', type: 'start' },
+        {
+          id: 'loop',
+          label: 'Loop body',
+          type: 'loop',
+          until: 'true',
+          maxIterations: 2,
+          errorMode: 'fail-fast',
+          body: {
+            nodes: [
+              { id: 'ls', type: 'start' },
+              { id: 'le', type: 'end' },
+            ],
+            edges: [{ id: 'le1', from: 'ls', fromHandle: 'out', to: 'le' }],
+          },
+        },
+        { id: 'end', type: 'end' },
+      ],
+      edges: [],
+    };
+    const collapsed = buildWorkflowInlineModel({ graph: loopGraph, expandByDefault: false });
+    expect(collapsed.groups).toEqual([]);
+    expect(collapsed.nodes.find((node) => node.id === 'loop')?.container).toMatchObject({
+      state: 'collapsed',
+      childNodeCount: 2,
+    });
+    const expanded = buildWorkflowInlineModel({
+      graph: loopGraph,
+      expanded: ['loop'],
+      expandByDefault: false,
+    });
+    const group = expanded.groups.find((entry) => entry.id === 'loop');
+    expect(group?.kind).toBe('container');
+    expect(group?.directChildIds).toEqual(['loop/ls', 'loop/le']);
+    expect(expanded.nodes.find((node) => node.id === 'loop/ls')?.ancestorGroupIds).toEqual([
+      'loop',
+    ]);
+    expect(expanded.edges.find((edge) => edge.id === 'loop/le1')).toMatchObject({
+      source: 'loop/ls',
+      target: 'loop/le',
+      containingGroupId: 'loop',
+    });
+  });
+
+  test('expands parallel branches under one container group', () => {
+    const parallelGraph: WorkflowGraph = {
+      nodes: [
+        { id: 'start', type: 'start' },
+        {
+          id: 'par',
+          type: 'parallel',
+          errorMode: 'fail-fast',
+          branches: [
+            {
+              id: 'a',
+              graph: {
+                nodes: [
+                  { id: 'as', type: 'start' },
+                  { id: 'ae', type: 'end' },
+                ],
+                edges: [],
+              },
+            },
+            {
+              id: 'b',
+              graph: {
+                nodes: [
+                  { id: 'bs', type: 'start' },
+                  { id: 'be', type: 'end' },
+                ],
+                edges: [],
+              },
+            },
+          ],
+        },
+        { id: 'end', type: 'end' },
+      ],
+      edges: [],
+    };
+    const model = buildWorkflowInlineModel({
+      graph: parallelGraph,
+      expanded: ['par'],
+      expandByDefault: false,
+    });
+    const group = model.groups.find((entry) => entry.id === 'par');
+    expect(group?.kind).toBe('container');
+    expect(group?.branchCount).toBe(2);
+    expect(group?.directChildIds).toEqual(['par/a/as', 'par/a/ae', 'par/b/bs', 'par/b/be']);
+    expect(model.nodes.find((node) => node.id === 'par/a/as')?.ancestorGroupIds).toEqual(['par']);
+    expect(model.nodes.find((node) => node.id === 'par/b/bs')?.ancestorGroupIds).toEqual(['par']);
   });
 
   test('resolves version-specific catalog entries and root saved positions', () => {

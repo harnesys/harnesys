@@ -1,5 +1,5 @@
 import { type NodeProps } from '@xyflow/react';
-import { AlertTriangleIcon, ChevronDownIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
+import { AlertTriangleIcon, ChevronRightIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { StatusDot } from '@/shared/ui/status-dot';
@@ -124,7 +124,6 @@ function InlineOpenButton({
 }
 
 function InlineSubflowSummary({ data }: { data: WorkflowNodeData }) {
-  const actions = useWorkflowCanvasActions();
   const meta = data.inline;
   const subflow = meta?.subflow;
   if (meta === undefined || subflow === undefined || subflow.state === 'expanded') {
@@ -143,18 +142,6 @@ function InlineSubflowSummary({ data }: { data: WorkflowNodeData }) {
           workflowId={subflow.workflowId}
           versionId={subflow.versionId}
         />
-        <button
-          type="button"
-          className="nodrag inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[9px] text-foreground/80 transition-colors hover:bg-muted"
-          data-testid={`workflow-inline-expand-${meta.path}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            actions.toggleInlineSubflow?.(meta.path);
-          }}
-        >
-          <ChevronDownIcon className="size-2.5" aria-hidden="true" />
-          Expand
-        </button>
       </div>
     );
   }
@@ -175,13 +162,17 @@ function InlineSubflowSummary({ data }: { data: WorkflowNodeData }) {
 }
 
 export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNode>) {
+  const actions = useWorkflowCanvasActions();
   const { node, overlay, issues } = data;
   const rankdir = data.rankdir ?? 'LR';
   const appearance = workflowNodeAppearance(node.type);
   const Icon = appearance.icon;
   const { errors, warnings } = issueCounts(issues);
   const title = nodeTitle(issues, overlay?.errorMessage ?? overlay?.lockedReason);
-  if (data.inline?.subflow?.state === 'expanded' && data.inline.frame !== undefined) {
+  if (
+    (data.inline?.subflow?.state === 'expanded' || data.inline?.container?.state === 'expanded') &&
+    data.inline.frame !== undefined
+  ) {
     return (
       <WorkflowInlineGroupView
         data={data}
@@ -214,6 +205,11 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
     );
   }
   const containerSummary = isWorkflowContainer(node) ? workflowContainerSummary(node) : undefined;
+  const inlinePath = data.inline?.path;
+  const expandable =
+    inlinePath !== undefined &&
+    actions.toggleInlinePath !== undefined &&
+    (data.inline?.subflow?.state === 'collapsed' || data.inline?.container?.state === 'collapsed');
   const nestedSubflows = isWorkflowBodyContainer(node) ? workflowContainerSubflowCount(node) : 0;
   const running = overlay?.status === 'running';
   const waiting = overlay?.status === 'waiting' || overlay?.status === 'waiting_capacity';
@@ -251,6 +247,21 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
       ) : null}
       <WorkflowTargetHandle node={node} rankdir={rankdir} className={appearance.handle} />
       <div className="flex min-w-0 items-start gap-2 px-2.5 py-2">
+        {expandable ? (
+          <button
+            type="button"
+            className="nodrag -ml-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-label={`Expand ${workflowNodeLabel(node)}`}
+            title="Expand"
+            data-testid={`workflow-inline-toggle-${inlinePath}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.toggleInlinePath?.(inlinePath);
+            }}
+          >
+            <ChevronRightIcon className="size-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
         <span
           className={cn(
             'flex size-6 shrink-0 items-center justify-center rounded-[6px]',

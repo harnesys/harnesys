@@ -221,75 +221,93 @@ export function ParallelFields({
 export function ForeachFields({
   node,
   variables,
+  section,
   onChange,
 }: {
   node: WorkflowForeachNode;
   variables: readonly string[];
+  section?: 'general' | 'workspace';
   onChange: (node: WorkflowForeachNode) => void;
 }) {
+  const showGeneral = section === undefined || section === 'general';
+  const showWorkspace = section === undefined || section === 'workspace';
   return (
     <div className="flex flex-col gap-2.5">
-      <ExpressionInspectorField
-        id="wf-node-foreach-items"
-        label="Items expression"
-        value={node.items}
-        variables={variables}
-        onChange={(value) => onChange({ ...node, items: value })}
-      />
-      <TextInspectorField
-        id="wf-node-foreach-item-key"
-        label="Item key"
-        value={node.itemKey ?? ''}
-        mono
-        placeholder="optional stable key expression"
-        onChange={(value) => onChange({ ...node, itemKey: value.length === 0 ? undefined : value })}
-      />
-      <TextInspectorField
-        id="wf-node-foreach-concurrency"
-        label="Concurrency"
-        value={node.concurrency === undefined ? '' : String(node.concurrency)}
-        placeholder="number or expression"
-        onChange={(value) => {
-          const trimmed = value.trim();
-          if (trimmed.length === 0) {
-            onChange({ ...node, concurrency: undefined });
-            return;
-          }
-          const numeric = Number(trimmed);
-          onChange({
-            ...node,
-            concurrency: Number.isInteger(numeric) && String(numeric) === trimmed ? numeric : value,
-          });
-        }}
-      />
-      <NumberInspectorField
-        id="wf-node-foreach-max-items"
-        label="Max items"
-        value={node.maxItems}
-        min={1}
-        onChange={(value) => onChange({ ...node, maxItems: Math.max(1, value ?? node.maxItems) })}
-      />
-      <SelectInspectorField
-        id="wf-node-foreach-error-mode"
-        label="Error mode"
-        value={node.errorMode}
-        items={[...ERROR_MODE_ITEMS]}
-        onChange={(value) =>
-          onChange({ ...node, errorMode: value as 'fail-fast' | 'collect-null' | 'collect-errors' })
-        }
-      />
-      <SwitchInspectorField
-        label="Streaming items"
-        checked={node.streaming}
-        onCheckedChange={(checked) => onChange({ ...node, streaming: checked })}
-      />
-      <WorkspaceInspectorField
-        value={node.workspace}
-        onChange={(value) => onChange({ ...node, workspace: value })}
-      />
-      <p className="text-[10px] text-muted-foreground">
-        Open the body from the canvas to edit steps inside the loop.
-      </p>
+      {showGeneral ? (
+        <>
+          <ExpressionInspectorField
+            id="wf-node-foreach-items"
+            label="Items expression"
+            value={node.items}
+            variables={variables}
+            onChange={(value) => onChange({ ...node, items: value })}
+          />
+          <TextInspectorField
+            id="wf-node-foreach-item-key"
+            label="Item key"
+            value={node.itemKey ?? ''}
+            mono
+            placeholder="optional stable key expression"
+            onChange={(value) =>
+              onChange({ ...node, itemKey: value.length === 0 ? undefined : value })
+            }
+          />
+          <TextInspectorField
+            id="wf-node-foreach-concurrency"
+            label="Concurrency"
+            value={node.concurrency === undefined ? '' : String(node.concurrency)}
+            placeholder="number or expression"
+            onChange={(value) => {
+              const trimmed = value.trim();
+              if (trimmed.length === 0) {
+                onChange({ ...node, concurrency: undefined });
+                return;
+              }
+              const numeric = Number(trimmed);
+              onChange({
+                ...node,
+                concurrency:
+                  Number.isInteger(numeric) && String(numeric) === trimmed ? numeric : value,
+              });
+            }}
+          />
+          <NumberInspectorField
+            id="wf-node-foreach-max-items"
+            label="Max items"
+            value={node.maxItems}
+            min={1}
+            onChange={(value) =>
+              onChange({ ...node, maxItems: Math.max(1, value ?? node.maxItems) })
+            }
+          />
+          <SelectInspectorField
+            id="wf-node-foreach-error-mode"
+            label="Error mode"
+            value={node.errorMode}
+            items={[...ERROR_MODE_ITEMS]}
+            onChange={(value) =>
+              onChange({
+                ...node,
+                errorMode: value as 'fail-fast' | 'collect-null' | 'collect-errors',
+              })
+            }
+          />
+          <SwitchInspectorField
+            label="Streaming items"
+            checked={node.streaming}
+            onCheckedChange={(checked) => onChange({ ...node, streaming: checked })}
+          />
+          <p className="text-[10px] text-muted-foreground">
+            Open the body from the canvas to edit steps inside the loop.
+          </p>
+        </>
+      ) : null}
+      {showWorkspace ? (
+        <WorkspaceInspectorField
+          value={node.workspace}
+          onChange={(value) => onChange({ ...node, workspace: value })}
+        />
+      ) : null}
     </div>
   );
 }

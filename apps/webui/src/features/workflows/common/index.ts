@@ -20,7 +20,7 @@
  *   overlays, issues and `selectedNodeId`. `computeWorkflowInlineFocus` returns focused/dimmed
  *   node+edge id sets (~0.25 opacity), `resolveWorkflowInlineSelection` /
  *   `resolveWorkflowInlineEdgeSelection` expose read-only + open-subflow targets, and
- *   `WorkflowFlowCanvas` accepts `actions` (`toggleInlineSubflow`, `openSubflow`) via
+ *   `WorkflowFlowCanvas` accepts `actions` (`toggleInlinePath`, `openSubflow`) via
  *   `WorkflowCanvasActions`. Expanded subflows render as group frames whose body nodes are
  *   `readOnly`; live UI-RUN can reuse the same builder with step overlays/edge overlays.
  * - Statuses: `WORKFLOW_STEP_STATUS_VISUALS`, `WORKFLOW_RUN_STATUS_VISUALS`,
@@ -102,6 +102,8 @@ export {
   WORKFLOW_NODE_SUMMARY_HEIGHT,
   WORKFLOW_NODE_WIDTH,
 } from './model/graph-layout';
+export type { WorkflowNodeNavigation } from './model/graph-navigation';
+export { resolveWorkflowNodeNavigation } from './model/graph-navigation';
 export type {
   WorkflowCanvasEdge,
   WorkflowCanvasNode,

@@ -1,6 +1,10 @@
 import type { OnMoveStart } from '@xyflow/react';
 import type { RefObject } from 'react';
-import { drillTargetsForNode, WorkflowFlowCanvas } from '@/features/workflows/common';
+import {
+  resolveWorkflowNodeNavigation,
+  type WorkflowDrillStep,
+  WorkflowFlowCanvas,
+} from '@/features/workflows/common';
 import type { useWorkflowGraphEditor } from './use-workflow-graph-editor';
 import { WORKFLOW_GRAPH_DND_TYPE, WorkflowGraphNodeToolbar } from './workflow-graph-node-toolbar';
 
@@ -12,7 +16,11 @@ export interface WorkflowGraphEditorStageProps {
   readOnly: boolean;
   followActive: boolean;
   liveActiveNodeId: string | null;
-  onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
+  onOpenWorkflow?: (
+    workflowId: string,
+    versionId?: string,
+    drillPath?: readonly WorkflowDrillStep[],
+  ) => void;
   onMoveStart: OnMoveStart;
   onInit: () => void;
   openNodeInspector: (nodeId: string) => void;
@@ -33,7 +41,7 @@ export function WorkflowGraphEditorStage({
 }: WorkflowGraphEditorStageProps) {
   const { canvas, nodes, edges, currentGraph } = editor;
   const canvasActions = {
-    toggleInlineSubflow: editor.toggleInlineSubflow,
+    toggleInlinePath: editor.toggleInlinePath,
     ...(onOpenWorkflow === undefined ? {} : { openSubflow: onOpenWorkflow }),
   };
   return (
@@ -69,31 +77,37 @@ export function WorkflowGraphEditorStage({
           if (descriptor === undefined) {
             return;
           }
-          if (descriptor.node.type === 'subflow') {
+          if (editor.workflowId === undefined) {
+            editor.selectNode(node.id);
+            return;
+          }
+          const navigation = resolveWorkflowNodeNavigation({
+            graph: currentGraph,
+            workflowId: editor.workflowId,
+            baseDrillPath: editor.drillPath,
+            ...(editor.subflowCatalog === undefined ? {} : { catalog: editor.subflowCatalog }),
+            nodeId: descriptor.node.id,
+            inlinePath: descriptor.path,
+          });
+          if (navigation?.kind === 'subflow') {
             if (onOpenWorkflow !== undefined && descriptor.subflow?.availability !== 'missing') {
-              onOpenWorkflow(
-                descriptor.node.workflowId,
-                descriptor.subflow?.versionId ?? descriptor.node.versionId,
-              );
+              onOpenWorkflow(navigation.workflowId, navigation.versionId, []);
             } else {
               editor.selectNode(node.id);
             }
             return;
           }
-          if (descriptor.depth > 0) {
-            editor.selectNode(node.id);
+          if (navigation?.kind === 'container') {
+            if (navigation.workflowId === editor.workflowId) {
+              editor.drillTo(navigation.drillPath);
+            } else if (onOpenWorkflow !== undefined) {
+              onOpenWorkflow(navigation.workflowId, undefined, navigation.drillPath);
+            } else {
+              editor.selectNode(node.id);
+            }
             return;
           }
-          const nodeSource = currentGraph.nodes.find((entry) => entry.id === node.id);
-          if (nodeSource === undefined) {
-            return;
-          }
-          const targets = drillTargetsForNode(nodeSource);
-          if (targets.length === 1 && targets[0] !== undefined) {
-            editor.drillInto(targets[0].step);
-          } else {
-            editor.selectNode(node.id);
-          }
+          editor.selectNode(node.id);
         }}
         onEdgeClick={(edge) => {
           openEdgeInspector(edge.id);

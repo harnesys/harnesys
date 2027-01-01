@@ -1,4 +1,4 @@
-import type { SubflowNode } from '@harnesys/contracts';
+import { workflowNodeLabel } from './graph-drill';
 import type { WorkflowPoint } from './graph-types';
 import {
   prepareWorkflowInlinePlan,
@@ -32,14 +32,6 @@ function addPoints(left: WorkflowPoint, right: WorkflowPoint): WorkflowPoint {
   return { x: left.x + right.x, y: left.y + right.y };
 }
 
-function ancestorGroupIds(path: readonly string[]): string[] {
-  const result: string[] = [];
-  for (let index = 1; index <= path.length; index += 1) {
-    result.push(path.slice(0, index).join('/'));
-  }
-  return result;
-}
-
 function emitExpandedGroup(
   entry: WorkflowInlinePlanNode,
   plan: WorkflowInlineGraphPlan,
@@ -48,32 +40,45 @@ function emitExpandedGroup(
   sink: EmitSink,
   tasks: EmitTask[],
 ): void {
-  const node = entry.node as SubflowNode;
-  const childPlan = entry.childPlan;
+  const node = entry.node;
+  const childPlans = entry.childPlans;
   const frame = entry.frame;
-  const childOffset = entry.childOffset;
-  if (childPlan === undefined || frame === undefined || childOffset === undefined) {
+  if (childPlans === undefined || frame === undefined) {
     return;
   }
-  const directChildIds = childPlan.nodes.map((child) =>
-    workflowInlineNodeId(childPlan.path, child.node.id),
+  const directChildIds = childPlans.flatMap((child) =>
+    child.plan.nodes.map((grandchild) => workflowInlineNodeId(child.plan.path, grandchild.node.id)),
   );
+  const isSubflow = node.type === 'subflow';
   sink.groups.push({
     id: inlineId,
     node,
+    kind: isSubflow ? 'subflow' : 'container',
     path: plan.path,
     depth: plan.depth,
     position: absolute,
     frame,
-    workflowId: node.workflowId,
-    ...(entry.subflow?.workflowName === undefined
+    ...(isSubflow
+      ? {
+          workflowId: node.workflowId,
+          ...(entry.subflow?.workflowName === undefined
+            ? {}
+            : { workflowName: entry.subflow.workflowName }),
+        }
+      : {}),
+    ...(entry.container?.branchCount === undefined
       ? {}
-      : { workflowName: entry.subflow.workflowName }),
-    childNodeCount: childPlan.graph.nodes.length,
+      : { branchCount: entry.container.branchCount }),
+    childNodeCount:
+      entry.subflow?.childNodeCount ??
+      entry.container?.childNodeCount ??
+      childPlans.reduce((total, child) => total + child.plan.graph.nodes.length, 0),
     directChildIds,
     containingGroupId: plan.containingGroupId,
   });
-  tasks.push({ plan: childPlan, offset: addPoints(absolute, childOffset) });
+  for (const child of childPlans) {
+    tasks.push({ plan: child.plan, offset: addPoints(absolute, child.offset) });
+  }
 }
 
 function emitDirectNodes(
@@ -83,7 +88,6 @@ function emitDirectNodes(
   tasks: EmitTask[],
 ): Set<string> {
   const ids = new Set<string>();
-  const ancestors = ancestorGroupIds(plan.path);
   for (const entry of plan.nodes) {
     const inlineId = workflowInlineNodeId(plan.path, entry.node.id);
     ids.add(inlineId);
@@ -98,10 +102,11 @@ function emitDirectNodes(
       size: { ...entry.size },
       readOnly: plan.depth > 0,
       containingGroupId: plan.containingGroupId,
-      ancestorGroupIds: ancestors,
+      ancestorGroupIds: plan.ancestorGroupIds,
       ...(entry.subflow === undefined ? {} : { subflow: entry.subflow }),
+      ...(entry.container === undefined ? {} : { container: entry.container }),
     });
-    if (entry.subflow?.state === 'expanded') {
+    if (entry.subflow?.state === 'expanded' || entry.container?.state === 'expanded') {
       emitExpandedGroup(entry, plan, inlineId, absolute, sink, tasks);
     }
   }
@@ -177,7 +182,7 @@ export function computeWorkflowInlineFocus(
   if (selected === undefined || selected.depth === 0) {
     return noFocus(model);
   }
-  if (selected.subflow?.state === 'expanded') {
+  if (selected.subflow?.state === 'expanded' || selected.container?.state === 'expanded') {
     return noFocus(model);
   }
   const innermost = selected.ancestorGroupIds[selected.ancestorGroupIds.length - 1];
@@ -240,6 +245,9 @@ function containingSubflowTarget(
     return null;
   }
   const groupNode = model.nodes.find((entry) => entry.id === groupId);
+  if (group.workflowId === undefined) {
+    return null;
+  }
   return {
     openWorkflowId: group.workflowId,
     ...(groupNode?.subflow?.versionId === undefined
@@ -271,15 +279,16 @@ export function resolveWorkflowInlineEdgeSelection(
     };
   }
   const groupNode = model.nodes.find((entry) => entry.id === group.id);
+  const groupName = group.workflowName ?? workflowNodeLabel(group.node);
   return {
     edge,
     readOnly: true,
-    openWorkflowId: group.workflowId,
+    openWorkflowId: group.kind === 'subflow' ? (group.workflowId ?? null) : null,
     ...(groupNode?.subflow?.versionId === undefined
       ? {}
       : { openVersionId: groupNode.subflow.versionId }),
     subflowId: group.id,
-    ...(group.workflowName === undefined ? {} : { subflowName: group.workflowName }),
+    subflowName: groupName,
   };
 }
 
@@ -294,13 +303,16 @@ export function resolveWorkflowInlineSelection(
   if (node === undefined) {
     return null;
   }
-  const isGroup = node.subflow?.state === 'expanded';
+  const isGroup = node.subflow?.state === 'expanded' || node.container?.state === 'expanded';
   const direct = directSubflowTarget(node);
   const contained = direct === null ? containingSubflowTarget(model, node) : null;
   const target = direct ?? contained;
   const group = model.groups.find((entry) => entry.id === node.containingGroupId);
+  const groupName = group === undefined ? undefined : workflowNodeLabel(group.node);
   const subflowName =
-    direct !== null ? node.subflow?.workflowName : (contained?.subflowName ?? group?.workflowName);
+    direct !== null
+      ? node.subflow?.workflowName
+      : (contained?.subflowName ?? group?.workflowName ?? groupName);
   return {
     node,
     isGroup,

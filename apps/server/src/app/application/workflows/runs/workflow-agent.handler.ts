@@ -166,6 +166,8 @@ export async function executeAgentAttempt(
     attempt: ctx.attempt.attempt,
     agentId: node.agentId,
     prompt,
+    ...(node.modeId === undefined ? {} : { modeId: node.modeId }),
+    ...(node.skills === undefined || node.skills.length === 0 ? {} : { skills: node.skills }),
     ...(outputSchema === undefined ? {} : { outputSchema }),
     ...(workspaceRef === undefined ? {} : { workspaceRef }),
     capabilities,

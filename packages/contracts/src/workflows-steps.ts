@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NotificationOrgRoleSchema } from './actor.ts';
 import { AgentGenerationSettingsSchema } from './agent-model.ts';
+import { MODE_ID_RE } from './mode-presets.ts';
 import { TRIGGER_SCRIPT_ENV_KEY, TriggerScriptShellSchema } from './trigger-scripts.ts';
 import {
   WORKFLOW_LLM_MAX_TOOL_STEPS,
@@ -55,6 +56,16 @@ export const AgentNodeSchema = z
     type: z.literal('agent'),
     prompt: WorkflowPromptTemplateSchema,
     agentId: z.string().uuid(),
+    /**
+     * Agent-local mode or organization mode preset id for this step. Omitted uses the agent's
+     * default mode; "default" explicitly disables mode overrides.
+     */
+    modeId: z.string().regex(MODE_ID_RE).max(48).optional(),
+    /** Skills requested with the step prompt (composer skill mention semantics). */
+    skills: z
+      .array(z.string().regex(/^[A-Za-z0-9:_-]{1,120}$/))
+      .max(10)
+      .optional(),
     outputSchema: WorkflowJsonSchemaSchema.optional(),
     workspace: WorkflowWorkspaceRefSchema.optional(),
     model: z.string().trim().min(1).max(200).optional(),

@@ -51,17 +51,15 @@ export function WorkflowGraphNodeToolbar({ onAdd }: { onAdd: (type: WorkflowNode
       role="toolbar"
       aria-label="Add workflow nodes"
       aria-orientation="horizontal"
-      className="scrollbar-none pointer-events-auto absolute top-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-3 overflow-x-auto rounded-2xl border border-border bg-popover px-2.5 py-2"
+      className="scrollbar-none pointer-events-auto absolute top-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-xl border border-border/60 bg-popover/90 px-2 py-1.5 shadow-xs backdrop-blur-xs"
       data-testid="workflow-palette"
     >
       {groups.map((group, index) => (
         <Fragment key={group.id}>
-          {index === 0 ? null : (
-            <span aria-hidden="true" className="workflow-palette-divider mx-0.5" />
-          )}
+          {index === 0 ? null : <span aria-hidden="true" className="workflow-palette-divider" />}
           <fieldset
             aria-label={group.label}
-            className="m-0 flex shrink-0 items-center gap-3 border-0 p-0"
+            className="m-0 flex shrink-0 items-center gap-1 border-0 p-0"
           >
             {group.entries.map((entry) => (
               <NodeButton key={entry.type} entry={entry} onAdd={onAdd} />
@@ -97,11 +95,11 @@ function NodeButton({
               event.dataTransfer.effectAllowed = 'copy';
             }}
             onClick={() => onAdd(entry.type)}
-            className="workflow-palette-tile flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg outline-none active:translate-y-px active:cursor-grabbing"
+            className="workflow-palette-tile flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md outline-none active:cursor-grabbing"
           />
         }
       >
-        <Icon className="size-4" aria-hidden="true" />
+        <Icon className="size-3.5" aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6} className="flex-col items-start gap-0.5">
         <span className="font-medium text-foreground">{appearance.label}</span>

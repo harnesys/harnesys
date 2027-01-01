@@ -369,6 +369,27 @@ describe('validateWorkflowSpec structure', () => {
     expect(orphan?.path).toEqual(['graph', 'nodes', 1]);
   });
 
+  test('accepts modeId on agent nodes without indexing it as an unknown field', () => {
+    const result = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            agentNode('work', 'Do work', { modeId: 'review' }),
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'work' },
+            { id: 'e2', from: 'work', fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(result.valid).toBe(true);
+    expect(result.issues).toEqual([]);
+    expect(result.spec?.graph.nodes[1]).toMatchObject({ type: 'agent', modeId: 'review' });
+  });
+
   test('maps schema validation errors to node field paths', () => {
     const result = validateWorkflowSpec(
       specWithGraph(

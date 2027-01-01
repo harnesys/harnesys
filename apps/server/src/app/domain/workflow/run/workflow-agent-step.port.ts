@@ -17,6 +17,7 @@ export interface WorkflowAgentStepStartRequest {
   prompt: string;
   outputSchema?: WorkflowJsonSchema;
   modeId?: string;
+  skills?: string[];
   workspaceRef?: WorkspaceRef;
   capabilities?: WorkflowAgentStepCapabilities;
   permissions?: PermissionMap;

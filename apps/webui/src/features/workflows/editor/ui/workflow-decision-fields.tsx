@@ -20,7 +20,7 @@ import { DecisionImagesField } from './workflow-decision-images';
 import { DecisionQuestionsField } from './workflow-decision-questions';
 import { InspectorField, SelectInspectorField } from './workflow-inspector-fields';
 
-export function DecisionFields({
+export function DecisionGeneralFields({
   node,
   orgId,
   onChange,
@@ -30,9 +30,22 @@ export function DecisionFields({
   onChange: (node: DecisionNode) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3" data-testid="wf-node-decision-fields">
+    <div className="flex flex-col gap-3" data-testid="wf-node-decision-general">
       <DecisionModelField node={node} orgId={orgId} onChange={onChange} />
       <DecisionStateField node={node} onChange={onChange} />
+    </div>
+  );
+}
+
+export function DecisionQuestionsFields({
+  node,
+  onChange,
+}: {
+  node: DecisionNode;
+  onChange: (node: DecisionNode) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3" data-testid="wf-node-decision-questions-section">
       <DecisionQuestionsField node={node} onChange={onChange} />
       <DecisionImagesField node={node} onChange={onChange} />
     </div>

@@ -59,6 +59,7 @@ function failedState(
 
 interface ThreadWorkflowInfo {
   agentId?: string;
+  skills?: string[];
   trigger?: PlacementTrigger;
   startedByUserId?: string;
 }
@@ -87,10 +88,19 @@ function workflowInfoOf(metadata: Record<string, unknown> | undefined): ThreadWo
   if (typeof workflow !== 'object' || workflow === null) {
     return {};
   }
-  const rec = workflow as { agentId?: unknown; trigger?: unknown; startedByUserId?: unknown };
+  const rec = workflow as {
+    agentId?: unknown;
+    skills?: unknown;
+    trigger?: unknown;
+    startedByUserId?: unknown;
+  };
   const trigger = triggerOf(rec.trigger);
+  const skills = Array.isArray(rec.skills)
+    ? rec.skills.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+    : [];
   return {
     ...(typeof rec.agentId === 'string' && rec.agentId.length > 0 ? { agentId: rec.agentId } : {}),
+    ...(skills.length > 0 ? { skills } : {}),
     ...(trigger === undefined ? {} : { trigger }),
     ...(typeof rec.startedByUserId === 'string' && rec.startedByUserId.length > 0
       ? { startedByUserId: rec.startedByUserId }
@@ -241,7 +251,12 @@ function repairRequestOf(
       ...(info.startedByUserId === undefined ? {} : { startedByUserId: info.startedByUserId }),
     },
     trigger: info.trigger ?? { kind: 'chat', id: state.threadId },
-    body: { text, agentId: info.agentId, origin: 'workflow' },
+    body: {
+      text,
+      agentId: info.agentId,
+      origin: 'workflow',
+      ...(info.skills === undefined || info.skills.length === 0 ? {} : { skills: info.skills }),
+    },
   };
 }
 
