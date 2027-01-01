@@ -16,6 +16,7 @@ import {
   CreateIssueBodySchema,
   CreateIssueLabelBodySchema,
   IssueVerdictBodySchema,
+  MAX_ISSUE_SEARCH_QUERY_CHARS,
   UpdateIssueBoardBodySchema,
   UpdateIssueBodySchema,
   UpdateIssueStatusBodySchema,
@@ -31,6 +32,7 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     assigneeKind: AssigneeKindSchema.optional(),
     assigneeAgentId: z.string().uuid().optional(),
     includeArchived: z.boolean().optional(),
+    query: z.string().trim().min(1).max(MAX_ISSUE_SEARCH_QUERY_CHARS).optional(),
   }),
   z.object({
     kind: z.literal('issue.get'),

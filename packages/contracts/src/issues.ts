@@ -293,11 +293,14 @@ export const UpdateIssueLabelBodySchema = z.object({
 });
 export type UpdateIssueLabelBody = z.infer<typeof UpdateIssueLabelBodySchema>;
 
+export const MAX_ISSUE_SEARCH_QUERY_CHARS = 200;
+
 export const ListIssuesQuerySchema = z.object({
   boardId: z.string().uuid().optional(),
   includeArchived: z.enum(['true', 'false']).optional(),
   assigneeActorId: z.string().min(1).optional(),
   assigneeKind: AssigneeKindSchema.optional(),
+  query: z.string().trim().min(1).max(MAX_ISSUE_SEARCH_QUERY_CHARS).optional(),
 });
 export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 

@@ -19,7 +19,7 @@ function columns(sqlite: Database, table: string): string[] {
 describe('0093_sidebar_archive', () => {
   test('is registered in the SQLite migration chain', () => {
     expect(SIDEBAR_ARCHIVE_MIGRATION_VERSION).toBe('0093_sidebar_archive');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0105_prompt_skills');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0106_issue_search_fts');
   });
 
   test('adds archived_at to sidebar entity tables idempotently', () => {

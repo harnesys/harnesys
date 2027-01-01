@@ -454,6 +454,7 @@ Query:
 - `includeArchived` — "true" | "false" (optional)
 - `assigneeActorId` — string (optional)
 - `assigneeKind` — "user" | "agent" | "none" (optional)
+- `query` — string (optional)
 
 | Response path | Type |
 |---|---|

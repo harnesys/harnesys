@@ -166,6 +166,12 @@ export {
   readBoundedText,
 } from './src/application/http/bounded-body.ts';
 export { sortIssueRecords } from './src/application/issue-list-order.ts';
+export {
+  issueMatchesSearch,
+  issueSearchTokens,
+  postgresIssueTsQuery,
+  sqliteIssueMatchQuery,
+} from './src/application/issue-search.ts';
 export type {
   LiveCapabilities,
   LiveCapabilitySource,

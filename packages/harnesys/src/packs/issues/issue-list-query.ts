@@ -1,3 +1,4 @@
+import { MAX_ISSUE_SEARCH_QUERY_CHARS } from '@harnesys/contracts';
 import {
   DEFAULT_ISSUE_LIST_DIR,
   DEFAULT_ISSUE_LIST_SORT,
@@ -26,7 +27,7 @@ const MAX_ISSUE_LIST_LIMIT = 200;
 
 const EMPTY_LISTING_NOTE =
   'no issues match these filters; call issue_list() without filters or pass includeArchived:true to see archived cards';
-const NARROW_WITH = 'narrow with boardId/statusKey/assigneeActorId/labelId/priority/type';
+const NARROW_WITH = 'narrow with boardId/statusKey/assigneeActorId/labelId/priority/type/query';
 
 interface IssueListToolInput {
   boardId?: string;
@@ -37,6 +38,7 @@ interface IssueListToolInput {
   labelId?: string;
   priority?: number;
   type?: IssueType;
+  query?: string;
   includeArchived?: boolean;
   compact?: boolean;
   sort?: IssueListSort;
@@ -95,6 +97,20 @@ function parseOptionalString(value: unknown, field: string): Validated<string | 
   return { value };
 }
 
+function parseSearchQuery(value: unknown): Validated<string | undefined> {
+  if (value === undefined) {
+    return { value: undefined };
+  }
+  if (typeof value !== 'string') {
+    return { error: 'query must be a string' };
+  }
+  const query = value.trim();
+  if (query.length > MAX_ISSUE_SEARCH_QUERY_CHARS) {
+    return { error: `query must be at most ${MAX_ISSUE_SEARCH_QUERY_CHARS} characters` };
+  }
+  return { value: query.length > 0 ? query : undefined };
+}
+
 function parseNarrowing(input: IssueListToolInput): Validated<IssueListFilter> {
   const filter: IssueListFilter = {};
   for (const field of [
@@ -120,6 +136,13 @@ function parseNarrowing(input: IssueListToolInput): Validated<IssueListFilter> {
   }
   if (input.type !== undefined) {
     filter.type = input.type;
+  }
+  const search = parseSearchQuery(input.query);
+  if ('error' in search) {
+    return search;
+  }
+  if (search.value !== undefined) {
+    filter.query = search.value;
   }
   if (input.includeArchived === true) {
     filter.includeArchived = true;
@@ -190,6 +213,7 @@ function echoFilters(query: IssueListQuery): Record<string, unknown> {
     ...(filter.labelId !== undefined ? { labelId: filter.labelId } : {}),
     ...(filter.priority !== undefined ? { priority: filter.priority } : {}),
     ...(filter.type !== undefined ? { type: filter.type } : {}),
+    ...(filter.query !== undefined ? { query: filter.query } : {}),
     ...(filter.includeArchived === true ? { includeArchived: true } : {}),
     ...(sort !== DEFAULT_ISSUE_LIST_SORT ? { sort } : {}),
     ...(dir !== DEFAULT_ISSUE_LIST_DIR ? { dir } : {}),

@@ -248,5 +248,38 @@ describe('IssueRepositoryAdapter SQL pushdown and scoped count/dependency querie
     ]);
     expect(await dependencies.listByIssues(ORG, ['i-u'])).toHaveLength(1);
     expect(await dependencies.listByIssues(ORG, ['i-a'])).toEqual([]);
+
+    await issues.insert({
+      ...baseIssue,
+      id: 'i-search-auth',
+      boardId: 'b-2',
+      title: 'Fix Authentication Token',
+      description: 'Login flow returns an expired session token',
+      statusKey: 'todo',
+    });
+    await issues.insert({
+      ...baseIssue,
+      id: 'i-search-billing',
+      boardId: 'b-2',
+      title: 'Billing export',
+      description: 'Monthly invoices and payments CSV',
+      statusKey: 'todo',
+    });
+    const searched = async (query: string) =>
+      (await issues.listFiltered(ORG, { boardId: 'b-2', query })).map((issue) => issue.id).sort();
+    expect(await searched('auth')).toEqual(['i-search-auth']);
+    expect(await searched('TOKEN')).toEqual(['i-search-auth']);
+    expect(await searched('invoice')).toEqual(['i-search-billing']);
+    expect(await searched('auth expired')).toEqual(['i-search-auth']);
+    expect(await searched('auth invoice')).toEqual([]);
+    expect(await searched('missing')).toEqual([]);
+    expect(await searched('')).toEqual(['i-b2', 'i-search-auth', 'i-search-billing']);
+
+    await issues.update(ORG, 'i-search-auth', {
+      title: 'Rotate signing keys',
+      description: 'Credentials are refreshed nightly',
+    });
+    expect(await searched('auth')).toEqual([]);
+    expect(await searched('rotate credential')).toEqual(['i-search-auth']);
   });
 });

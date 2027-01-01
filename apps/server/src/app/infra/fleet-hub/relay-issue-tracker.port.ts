@@ -83,6 +83,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       ...(filter?.assigneeActorId ? { assigneeActorId: filter.assigneeActorId } : {}),
       ...(filter?.assigneeKind ? { assigneeKind: filter.assigneeKind } : {}),
       ...(filter?.assigneeAgentId ? { assigneeAgentId: filter.assigneeAgentId } : {}),
+      ...(filter?.query ? { query: filter.query } : {}),
       ...(filter?.includeArchived ? { includeArchived: true } : {}),
     })) as { items: IssueRecord[] };
     return filterRelayIssueList(res.items.map(toIssueToolRow), filter);

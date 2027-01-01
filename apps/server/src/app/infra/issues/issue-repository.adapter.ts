@@ -79,7 +79,11 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
   override async listFiltered(orgId: string, filter: IssueListFilter): Promise<IssueRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readExecutor(orgId, session);
-    return await this.mapRows(orgId, await selectFilteredIssues(executor, orgId, filter), executor);
+    return await this.mapRows(
+      orgId,
+      await selectFilteredIssues(executor, orgId, filter, session.dialect),
+      executor,
+    );
   }
 
   async listByBoardWindow(

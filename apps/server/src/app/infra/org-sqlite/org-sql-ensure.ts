@@ -120,6 +120,7 @@ import {
   migrateBoardRulesNameColumn,
   migrateIssuesDispatchColumns,
 } from './org-sql-issue-migrations.ts';
+import { ensureIssuesFts } from './org-sql-issues-fts.ts';
 import { ensureKnowledgeSchema } from './org-sql-knowledge.ts';
 import { ensureKnowledgeFts } from './org-sql-knowledge-schema.ts';
 import {
@@ -226,6 +227,7 @@ export function ensureOrgSchema(
   migrateBoardRulesNameColumn(exec, all);
   exec(CREATE_ISSUE_LABELS_SQL);
   exec(CREATE_ISSUES_SQL);
+  ensureIssuesFts(exec);
   assertIssuesStatusKey(all);
   if (all) {
     migrateIssueColumns(exec, all);

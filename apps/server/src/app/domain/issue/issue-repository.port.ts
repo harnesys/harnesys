@@ -1,3 +1,4 @@
+import { issueMatchesSearch } from 'harnesys';
 import type {
   IssueBoardWindowPage,
   IssueBoardWindowQuery,
@@ -12,6 +13,7 @@ export interface IssueListFilter {
   includeArchived?: boolean;
   assigneeActorId?: string;
   assigneeKind?: 'user' | 'agent' | 'none';
+  query?: string;
 }
 
 export abstract class IssueRepositoryPort {
@@ -46,7 +48,8 @@ export abstract class IssueRepositoryPort {
           return issue.assignee === null;
         }
         return issue.assignee?.kind === filter.assigneeKind;
-      });
+      })
+      .filter((issue) => issueMatchesSearch(issue, filter.query));
   }
   abstract listByBoardWindow(
     orgId: string,

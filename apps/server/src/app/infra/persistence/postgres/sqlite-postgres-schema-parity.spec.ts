@@ -27,6 +27,7 @@ const INTENTIONAL_POSTGRES_ONLY_ORG_TABLES = [
 
 const INTENTIONAL_POSTGRES_ONLY_ORG_COLUMNS: Record<string, string[]> = {
   invites: ['org_id'],
+  issues: ['search_vector'],
   knowledge_chunks: ['search_vector'],
   model_quota_windows: ['org_id'],
   node_commands: ['org_id'],

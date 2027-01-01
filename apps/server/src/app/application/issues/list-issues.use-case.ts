@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { IssueLastRun, IssueReason, ListIssuesResponse } from '@harnesys/contracts';
+import { issueMatchesSearch } from 'harnesys';
 import { ActorNotFound } from '../../domain/actor/actor.error.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { UnknownBoardStatusException } from '../../domain/issue/board.error.ts';
@@ -27,6 +28,7 @@ export interface ListIssuesRequest {
   includeArchived?: boolean;
   assigneeActorId?: string;
   assigneeKind?: 'user' | 'agent' | 'none';
+  query?: string;
 }
 
 interface IssueReasonContext {
@@ -147,6 +149,7 @@ export class ListIssuesUseCase {
         ? {}
         : { assigneeActorId: request.assigneeActorId }),
       ...(request.assigneeKind === undefined ? {} : { assigneeKind: request.assigneeKind }),
+      ...(request.query === undefined ? {} : { query: request.query }),
     };
     if (typeof this.issues.listFiltered === 'function') {
       return await this.issues.listFiltered(request.orgId, filter);
@@ -270,6 +273,7 @@ function filterIssuesInMemory(
     .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
     .filter((issue) => (boardId !== undefined ? issue.boardId === boardId : true))
     .filter((issue) => (request.statusKey ? issue.statusKey === request.statusKey : true))
+    .filter((issue) => issueMatchesSearch(issue, request.query))
     .filter((issue) =>
       request.assigneeActorId ? issue.assigneeActorId === request.assigneeActorId : true,
     )

@@ -62,7 +62,7 @@ describe('0092_workflow_steps_pending_idempotency', () => {
     expect(WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION).toBe(
       '0092_workflow_steps_pending_idempotency',
     );
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.slice(-13)).toEqual([
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.slice(-14)).toEqual([
       '0092_workflow_steps_pending_idempotency',
       '0093_sidebar_archive',
       '0094_prompts',
@@ -76,6 +76,7 @@ describe('0092_workflow_steps_pending_idempotency', () => {
       '0102_partial_unique_indexes',
       '0104_thread_search_fts',
       '0105_prompt_skills',
+      '0106_issue_search_fts',
     ]);
   });
 

@@ -1,9 +1,11 @@
-import type { Kysely, Transaction } from 'kysely';
+import { issueSearchTokens, postgresIssueTsQuery, sqliteIssueMatchQuery } from 'harnesys';
+import { type Kysely, type SqlBool, sql, type Transaction } from 'kysely';
 import type { IssueListFilter } from '../../domain/issue/issue-repository.port.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 
 export type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+export type OrgDialect = 'sqlite' | 'postgres';
 
 export async function selectIssuesByBoard(
   executor: OrgExecutor,
@@ -44,6 +46,7 @@ export async function selectFilteredIssues(
   executor: OrgExecutor,
   orgId: string,
   filter: IssueListFilter,
+  dialect: OrgDialect,
 ): Promise<IssuesTable[]> {
   let query = executor.selectFrom('issues').selectAll().where('org_id', '=', orgId);
   if (filter.includeArchived !== true) {
@@ -54,6 +57,22 @@ export async function selectFilteredIssues(
   }
   if (filter.statusKey !== undefined) {
     query = query.where('status_key', '=', filter.statusKey);
+  }
+  if (filter.query !== undefined) {
+    const tokens = issueSearchTokens(filter.query);
+    if (dialect === 'sqlite') {
+      const match = sqliteIssueMatchQuery(tokens);
+      if (match !== undefined) {
+        query = query.where(
+          sql<SqlBool>`issues.rowid IN (SELECT rowid FROM issues_fts WHERE issues_fts MATCH ${match})`,
+        );
+      }
+    } else {
+      const tsQuery = postgresIssueTsQuery(tokens);
+      if (tsQuery !== undefined) {
+        query = query.where(sql<SqlBool>`issues.search_vector @@ to_tsquery('simple', ${tsQuery})`);
+      }
+    }
   }
   if (filter.assigneeActorId !== undefined) {
     query = query.where('assignee_actor_id', '=', filter.assigneeActorId);

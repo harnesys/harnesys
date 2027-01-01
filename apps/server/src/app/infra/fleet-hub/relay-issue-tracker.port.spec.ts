@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkerOrgOperation } from '@harnesys/contracts';
-import type { IssueListFilter, IssueRecord } from 'harnesys';
+import { type IssueListFilter, type IssueRecord, issueMatchesSearch } from 'harnesys';
 import { OrgIssuePort } from '../runtime/packs/org-issue.port.ts';
 import { ACTOR_REF, record, SCOPE } from './relay-issue-tracker.fixtures.ts';
 import { RelayIssueTrackerPort } from './relay-issue-tracker.port.ts';
@@ -43,6 +43,7 @@ const ROWS: IssueRecord[] = [
   record({
     id: 'b',
     title: 'Bravo',
+    description: 'Compile invoice token',
     priority: 3,
     createdAt: '2026-01-02T00:00:00.000Z',
     updatedAt: '2026-01-09T00:00:00.000Z',
@@ -57,6 +58,7 @@ interface ListRequest {
   assigneeActorId?: string;
   assigneeKind?: 'user' | 'agent' | 'none';
   assigneeAgentId?: string;
+  query?: string;
 }
 
 function matchesAssigneeKind(issue: IssueRecord, kind: 'user' | 'agent' | 'none'): boolean {
@@ -78,7 +80,8 @@ function remoteList(query: ListRequest): IssueRecord[] {
     )
     .filter((issue) =>
       query.assigneeAgentId ? issue.assigneeAgentId === query.assigneeAgentId : true,
-    );
+    )
+    .filter((issue) => issueMatchesSearch(issue, query.query));
 }
 
 const QUERIES: (IssueListFilter | undefined)[] = [
@@ -98,6 +101,9 @@ const QUERIES: (IssueListFilter | undefined)[] = [
   { assigneeKind: 'agent' },
   { assigneeAgentId: 'agent-9', includeArchived: true },
   { sort: 'priority', includeArchived: true },
+  { query: 'invoice' },
+  { query: 'brav' },
+  { query: 'invoice alpha' },
 ];
 
 function orgAdapter() {
@@ -135,6 +141,7 @@ function relayAdapter(posted: WorkerOrgOperation[]) {
               ...(operation.assigneeAgentId !== undefined
                 ? { assigneeAgentId: operation.assigneeAgentId }
                 : {}),
+              ...(operation.query !== undefined ? { query: operation.query } : {}),
               includeArchived: operation.includeArchived === true,
             })
           : [];

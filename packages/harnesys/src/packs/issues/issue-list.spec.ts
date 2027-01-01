@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { serializeToolOutput } from '../../application/clip-tool-output.ts';
 import { sortIssueRecords } from '../../application/issue-list-order.ts';
+import { issueMatchesSearch } from '../../application/issue-search.ts';
 import { DEFAULT_TOOL_OUTPUT_MAX_CHARS } from '../../constants.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueListFilter, IssueRecord } from '../../ports/issue-tracker.ts';
@@ -72,9 +73,9 @@ const AVATAR_REF = {
 function listIssues(rows: IssueRecord[]) {
   return {
     list: async (_scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> => {
-      const matched = rows.filter((issue) =>
-        filter?.includeArchived ? true : issue.archivedAt === null,
-      );
+      const matched = rows
+        .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
+        .filter((issue) => issueMatchesSearch(issue, filter?.query));
       return sortIssueRecords(matched, filter?.sort, filter?.dir);
     },
   } as never;
@@ -289,6 +290,25 @@ describe('issue_list listing contract', () => {
     expect((await runList({ offset: -1 }, seeded)).error).toBe(
       'offset must be an integer 0 or greater',
     );
+  });
+
+  test('query narrows by title and description and echoes in filters', async () => {
+    const rows = [
+      listRecord(1, { title: 'Fix login', description: 'Token refresh loop' }),
+      listRecord(2, { title: 'Invoice export', description: 'Monthly CSV' }),
+    ];
+    const title = await runList({ query: 'logi' }, rows);
+    expect(title.items?.map((row) => row.id)).toEqual(['issue-1']);
+    expect(title.filters).toEqual({ query: 'logi' });
+    const description = await runList({ query: 'token csv' }, rows);
+    expect(description.total).toBe(0);
+    const both = await runList({ query: 'monthly export' }, rows);
+    expect(both.items?.map((row) => row.id)).toEqual(['issue-2']);
+    expect((await runList({ query: 'x'.repeat(201) }, rows)).error).toBe(
+      'query must be at most 200 characters',
+    );
+    expect((await runList({ query: 42 }, rows)).error).toBe('query must be a string');
+    expect((await runList({ query: '   ' }, rows)).filters).toEqual({});
   });
 
   test('filters echo only non-default narrowing and the empty listing keeps a note', async () => {

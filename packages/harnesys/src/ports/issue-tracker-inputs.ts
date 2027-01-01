@@ -78,6 +78,7 @@ export interface IssueListFilter {
   labelId?: string;
   priority?: number;
   type?: IssueType;
+  query?: string;
   includeArchived?: boolean;
   sort?: IssueListSort;
   dir?: IssueListDir;

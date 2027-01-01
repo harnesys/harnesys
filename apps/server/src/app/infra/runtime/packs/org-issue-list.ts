@@ -1,5 +1,5 @@
 import type { IssueListFilter, IssueRecord } from 'harnesys';
-import { sortIssueRecords } from 'harnesys';
+import { issueMatchesSearch, sortIssueRecords } from 'harnesys';
 import type { ListIssuesRequest } from '../../../application/issues/list-issues.use-case.ts';
 
 export function issueListRequest(orgId: string, filter?: IssueListFilter): ListIssuesRequest {
@@ -8,6 +8,7 @@ export function issueListRequest(orgId: string, filter?: IssueListFilter): ListI
     ...(filter?.boardId !== undefined ? { boardId: filter.boardId } : {}),
     ...(filter?.statusKey !== undefined ? { statusKey: filter.statusKey } : {}),
     ...(filter?.assigneeActorId !== undefined ? { assigneeActorId: filter.assigneeActorId } : {}),
+    ...(filter?.query !== undefined ? { query: filter.query } : {}),
     ...(filter?.includeArchived === true ? { includeArchived: true } : {}),
   };
 }
@@ -21,6 +22,7 @@ export function filterIssueList(items: IssueRecord[], filter?: IssueListFilter):
     .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
     .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
     .filter((issue) => (filter?.type ? issue.type === filter.type : true))
+    .filter((issue) => issueMatchesSearch(issue, filter?.query))
     .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null));
   return sortIssueRecords(matched, filter?.sort, filter?.dir);
 }

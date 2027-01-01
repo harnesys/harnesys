@@ -26,6 +26,7 @@ import { ORG_ISSUE_HIERARCHY_TYPES_MIGRATION } from './postgres-issue-hierarchy-
 import { ORG_ISSUE_RELIABILITY_MIGRATION } from './postgres-issue-reliability-migration.ts';
 import { ORG_ISSUE_SCRIPTS_MIGRATION } from './postgres-issue-scripts-migration.ts';
 import { ORG_ISSUE_SCRIPTS_SETTLEMENT_MIGRATION } from './postgres-issue-scripts-settlement-migration.ts';
+import { ORG_ISSUE_SEARCH_MIGRATION } from './postgres-issue-search-migration.ts';
 import { ORG_ISSUE_START_DATE_MIGRATION } from './postgres-issue-start-date-migration.ts';
 import { ORG_ISSUE_VERDICT_MIGRATION } from './postgres-issue-verdict-migration.ts';
 import { ORG_KNOWLEDGE_MIGRATIONS } from './postgres-knowledge-migrations.ts';
@@ -119,6 +120,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_EXECUTION_SANDBOX_POLICY_MIGRATION,
   ORG_NODE_OS_SANDBOX_AVAILABLE_MIGRATION,
   ORG_PROMPT_SKILLS_MIGRATION,
+  ORG_ISSUE_SEARCH_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

@@ -65,6 +65,7 @@ const ROWS: IssueRecord[] = [
   record({
     id: 'r3',
     title: 'Beta',
+    description: 'Compile authentication token',
     priority: 1,
     createdAt: '2026-01-02T00:00:00.000Z',
     archivedAt: '2026-01-05T00:00:00.000Z',
@@ -110,5 +111,14 @@ describe('filterIssueList (org adapter)', () => {
     expect(ids(filterIssueList(ROWS, { priority: 1 }))).toEqual(['r1']);
     expect(ids(filterIssueList(ROWS, { type: 'bug', includeArchived: true }))).toEqual(['r3']);
     expect(filterIssueList(ROWS)).toHaveLength(2);
+  });
+
+  test('query matches title and description word prefixes across all terms', () => {
+    expect(ids(filterIssueList(ROWS, { query: 'auth', includeArchived: true }))).toEqual(['r3']);
+    expect(ids(filterIssueList(ROWS, { query: 'compil token', includeArchived: true }))).toEqual([
+      'r3',
+    ]);
+    expect(ids(filterIssueList(ROWS, { query: 'release' }))).toEqual(['r1']);
+    expect(filterIssueList(ROWS, { query: 'release beta' })).toEqual([]);
   });
 });

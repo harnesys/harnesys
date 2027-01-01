@@ -118,6 +118,7 @@ export class IssuesController {
       includeArchived: query.includeArchived === 'true',
       ...(query.assigneeActorId === undefined ? {} : { assigneeActorId: query.assigneeActorId }),
       ...(query.assigneeKind === undefined ? {} : { assigneeKind: query.assigneeKind }),
+      ...(query.query === undefined ? {} : { query: query.query }),
     });
   }
 

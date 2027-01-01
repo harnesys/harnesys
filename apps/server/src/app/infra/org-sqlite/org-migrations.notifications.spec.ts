@@ -60,6 +60,7 @@ const EXPECTED_VERSIONS = [
   { version: '0102_partial_unique_indexes' },
   { version: '0104_thread_search_fts' },
   { version: '0105_prompt_skills' },
+  { version: '0106_issue_search_fts' },
 ];
 
 let home = '';

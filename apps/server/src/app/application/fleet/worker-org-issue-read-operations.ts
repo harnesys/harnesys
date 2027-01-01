@@ -63,6 +63,7 @@ async function listIssuesRead(
     ...(operation.boardId ? { boardId: operation.boardId } : {}),
     ...(assigneeActorId !== undefined ? { assigneeActorId } : {}),
     ...(operation.assigneeKind !== undefined ? { assigneeKind: operation.assigneeKind } : {}),
+    ...(operation.query !== undefined ? { query: operation.query } : {}),
     includeArchived: operation.includeArchived === true,
   });
 }

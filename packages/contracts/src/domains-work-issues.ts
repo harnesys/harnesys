@@ -236,6 +236,7 @@ export {
   ListIssueLabelsResponseSchema,
   ListIssuesQuerySchema,
   ListIssuesResponseSchema,
+  MAX_ISSUE_SEARCH_QUERY_CHARS,
   UpdateIssueBoardBodySchema,
   UpdateIssueBodySchema,
   UpdateIssueLabelBodySchema,

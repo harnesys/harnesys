@@ -72,6 +72,10 @@ import {
   ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION,
 } from './org-migrations.issue-scripts-settlement.ts';
 import {
+  applyIssueSearchFtsMigration,
+  ISSUE_SEARCH_FTS_MIGRATION_VERSION,
+} from './org-migrations.issue-search-fts.ts';
+import {
   applyIssueStartDateMigration,
   ISSUE_START_DATE_MIGRATION_VERSION,
 } from './org-migrations.issue-start-date.ts';
@@ -325,6 +329,10 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     run: applyThreadSearchFtsMigration,
   },
   { version: prompts.PROMPT_SKILLS_MIGRATION_VERSION, run: prompts.applyPromptSkillsMigration },
+  {
+    version: ISSUE_SEARCH_FTS_MIGRATION_VERSION,
+    run: applyIssueSearchFtsMigration,
+  },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,
