@@ -67,9 +67,41 @@ export function WorkflowSettingsTab({
             This workflow is archived and read-only. Restore it before editing or publishing.
           </p>
         ) : null}
+        <div className="flex w-full flex-wrap items-start justify-between gap-3">
+          <h3 className="font-medium text-sm leading-8">General</h3>
+          <div className="flex flex-col items-end gap-1">
+            <div
+              className="flex flex-wrap justify-end gap-2"
+              data-testid="workflow-settings-actions"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canPublish}
+                onClick={onPublish}
+              >
+                <SendIcon /> {publishPending ? 'Publishing…' : 'Publish version'}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={onExport}>
+                <DownloadIcon /> Export JSON
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={onSaveTemplate}>
+                <LayoutTemplateIcon /> Save as template
+              </Button>
+            </div>
+            {hint === null ? null : (
+              <p
+                className="text-[10px] text-muted-foreground"
+                data-testid="workflow-settings-publish-hint"
+              >
+                {hint}
+              </p>
+            )}
+          </div>
+        </div>
         <fieldset disabled={archived} className="contents border-0 p-0">
           <section className="flex w-full flex-col gap-3">
-            <h3 className="font-medium text-sm">General</h3>
             <Field>
               <FieldLabel htmlFor="wf-settings-name">Name</FieldLabel>
               <Input
@@ -127,38 +159,10 @@ export function WorkflowSettingsTab({
             />
           </section>
         </fieldset>
-        <section className="flex w-full flex-col gap-2">
-          <h3 className="font-medium text-sm">Actions</h3>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canPublish}
-              onClick={onPublish}
-            >
-              <SendIcon /> {publishPending ? 'Publishing…' : 'Publish version'}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={onExport}>
-              <DownloadIcon /> Export JSON
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={onSaveTemplate}>
-              <LayoutTemplateIcon /> Save as template
-            </Button>
-          </div>
-          {hint === null ? null : (
-            <p
-              className="text-[10px] text-muted-foreground"
-              data-testid="workflow-settings-publish-hint"
-            >
-              {hint}
-            </p>
-          )}
-          <p className="text-[10px] text-muted-foreground">
-            Triggers (schedule, webhook, platform events) are configured in Automations with this
-            workflow as the target. Export never includes secrets.
-          </p>
-        </section>
+        <p className="text-[10px] text-muted-foreground">
+          Triggers (schedule, webhook, platform events) are configured in Automations with this
+          workflow as the target. Export never includes secrets.
+        </p>
         <section className="flex w-full flex-col gap-2">
           <h3 className="font-medium text-sm">Versions</h3>
           {orderedVersions.length === 0 ? (
