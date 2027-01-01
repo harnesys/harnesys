@@ -6,6 +6,7 @@ import type {
 } from '../domain/agent-definition.ts';
 import type { PollGuard } from '../domain/poll-guard.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
+import type { ToolGuardRule } from '../domain/tool-guard.ts';
 import type { AutoModePort } from '../ports/auto-mode.ts';
 import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
@@ -47,6 +48,7 @@ export interface ToolCallContext {
   resume?: unknown;
   toolRegistry: Map<string, ToolDefinition>;
   permissions?: PermissionMap;
+  toolGuards?: ToolGuardRule[];
   paths?: PathsConfig;
   signal: AbortSignal;
   runId: string;

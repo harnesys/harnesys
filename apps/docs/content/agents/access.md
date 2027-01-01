@@ -63,6 +63,29 @@ How file rules are evaluated for a file tool request:
 
 The denial message names the boundary and the remedy: "Only the user can enable it: agent settings, Sources — share this folder or source with the agent and set its access to "edit"; for a single file the user can add a file access rule instead."
 
+## Tool guard rules
+
+Guard rules are declarative per-agent rules that deny or allow a tool by name and file-path glob before the tool gate, file access rules and permissions run. They are stored on the agent (`guards`, config `guardsJson`, default empty). In the agent editor open **Access → Tool guards**: add a rule or start from an example, edit tool/glob, optional path pattern, Block/Allow, reason and optional id inline, preview the exact result, and reorder rules with the up/down buttons (the order matters: first match wins). Rules can also be set with `agents_create`, `agents_manage` action `update`, or the agent config; `agents_get` returns them. They are not platform defaults: a coding agent that must protect spec files adds its own rules.
+
+Example:
+
+```json
+{
+  "guards": [
+    { "id": "protect-tests", "tool": "edit_*", "path": "**/*.spec.ts", "decision": "deny",
+      "reason": "Tests are protected: edits are not allowed" },
+    { "id": "allow-fixtures", "tool": "edit_*", "path": "src/fixtures/**", "decision": "allow" }
+  ]
+}
+```
+
+- Rules are checked top to bottom and the first matching rule wins per path. A narrow `allow` before a broad `deny` creates an exception; `allow` only lifts guard denials and never bypasses a permission `deny`, file access denial, sandbox or other hard gate.
+- `tool` is a tool name or glob (`edit_file`, `edit_*`, `*`). With `path`, the rule applies to every path argument in the call (including `move_file` target and batch entries) and does not match tools without path arguments; without `path` it matches the tool itself.
+- Paths are canonicalized like file access rules (symlinks are followed); relative patterns resolve from the agent's working directory. Path globs support `*`, `**`, `?` and character classes.
+- A deny returns a tool error with the text `blocked by guard "<id or tool>": "<tool>" <path?> matches "<pattern>" — <reason>`, which is shown to the model and recorded in the denied calls.
+- Validation rejects an empty `tool`, invalid globs, unknown decisions, duplicate ids and more than 100 rules with the exact field path.
+- Shell commands are not path-gated by guard rules; use file tools for enforcement or the shell allow/deny rules.
+
 ## Read and write boundaries
 
 - **Run root.** The primary workspace directory is readable and writable by default. The thread directory is also allowed for edits; `attachments/**` and `tool-outputs/**` are read-only, and `.runtime/**` is denied for both read and edit.

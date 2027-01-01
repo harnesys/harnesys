@@ -35,6 +35,7 @@ export function buildUpdateAgentBody(input: {
     avatarEmoji: draftOr(draft.avatarEmoji, current.avatarEmoji),
     autoMode: draftOr(draft.autoMode, current.autoMode),
     permissions: draftOr(draft.permissions, current.permissions),
+    guards: draftOr(draft.guards, current.guards ?? []),
   });
   applyCapabilitiesToConfig(config, existing.config, capabilities);
   const enabledPlugins = capabilities?.enabledPlugins ?? draft.enabledPlugins;

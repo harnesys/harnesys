@@ -29,6 +29,8 @@ function linkOf(record: ThreadFileLinkRecord) {
       };
 }
 
+const attachPath = (input: unknown): string | undefined => (input as { path?: string }).path;
+
 export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('attach_file', {
@@ -57,7 +59,8 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
       },
       required: ['path'],
     },
-    gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
+    gate: fileAccessGate('read', attachPath),
+    pathTargets: [attachPath],
     async execute(input, ctx) {
       const parsed = input as {
         path: string;

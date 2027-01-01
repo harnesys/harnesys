@@ -17,6 +17,8 @@ export interface ListDirEntry {
   type: EntryKind;
   size: number | null;
 }
+const listDirPath = (input: unknown): string => (input as { path?: string }).path ?? '.';
+
 export function listDirTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('list_dir', {
@@ -33,7 +35,8 @@ export function listDirTool(options: FilesOptions = {}): ToolDefinition {
         depth: { type: 'integer', minimum: 1 },
       },
     },
-    gate: fileAccessGate('read', (input) => (input as { path?: string }).path ?? '.'),
+    gate: fileAccessGate('read', listDirPath),
+    pathTargets: [listDirPath],
     async execute(input, ctx) {
       const parsed = input as {
         path?: string;

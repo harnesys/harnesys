@@ -144,7 +144,7 @@ export function createAgentLifecycleTools(deps: CreateAgentsToolsParams): ToolDe
             type: 'string',
             enum: [...MANAGE_ACTIONS],
             description:
-              'update patches an existing agent (name/role/instructions/model/status/hooks/config/permissions); delete removes your own delegate.',
+              'update patches an existing agent (name/role/instructions/model/status/hooks/config/permissions/guards); delete removes your own delegate.',
           },
           ...AGENT_ID_INPUT,
           ...UPDATE_INPUT_PROPERTIES,

@@ -14,7 +14,10 @@ import {
   packsShapeError,
 } from 'harnesys';
 import { assertUniqueAgentName } from '../../../application/agents/agent.helpers.ts';
-import { validatePermissions } from '../../../application/agents/agent-change-input.ts';
+import {
+  validateGuards,
+  validatePermissions,
+} from '../../../application/agents/agent-change-input.ts';
 import {
   assertValidGraphConfig,
   graphNeedsModelSeed,
@@ -186,22 +189,8 @@ async function buildCatalogConfig(
   if (input.permissions !== undefined) {
     config.permissionsJson = validatePermissions(input.permissions as PermissionMap);
   }
-  if (input.maxStopAttempts !== undefined) {
-    if (!AgentMaxStopAttemptsSchema.safeParse(input.maxStopAttempts).success) {
-      throw new Error('maxStopAttempts must be a non-negative integer');
-    }
-    config[AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY] = input.maxStopAttempts;
-  }
+  assignCatalogMetadata(config, input);
   assertValidGraphConfig(config);
-  if (input.color !== undefined) {
-    config.color = input.color;
-  }
-  if (input.avatarMode !== undefined) {
-    config.avatarMode = input.avatarMode;
-  }
-  if (input.avatarEmoji !== undefined) {
-    config.avatarEmoji = input.avatarEmoji;
-  }
   if (graphNeedsModelSeed(config)) {
     const ref =
       input.model === undefined
@@ -215,6 +204,30 @@ async function buildCatalogConfig(
     config = withSeededGraphModels(config, ref);
   }
   return config;
+}
+
+function assignCatalogMetadata(
+  config: Record<string, unknown>,
+  input: AgentCatalogCreateInput,
+): void {
+  if (input.maxStopAttempts !== undefined) {
+    if (!AgentMaxStopAttemptsSchema.safeParse(input.maxStopAttempts).success) {
+      throw new Error('maxStopAttempts must be a non-negative integer');
+    }
+    config[AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY] = input.maxStopAttempts;
+  }
+  if (input.guards !== undefined) {
+    config.guardsJson = validateGuards(input.guards);
+  }
+  if (input.color !== undefined) {
+    config.color = input.color;
+  }
+  if (input.avatarMode !== undefined) {
+    config.avatarMode = input.avatarMode;
+  }
+  if (input.avatarEmoji !== undefined) {
+    config.avatarEmoji = input.avatarEmoji;
+  }
 }
 
 function assertPacksShape(packs: unknown): void {

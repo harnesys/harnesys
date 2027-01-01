@@ -5,6 +5,7 @@ import {
   type ToolPackIndex,
 } from '../../application/tools-to-packs.ts';
 import type { PackAssignment } from '../../domain/pack.ts';
+import { validateToolGuardRules } from '../../domain/tool-guard.ts';
 import { canonicalToolNames } from '../../domain/tool-name.ts';
 
 export { canonicalToolNames } from '../../domain/tool-name.ts';
@@ -123,13 +124,8 @@ export function prepareCreateInput(
       next.permissions = parsedPermissions.map ?? {};
     }
   }
-  const maxStopAttemptsError =
-    raw.maxStopAttempts === undefined ||
-    (typeof raw.maxStopAttempts === 'number' &&
-      Number.isInteger(raw.maxStopAttempts) &&
-      raw.maxStopAttempts >= 0)
-      ? undefined
-      : 'maxStopAttempts must be a non-negative integer';
+  const guardsError = applyCreateGuards(raw.guards, next);
+  const maxStopAttemptsError = maxStopAttemptsErrorOf(raw.maxStopAttempts);
   return {
     input: next,
     error:
@@ -137,8 +133,31 @@ export function prepareCreateInput(
       avatarModeCheck.error ??
       avatarEmojiCheck.error ??
       permissionsError ??
+      guardsError ??
       maxStopAttemptsError,
   };
+}
+
+function applyCreateGuards(raw: unknown, next: AgentCatalogCreateInput): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const parsed = validateToolGuardRules(raw);
+  if ('error' in parsed) {
+    return parsed.error;
+  }
+  next.guards = parsed.rules;
+  return undefined;
+}
+
+function maxStopAttemptsErrorOf(value: unknown): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+    return undefined;
+  }
+  return 'maxStopAttempts must be a non-negative integer';
 }
 
 export interface PrepareToolCreateInput {

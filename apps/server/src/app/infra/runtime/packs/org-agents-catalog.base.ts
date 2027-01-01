@@ -165,6 +165,7 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
       ...(primaryModel === undefined ? {} : { model: primaryModel }),
       ...(def.budget ? { budget: def.budget } : {}),
       ...(def.permissions ? { permissions: def.permissions } : {}),
+      ...(def.guards && def.guards.length > 0 ? { guards: def.guards } : {}),
       ...(await ownerFieldsOf(writes.actors, scope.orgId, created)),
     };
   }
@@ -346,5 +347,4 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
     return agents.filter((entry) => enabled[entry.plugin] === true);
   }
 }
-
 const definitionOf = (agent: AgentRecord): AgentDefinition => toAgentDefinition(agent);

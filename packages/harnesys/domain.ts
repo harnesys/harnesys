@@ -107,6 +107,17 @@ export {
   toolActionSchemaIsDynamic,
   toolPermissionKey,
 } from './src/domain/tool-actions.ts';
+export type {
+  ParsedToolGuardRules,
+  ToolGuardDecision,
+  ToolGuardRule,
+} from './src/domain/tool-guard.ts';
+export {
+  MAX_TOOL_GUARD_RULES,
+  TOOL_GUARD_DECISIONS,
+  validateToolGuardGlob,
+  validateToolGuardRules,
+} from './src/domain/tool-guard.ts';
 export {
   DEFAULT_TOOL_OUTPUT_HEAD_CHARS,
   DEFAULT_TOOL_OUTPUT_MAX_CHARS,

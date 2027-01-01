@@ -1,6 +1,7 @@
 import { AGENT_SANDBOX_POLICY_CONFIG_KEY, type SandboxPolicy } from '@harnesys/contracts';
 import type { PackAssignment } from '@harnesys/studio-shared';
 import type { AgentCapabilitiesPatch, AgentDraft } from '@/entities/agent';
+import type { ToolGuardRule } from '@/shared/lib/tool-guards';
 
 const CAPABILITIES_CONFIG_KEYS = ['capabilitiesJson', 'packs', 'capabilities'] as const;
 
@@ -54,6 +55,7 @@ export function mergeAgentConfigFromDraft(
   if (draft.permissions !== undefined) {
     config.permissionsJson = draft.permissions ?? undefined;
   }
+  writeGuardRules(config, draft.guards);
   if (draft.color !== undefined) {
     config.color = draft.color ?? undefined;
   }
@@ -74,6 +76,21 @@ export function mergeAgentConfigFromDraft(
   }
   writeSandboxPolicy(config, draft.sandboxPolicy);
   return stripUndefined(config);
+}
+
+function writeGuardRules(
+  config: Record<string, unknown>,
+  guards: readonly ToolGuardRule[] | undefined,
+): void {
+  if (guards === undefined) {
+    return;
+  }
+  if (guards.length === 0) {
+    delete config.guardsJson;
+  } else {
+    config.guardsJson = guards;
+  }
+  delete config.guards;
 }
 
 function writeSandboxPolicy(

@@ -1,7 +1,9 @@
+import { runToolGuards } from '../adapters/actions/tool-guard.ts';
 import { isSandboxDeniedStateCall } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { pollObservationsOf } from '../domain/poll-guard.ts';
+import type { ToolDefinition } from '../ports/tools.ts';
 import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
 import {
@@ -76,6 +78,23 @@ function recordApproval(approvals: string[], outcome: PermissionGatePass): void 
 }
 
 const HOOK_ASK_PREFIX = 'perm/';
+
+async function toolGuardGateOf(
+  def: ToolDefinition,
+  args: unknown,
+  ctx: ToolCallContext,
+): Promise<Awaited<ReturnType<typeof runToolGuards>>> {
+  if (ctx.toolGuards === undefined || ctx.toolGuards.length === 0) {
+    return undefined;
+  }
+  return await runToolGuards({
+    rules: ctx.toolGuards,
+    tool: def.name,
+    input: args,
+    cwd: ctx.paths?.cwd ?? '',
+    ...(def.pathTargets === undefined ? {} : { pathTargets: def.pathTargets }),
+  });
+}
 
 async function applyHookAsk(
   call: PreparedToolCall,
@@ -154,6 +173,15 @@ export async function runSingleToolCall(
     return {
       result: { id: call.id, name: call.name, result: validation.errors, isError: true },
       message: message(await presentCallOutput(ctx, call, validation.errors)),
+    };
+  }
+  const guardGate = await toolGuardGateOf(def, call.args, ctx);
+  if (guardGate?.decision === 'deny') {
+    const content = guardGate.reason;
+    recordDenied(ctx.state, call.id, { tool: call.name, reason: content });
+    return {
+      result: { id: call.id, name: call.name, result: content, isError: true },
+      message: message(content),
     };
   }
   const callGate = await def.gate?.(call.args, {
@@ -269,6 +297,15 @@ export async function runSingleToolCall(
         return {
           result: { id: call.id, name: call.name, result: execValidation.errors, isError: true },
           message: message(await presentCallOutput(ctx, execCall, execValidation.errors)),
+        };
+      }
+      const execGuardGate = await toolGuardGateOf(def, execArgs, ctx);
+      if (execGuardGate?.decision === 'deny') {
+        const content = execGuardGate.reason;
+        recordDenied(ctx.state, call.id, { tool: call.name, reason: content });
+        return {
+          result: { id: call.id, name: call.name, result: content, isError: true },
+          message: message(content),
         };
       }
       execGate = await def.gate?.(execArgs, {

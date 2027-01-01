@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { validatePermissions } from './agent-change-input.ts';
+import { validateConfigGuards, validateGuards, validatePermissions } from './agent-change-input.ts';
 
 describe('validatePermissions', () => {
   test('accepts tool-level and per-action policy keys', () => {
@@ -43,5 +43,39 @@ describe('validatePermissions', () => {
   test('rejects non-object maps', () => {
     expect(() => validatePermissions(null as never)).toThrow('permissions must be an object');
     expect(() => validatePermissions([] as never)).toThrow('permissions must be an object');
+  });
+});
+
+describe('validateGuards', () => {
+  test('accepts and normalizes guard rules', () => {
+    expect(
+      validateGuards([
+        { id: ' protect ', tool: ' edit_* ', path: ' **/*.spec.ts ', decision: 'deny' },
+      ]),
+    ).toEqual([{ id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny' }]);
+  });
+
+  test('reports exact guard field errors', () => {
+    expect(() => validateGuards([{ tool: '', decision: 'deny' }])).toThrow(
+      'guards[0].tool is required and must be a non-empty string',
+    );
+    expect(() => validateGuards([{ tool: 'edit_file', path: '[bad', decision: 'deny' }])).toThrow(
+      'guards[0].path is not a valid glob',
+    );
+    expect(() =>
+      validateGuards([
+        { id: 'dup', tool: 'edit_file', decision: 'deny' },
+        { id: 'dup', tool: 'write_file', decision: 'deny' },
+      ]),
+    ).toThrow('guards[1].id duplicates "dup"');
+  });
+
+  test('validates guards inside config under their config key', () => {
+    expect(() =>
+      validateConfigGuards({ guardsJson: [{ tool: 'edit_file', decision: 'deny' }] }),
+    ).not.toThrow();
+    expect(() => validateConfigGuards({ guardsJson: [{ tool: '', decision: 'deny' }] })).toThrow(
+      'guardsJson[0].tool is required and must be a non-empty string',
+    );
   });
 });

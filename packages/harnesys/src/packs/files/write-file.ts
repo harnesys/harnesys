@@ -27,6 +27,8 @@ interface WriteFailure {
   error: string;
 }
 
+const writePathTargets = (input: unknown): string[] => writeTargets(input as WriteFileInput);
+
 export function writeFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('write_file', {
@@ -61,7 +63,8 @@ export function writeFileTool(options: FilesOptions = {}): ToolDefinition {
       oneOf: [{ required: ['path', 'content'] }, { required: ['files'] }],
       additionalProperties: false,
     },
-    gate: fileAccessGateAll('edit', [(input) => writeTargets(input as WriteFileInput)]),
+    gate: fileAccessGateAll('edit', [writePathTargets]),
+    pathTargets: [writePathTargets],
     async execute(input, ctx) {
       const parsed = input as WriteFileInput;
       if (parsed.files !== undefined) {

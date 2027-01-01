@@ -20,9 +20,11 @@ import type {
 import type { AgentModelRef, PermissionMap } from 'harnesys';
 import { z } from 'zod';
 import { configuredAgentAvatarEmoji, configuredAgentAvatarMode } from '@/entities/agent';
+import { guardRuleFieldsOf, guardRuleWireOf, type ToolGuardRule } from '@/shared/lib/tool-guards';
 import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import { compactGeneration, compactToolOutput } from './agent-config-compact';
 import { generationSettingsOf } from './agent-generation-settings';
+import { agentGuardsSchema } from './agent-guard-rules';
 import { agentModesSchema, fieldsToMode, modeToFields } from './agent-mode-fields';
 import { sandboxPolicyDraftOf, sandboxPolicyModeOf } from './agent-sandbox-policy';
 import { pruneHarnessOptions } from './harness-engine';
@@ -96,6 +98,7 @@ export const agentFieldsSchema = z.object({
     .record(z.string(), z.enum(['allow', 'ask', 'deny']))
     .nullable()
     .optional(),
+  guards: agentGuardsSchema,
   color: z.string().nullable().optional(),
   avatar: z.string().nullable().optional(),
   avatarMode: AgentAvatarModeSchema,
@@ -173,6 +176,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     sandboxPolicyMode: 'inherit',
     modes: [],
     permissions: null,
+    guards: [],
     color: null,
     avatar: null,
     avatarMode: 'initials',
@@ -229,6 +233,7 @@ export function agentFieldsFrom(agent: {
   departmentId?: string | null;
   modes?: AgentMode[];
   permissions?: PermissionMap | null;
+  guards?: ToolGuardRule[] | null;
   color?: string | null;
   avatar?: string | null;
   avatarMode?: string | null;
@@ -252,6 +257,7 @@ export function agentFieldsFrom(agent: {
     sandboxPolicyMode: sandboxPolicyModeOf(agent.sandboxPolicy),
     modes: (agent.modes ?? []).map(modeToFields),
     permissions: agent.permissions ? toolPermissionsOf(agent.permissions) : null,
+    guards: (agent.guards ?? []).map(guardRuleFieldsOf),
     color: agent.color ?? null,
     avatar: agent.avatar ?? null,
     avatarMode: configuredAgentAvatarMode({
@@ -349,6 +355,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   sandboxPolicy: SandboxPolicy | null;
   modes: AgentMode[];
   permissions: PermissionMap | null;
+  guards: ToolGuardRule[];
   color: string | null;
   avatar: string | null;
   avatarMode: AgentAvatarMode;
@@ -407,6 +414,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     selfAdministrationEnabled: values.selfAdministrationEnabled,
     departmentId: values.departmentId,
     permissions: values.permissions ? toolPermissionsOf(values.permissions) : null,
+    guards: values.guards.map(guardRuleWireOf),
     color: values.color ?? null,
     avatar: values.avatar ?? null,
     avatarMode: values.avatarMode,

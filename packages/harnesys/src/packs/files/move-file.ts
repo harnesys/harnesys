@@ -28,6 +28,8 @@ interface MoveFailure {
   error: string;
 }
 
+const movePathTargets = (input: unknown): string[] => moveTargets(input as MoveFileInput);
+
 export function moveFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('move_file', {
@@ -54,7 +56,8 @@ export function moveFileTool(options: FilesOptions = {}): ToolDefinition {
         overwrite: { type: 'boolean' },
       },
     },
-    gate: fileAccessGateAll('edit', [(input) => moveTargets(input as MoveFileInput)]),
+    gate: fileAccessGateAll('edit', [movePathTargets]),
+    pathTargets: [movePathTargets],
     async execute(input, ctx) {
       const parsed = input as MoveFileInput;
       return runMove(parsed, ctx, options, blocklist);

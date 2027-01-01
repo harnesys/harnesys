@@ -36,7 +36,7 @@ A blanket `tool:automation: allow` (or `tool:automation:delete: allow`) override
 
 Explicit policy maps are merged per key with priority `call > session > runtime` (`resolvePermissions`), dropping non-tool keys. Child/delegate maps are stricter than the parent: `childPermissions` and `intersectPermissions` combine maps by taking the more severe gate (`allow < ask < deny`), and a spawn grant can never loosen a parent `ask` or `deny`. Hook conventions map to representative tool keys: `command` → `tool:shell`, `http` → `tool:fetch`, `mcp_tool` → `tool:mcp`, `agent` → `tool:agents_spawn`.
 
-The **Tools** tab of an agent editor (`Capabilities → Tools`) shows a three-way **Allow / Ask / Deny** selector per tool and per static action; unset values display a `default` chip. For dynamic action tools the pane lists explicit `tool:<name>:<action>` entries and lets you add an action name, stored with gate `ask`. Policy changes from agents go through `agents_create`, `agents_manage` action `update`, or `agent_change_set`; a permissions change on a top-level agent asks for user approval even when the tool policy allows it.
+The **Tools** tab of an agent editor (`Capabilities → Tools`) shows a three-way **Allow / Ask / Deny** selector per tool and per static action; unset values display a `default` chip. For dynamic action tools the pane lists explicit `tool:<name>:<action>` entries and lets you add an action name, stored with gate `ask`. The **Access → Tool guards** pane edits the agent's ordered tool/path guard rules (`guards`), with Block/Allow, examples, reordering and a live denial-message preview; tool/path globs apply before the tool gate and policy. Policy changes from agents go through `agents_create`, `agents_manage` action `update`, or `agent_change_set`; a permissions change on a top-level agent asks for user approval even when the tool policy allows it.
 
 ## Auto mode classifier
 
@@ -141,7 +141,9 @@ A parked permission gate becomes an approval card in the inbox (`/api/orgs/:orgI
 flowchart TD
   A["Tool call from the model"] --> B{"Tool available and input schema valid?"}
   B -->|"no"| U["Unavailable tool or validation error"]
-  B -->|"yes"| C{"Tool gate"}
+  B -->|"yes"| G{"Agent guard rules"}
+  G -->|"deny"| DenyG["Blocked by guard rule"]
+  G -->|"not set or allow"| C{"Tool gate"}
   C -->|"deny"| Deny1["Blocked with the gate reason"]
   C -->|"ask"| GateAsk["Permission gate"]
   C -->|"not set or allow"| Policy{"Permission policy: action key, then tool key, then derived default"}
@@ -166,6 +168,7 @@ flowchart TD
 | Layer | Where it runs | What it can do |
 | --- | --- | --- |
 | Capability resolution | `resolveCapabilitySet` | Drops tools from disabled/ungranted/misconfigured packs, pack `disabledTools`, agent `disallowedTools`, modes, sandbox and workflow step policy (`WORKFLOW_STEP_TOOL_POLICY` removes the `workflows` pack, `ask_user`, `map`, `wait` from workflow agent steps) |
+| Agent guard rules | `runToolGuards` in `runSingleToolCall`, before the tool gate and policy | Declarative per-agent `guards`: first match by tool name/glob and path glob; `deny` blocks with `blocked by guard "<id or tool>": ...`; `allow` only lifts guard denials and never overrides policy or hard gates |
 | Tool `gate` | `runSingleToolCall` before policy | `deny` blocks with its reason; `ask` creates a gate approval (with file subject); `allow` passes the gate and skips only a derived default policy `ask` |
 | Permission policy | `effectiveToolPolicyGate` | `deny` blocks with `permission denied: <key>` and emits `PermissionDenied`; `ask` parks; `allow` proceeds |
 | Permission rules (durable) | `applyPermissionGate` via `permissionGrants.granted` | Pre-approves matching operations without prompting; file rules shape the file gate; shell rules become shell allow/block patterns; SSH host rules gate remote targets |

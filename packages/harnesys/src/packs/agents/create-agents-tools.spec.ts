@@ -112,6 +112,35 @@ describe('agents_create action agent', () => {
     expect(out.tools).toEqual(['read_file', 'threads_history']);
     expect(out.unverifiedTools).toEqual(['threads_history']);
   });
+  test('validates guards and passes normalized rules to the catalog', async () => {
+    const calls: AgentCatalogCreateInput[] = [];
+    const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');
+    const out = (await tool.execute(
+      {
+        ...CREATE_BASE,
+        action: 'agent',
+        tools: ['read_file'],
+        guards: [{ id: 'protect', tool: ' edit_* ', path: ' **/*.spec.ts ', decision: 'deny' }],
+      },
+      ctx,
+    )) as { error?: string };
+    expect(out.error).toBeUndefined();
+    expect(calls[0]?.guards).toEqual([
+      { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny' },
+    ]);
+
+    const invalid = (await tool.execute(
+      {
+        ...CREATE_BASE,
+        action: 'agent',
+        tools: ['read_file'],
+        guards: [{ tool: '', decision: 'deny' }],
+      },
+      ctx,
+    )) as { error?: string };
+    expect(invalid.error).toBe('guards[0].tool is required and must be a non-empty string');
+  });
+
   test('accepts auto-granted core service tools without marking them unverified', async () => {
     const calls: AgentCatalogCreateInput[] = [];
     const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');

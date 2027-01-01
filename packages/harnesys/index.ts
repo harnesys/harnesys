@@ -772,6 +772,17 @@ export {
   toolActionSchemaIsDynamic,
   toolPermissionKey,
 } from './src/domain/tool-actions.ts';
+export type {
+  ParsedToolGuardRules,
+  ToolGuardDecision,
+  ToolGuardRule,
+} from './src/domain/tool-guard.ts';
+export {
+  MAX_TOOL_GUARD_RULES,
+  TOOL_GUARD_DECISIONS,
+  validateToolGuardGlob,
+  validateToolGuardRules,
+} from './src/domain/tool-guard.ts';
 export {
   CC_TOOL_ALIASES,
   canonicalToolNames,
@@ -1484,6 +1495,7 @@ export type {
   ToolDefinition,
   ToolExposure,
   ToolGate,
+  ToolPathExtractor,
   ToolState,
 } from './src/ports/tools.ts';
 export { tool } from './src/ports/tools.ts';

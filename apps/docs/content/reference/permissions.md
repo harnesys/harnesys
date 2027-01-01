@@ -75,6 +75,27 @@ With `commandScope: "segments"`, a chained command also expands to one `<program
 
 File rules precedence (summary of `resolveFileAccess`): any matching `deny` wins (`denied by file rule <pattern>`); sensitive reads (`.env`, SSH keys, cloud credentials) ask unless a user allow rule covers them, and sensitive writes are denied; the run's primary working directory is allowed unless read-only; matching allow rules (an edit allow also allows read) allow; edits outside allowed roots are denied; remaining reads ask. Derived boundary rules add the run root, shared sources at their level, and the thread directory (`attachments/**` and `tool-outputs/**` read-only, `.runtime/**` denied). See [Access and file rules](/agents/access/) for the full matrix and denial messages.
 
+## Guard rules
+
+Guard rules are declarative per-agent allow/deny rules over tool names and file-path globs, stored in the agent's `guards` field (agent config `guardsJson`, default `[]`). They are configured at agent level in the project UI (agent editor → **Access → Tool guards**) or with `agents_create` / `agents_manage` action `update` (`agents_get` returns them); the platform supplies no coding-specific defaults.
+
+| Field | Meaning |
+| --- | --- |
+| `id?` | Stable rule id used in denial messages and diagnostics; must be unique in the agent's rule list |
+| `tool` | Tool name or glob: exact name, `edit_*`, `*` |
+| `path?` | Glob over the canonically resolved path (symlinks are followed); relative patterns resolve from the agent's working directory; omit to match the tool itself regardless of paths |
+| `decision` | `allow` or `deny` |
+| `reason?` | Human-readable explanation appended to the denial message |
+
+Matching and order:
+
+- Rules are evaluated top to bottom before the tool's own gate, file-access rules and permission policy; the first matching rule wins for each call path. This lets a narrow `allow` exception precede a broad `deny` (and the reverse order denies).
+- A rule with `path` applies to every path argument of a call (for example both `from` and `to` of `move_file` and every entry of a batch) and never matches tools without path arguments. A rule without `path` matches the tool name or glob.
+- No match falls through to the normal pipeline. An `allow` match only lifts guard denials: it never grants anything beyond normal permissions and never overrides a permission `deny`, file-access denial, sandbox or other hard gate. `deny` always blocks.
+- A `deny` result is a tool error (`isError: true`) recorded in the denied-call journal with the text `blocked by guard "<id or tool>": "<tool>" <path?> matches "<pattern>" — <reason>` (the path part is omitted for tool-only rules; the reason tail is omitted when `reason` is empty).
+- Rules apply to all tools with path extraction (file tools including batch and move targets, `lsp`, `remote_copy`, and similar) and to tools without paths by tool name. Shell commands are not path-gated by guard rules; terminal guard rules are a separate concern.
+- Validation rejects an empty `tool`, invalid globs (for example an unclosed character class), `decision` outside `allow|deny`, duplicate `id`s, `..` path segments and more than 100 rules, naming the exact field (for example `guards[0].path is not a valid glob: unclosed character class`).
+
 ## Auto mode
 
 Auto mode (`autoMode` on `OrgSettings` with fields `enabled`, `modelId`, `prompt`; agent override in `config.autoModeJson` with optional `enabled`, `modelId`, `prompt`) is an optional classifier in front of ask gates. It never overrides an explicit `deny`, file/shell boundary, mode restriction, allowlist, hard path blocklist, or `PermissionRequest` hook block. Verdicts: `allow` runs the call once with approval note `approved by auto mode`; `deny` returns `blocked by auto mode: <reason>` and records a denial; `ask` (also errors, timeouts, missing model/secret, disabled or non-`decision`/`chat` pinned model) falls through to the normal approval card. Hook-originated asks stay manual. The classifier call is recorded as usage purpose `tool.auto_mode` with kind `decision` or `chat`.

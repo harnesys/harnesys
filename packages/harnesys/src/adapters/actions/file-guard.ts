@@ -1,5 +1,5 @@
 import type { FileAction } from '../../ports/file-access.ts';
-import type { ToolCallGate, ToolContext, ToolGate } from '../../ports/tools.ts';
+import type { ToolCallGate, ToolContext, ToolGate, ToolPathExtractor } from '../../ports/tools.ts';
 import type { FilesOptions } from './files-options.ts';
 import type { PathFilter } from './path-blocklist.ts';
 import {
@@ -14,10 +14,7 @@ import {
   resolveAllowedPathNoFollowAsync,
 } from './path-resolve.ts';
 
-export function fileAccessGate(
-  action: FileAction,
-  pathOf: (input: unknown) => string | undefined,
-): ToolGate {
+export function fileAccessGate(action: FileAction, pathOf: ToolPathExtractor): ToolGate {
   return fileAccessGateAll(action, [pathOf]);
 }
 
@@ -27,7 +24,7 @@ interface GateOptions {
 
 export function fileAccessGateAll(
   action: FileAction,
-  pathsOf: Array<(input: unknown) => string | string[] | undefined>,
+  pathsOf: readonly ToolPathExtractor[],
   options: GateOptions = {},
 ): ToolGate {
   const canonicalize = options.noFollow ? canonicalizePathNoFollowAsync : canonicalizePathAsync;

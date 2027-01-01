@@ -66,6 +66,8 @@ function isDocumentsAddonFormat(mimeType: string, fileName: string): boolean {
   return ext !== undefined && DOCUMENTS_ADDON_EXTENSIONS.has(ext);
 }
 
+const extractPath = (input: unknown): string | undefined => (input as { path?: string }).path;
+
 export function extractFileTextTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('extract_file_text', {
@@ -80,7 +82,8 @@ export function extractFileTextTool(options: FilesOptions = {}): ToolDefinition 
       },
       required: ['path'],
     },
-    gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
+    gate: fileAccessGate('read', extractPath),
+    pathTargets: [extractPath],
     async execute(input, ctx) {
       const parsed = input as { path: string };
       const absolute = await resolveFileTargetAsync(ctx, parsed.path, 'read', options);

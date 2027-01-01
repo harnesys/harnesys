@@ -78,6 +78,8 @@ function extFor(mediaType: string): string {
   return mediaType === 'image/jpeg' ? '.jpg' : `.${mediaType.split('/')[1] ?? 'png'}`;
 }
 
+const imagePath = (input: unknown): string | undefined => (input as { path?: string }).path;
+
 export function readImageTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('file_read_image', {
@@ -94,7 +96,8 @@ export function readImageTool(options: FilesOptions = {}): ToolDefinition {
       },
       required: ['path'],
     },
-    gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
+    gate: fileAccessGate('read', imagePath),
+    pathTargets: [imagePath],
     async execute(input, ctx) {
       const parsed = input as { path: string };
       const mediaType = imageMediaType(parsed.path);

@@ -180,6 +180,8 @@ export interface ToolContext {
   pollGuard?: PollGuard;
 }
 export type ToolExecute = (input: unknown, ctx: ToolContext) => Promise<unknown> | unknown;
+/** Extracts filesystem path arguments from a tool call for file-access and guard checks. */
+export type ToolPathExtractor = (input: unknown) => string | string[] | undefined;
 export type ToolCallGate =
   | {
       decision: 'allow';
@@ -244,6 +246,8 @@ export interface ToolDefinition {
   source?: string;
   revealsTools?: boolean;
   gate?: ToolGate;
+  /** Path argument extractors reused by guard rules; omitted means the tool has no path arguments. */
+  pathTargets?: readonly ToolPathExtractor[];
   /** Prompt guidance sections injected only while this tool is visible in the model call. */
   guidance?: readonly PromptGuidanceId[];
 }
@@ -296,6 +300,7 @@ export function tool(
     exposure?: ToolExposure;
     revealsTools?: boolean;
     gate?: ToolGate;
+    pathTargets?: readonly ToolPathExtractor[];
     guidance?: readonly PromptGuidanceId[];
   },
 ): ToolDefinition {
@@ -321,6 +326,7 @@ export function tool(
     exposure: spec.exposure,
     revealsTools: spec.revealsTools,
     gate: spec.gate,
+    ...(spec.pathTargets === undefined ? {} : { pathTargets: spec.pathTargets }),
     ...(spec.guidance === undefined ? {} : { guidance: spec.guidance }),
   };
 }

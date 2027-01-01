@@ -93,6 +93,31 @@ describe('buildUpdateAgentBody', () => {
     });
   });
 
+  test('reads stored guard rules from config and keeps them on save', () => {
+    const guards = [
+      {
+        id: 'protect',
+        tool: 'edit_*',
+        path: '**/*.spec.ts',
+        decision: 'deny' as const,
+        reason: 'Tests are protected',
+      },
+    ];
+    const existing: AgentPublic = {
+      ...EXISTING,
+      config: { ...EXISTING.config, guardsJson: guards },
+    };
+    const current = toClientAgentFromPublic(existing);
+    expect(current.guards).toEqual(guards);
+    const body = buildUpdateAgentBody({
+      existing,
+      current,
+      draft: { ...DRAFT, guards: [...guards, { tool: 'delete_file', decision: 'deny' }] },
+    });
+    expect(body.config?.guardsJson).toEqual([...guards, { tool: 'delete_file', decision: 'deny' }]);
+    expect(body.config?.guards).toBeUndefined();
+  });
+
   test('preserves an explicit tools clear instead of replacing it from capabilities', () => {
     const body = buildUpdateAgentBody({
       existing: EXISTING,

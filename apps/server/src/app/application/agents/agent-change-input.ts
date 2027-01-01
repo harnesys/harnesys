@@ -8,8 +8,9 @@ import type {
   ExposurePolicy,
   PermissionMap,
   ToolExposure,
+  ToolGuardRule,
 } from 'harnesys';
-import { canonicalToolNames, isToolPolicyKey } from 'harnesys';
+import { canonicalToolNames, isToolPolicyKey, validateToolGuardRules } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentNotFoundException,
@@ -243,11 +244,28 @@ export function validatePermissions(permissions: PermissionMap): PermissionMap {
   return result;
 }
 
+export function validateGuards(guards: unknown, field = 'guards'): ToolGuardRule[] {
+  const parsed = validateToolGuardRules(guards, field);
+  if ('error' in parsed) {
+    throw new AgentValidationException(parsed.error);
+  }
+  return parsed.rules;
+}
+
 export function validateConfigPermissions(config: Record<string, unknown>): void {
   for (const key of ['permissionsJson', 'permissions']) {
     const raw = config[key];
     if (raw !== undefined && raw !== null) {
       validatePermissions(raw as PermissionMap);
+    }
+  }
+}
+
+export function validateConfigGuards(config: Record<string, unknown>): void {
+  for (const key of ['guardsJson', 'guards']) {
+    const raw = config[key];
+    if (raw !== undefined && raw !== null) {
+      validateGuards(raw, key);
     }
   }
 }

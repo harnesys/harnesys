@@ -37,6 +37,8 @@ interface EditFileResult {
   diff: string;
 }
 
+const editPathTargets = (input: unknown): string[] => editTargets(input as EditFileInput);
+
 export function editFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('edit_file', {
@@ -72,7 +74,8 @@ export function editFileTool(options: FilesOptions = {}): ToolDefinition {
         },
       },
     },
-    gate: fileAccessGateAll('edit', [(input) => editTargets(input as EditFileInput)]),
+    gate: fileAccessGateAll('edit', [editPathTargets]),
+    pathTargets: [editPathTargets],
     async execute(input, ctx) {
       const parsed = input as EditFileInput;
       if (parsed.edits !== undefined) {

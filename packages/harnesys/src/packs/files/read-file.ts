@@ -26,6 +26,8 @@ export interface ReadFileOutput {
   totalLines: number;
   truncated: boolean;
 }
+const readPath = (input: unknown): string | undefined => (input as { path?: string }).path;
+
 export function readFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? HARD_PATH_BLOCKLIST;
   return tool('read_file', {
@@ -42,7 +44,8 @@ export function readFileTool(options: FilesOptions = {}): ToolDefinition {
       },
       required: ['path'],
     },
-    gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
+    gate: fileAccessGate('read', readPath),
+    pathTargets: [readPath],
     async execute(input, ctx) {
       const parsed = input as {
         path: string;

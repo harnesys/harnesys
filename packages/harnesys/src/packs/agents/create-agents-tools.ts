@@ -15,6 +15,7 @@ import { delegateAgentsTool } from './delegate-agents-tool.ts';
 import { HOOKS_CREATE_INPUT, MAX_STOP_ATTEMPTS_INPUT } from './hooks-json-schema.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
+import { TOOL_GUARD_RULES_SCHEMA } from './tool-guard-schema.ts';
 import { createToolsCatalogTool } from './tools-catalog-tool.ts';
 
 export {
@@ -118,7 +119,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       description:
         'Create an agent by action. action "agent": standalone top-level agent (sidebar-visible, own threads); action "subagent": one-shot delegate under YOU for agents_spawn. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
         'Load the agent-creator skill first (load_skill) for graphs, budget and HITL, and call agents_list first to reuse an existing agent. ' +
-        'Returns the row {id, name, role, instructions, parentId, ownerActorId, owner, ownerWarning, tools, unverifiedTools, model, budget, permissions}. unverifiedTools echoes requested host/MCP tools this project does not wire; core service tools are auto-granted and never listed there. The agent inherits your owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
+        'Returns the row {id, name, role, instructions, parentId, ownerActorId, owner, ownerWarning, tools, unverifiedTools, model, budget, permissions, guards?}. unverifiedTools echoes requested host/MCP tools this project does not wire; core service tools are auto-granted and never listed there. The agent inherits your owner: ownerActorId is the stored accountable owner, owner is that active person or null, and ownerWarning explains a missing or unusable owner — check it and fix ownership with org_agent_owner_set. ' +
         'Omit graph for the host default ReAct graph; an omitted budget is stored as { maxSteps: 50, policy: "ask" } for action "agent" (a delegate has no user, so action "subagent" forces policy "error"). model {provider, model, effort?} seeds missing graph nodes; omit it for the project default model. ' +
         'action "subagent" modeId copies an agent-local mode from you or an org mode preset into the delegate and sets it as the default mode; mode instructions, skills, permissions, packs and exposure then apply on every run. ' +
         'Subagents cannot use the agents pack/group at all (nesting ban): agents_*, modes, modes_list, mode_presets, tools_catalog and agent_change_* are unavailable to delegates, and core is not auto-added. Subagent permissions are pre-approved here, intersected with yours, and ask acts as deny in spawn. ' +
@@ -186,6 +187,11 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
               'Permission map keyed by tool:<toolName> or tool:<toolName>:<action> → allow|ask|deny. For action "agent" setting permissions requires user approval; for action "subagent" effective rights are intersected with yours and ask acts as deny in spawn.',
             propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
             additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
+          },
+          guards: {
+            ...TOOL_GUARD_RULES_SCHEMA,
+            description:
+              'Optional tool guard rules applied to this agent before tool gates and permissions (max 100). Each rule: { id?, tool (name or glob), path? (glob relative to the agent cwd), decision: allow|deny, reason? }. First match wins; allow only lifts guard denials and never bypasses permissions; deny blocks the call with a message naming the rule.',
           },
           modeId: {
             type: 'string',

@@ -57,6 +57,7 @@ function requirePosition(
 }
 
 export function createLspTools(lsp: LspPort): ToolDefinition[] {
+  const lspPath = (input: unknown): string | undefined => (input as { path?: string }).path;
   return [
     tool('lsp', {
       group: 'lsp',
@@ -89,7 +90,8 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
         },
         required: ['action', 'path'],
       },
-      gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
+      gate: fileAccessGate('read', lspPath),
+      pathTargets: [lspPath],
       async execute(input, ctx) {
         const parsed = input as {
           action?: unknown;

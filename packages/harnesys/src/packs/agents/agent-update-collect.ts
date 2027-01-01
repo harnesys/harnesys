@@ -1,4 +1,5 @@
 import { validateToolPolicyMap } from '../../application/permissions.ts';
+import { validateToolGuardRules } from '../../domain/tool-guard.ts';
 import type { AgentCatalogModel, AgentCatalogPatch } from '../../ports/agents-catalog.ts';
 
 export interface AgentsUpdateInput {
@@ -13,6 +14,7 @@ export interface AgentsUpdateInput {
   maxStopAttempts?: unknown;
   config?: unknown;
   permissions?: unknown;
+  guards?: unknown;
 }
 
 const PATCH_STRING_FIELDS = ['name', 'role', 'instructions'] as const;
@@ -26,6 +28,7 @@ const SUPPORTED_INPUT_KEYS = new Set([
   ...PATCH_NULLABLE_STRING_FIELDS,
   ...PATCH_PASSTHROUGH_FIELDS,
   'permissions',
+  'guards',
 ]);
 const OWNER_ONLY_INPUT_KEYS: Record<string, string> = {
   packs: 'packs',
@@ -40,6 +43,7 @@ const OWNER_ONLY_INPUT_KEYS: Record<string, string> = {
 };
 const JSON_FIELD_ALIASES: Record<string, string> = {
   permissionsJson: 'permissions',
+  guardsJson: 'guards',
 };
 
 const CHANGE_SET_FIELDS: Record<string, string> = {
@@ -116,6 +120,21 @@ function collectPermissions(
     return { error: parsed.error };
   }
   patch.permissions = parsed.map ?? {};
+  return null;
+}
+
+function collectGuards(
+  input: AgentsUpdateInput,
+  patch: AgentCatalogPatch,
+): { error: string } | null {
+  if (input.guards === undefined) {
+    return null;
+  }
+  const parsed = validateToolGuardRules(input.guards);
+  if ('error' in parsed) {
+    return { error: parsed.error };
+  }
+  patch.guards = parsed.rules;
   return null;
 }
 
@@ -223,6 +242,10 @@ export function collectPatch(
       return { error: 'maxStopAttempts must be a non-negative integer' };
     }
     patch.maxStopAttempts = input.maxStopAttempts;
+  }
+  const guards = collectGuards(input, patch);
+  if (guards !== null) {
+    return guards;
   }
   const fields: Partial<AgentCatalogPatch> = {};
   const passthrough = collectPassthrough(input, fields) ?? collectNullableStrings(input, fields);

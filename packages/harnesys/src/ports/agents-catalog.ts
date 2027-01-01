@@ -25,6 +25,7 @@ import type {
   AgentModelRef,
 } from '../domain/agent-definition.ts';
 import type { CapabilityScope, PackAssignment, PackAvailability } from '../domain/pack.ts';
+import type { ToolGuardRule } from '../domain/tool-guard.ts';
 import type { PermissionMap } from './permissions.ts';
 import type { AgentWorkspaceInput } from './sources.ts';
 import type { SideEffect, ToolExposure, ToolState } from './tools.ts';
@@ -59,6 +60,7 @@ export interface AgentCatalogCreateInput {
   model?: AgentModelRef;
   parentId?: string;
   permissions?: PermissionMap;
+  guards?: ToolGuardRule[];
   color?: string;
   avatarMode?: AgentAvatarMode;
   avatarEmoji?: AgentAvatarEmoji;
@@ -90,6 +92,7 @@ export interface AgentCatalogPatch {
   maxStopAttempts?: number;
   config?: Record<string, unknown>;
   permissions?: PermissionMap;
+  guards?: ToolGuardRule[];
   tools?: string[];
 }
 export interface AgentCatalogCreated {
@@ -103,6 +106,7 @@ export interface AgentCatalogCreated {
   model?: AgentCatalogModel;
   budget?: AgentBudget;
   permissions?: PermissionMap;
+  guards?: ToolGuardRule[];
   ownerActorId: string | null;
   owner: ActorRef | null;
   ownerWarning: string | null;

@@ -2370,6 +2370,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           resume: st.$resume ?? null,
           toolRegistry: toolRegistry,
           permissions: opts.permissions,
+          ...(agent.guards === undefined ? {} : { toolGuards: agent.guards }),
           paths: opts.paths,
           ...(capabilitySet !== undefined ? { boundaries: capabilitySet.boundaries } : {}),
           ...(opts.liveCapabilities !== undefined ? { liveCapabilities: true } : {}),

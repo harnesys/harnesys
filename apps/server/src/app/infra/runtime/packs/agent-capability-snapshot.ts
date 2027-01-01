@@ -26,7 +26,7 @@ import type {
 } from '../../../domain/agent/agent-change-gate.ts';
 import { toolsFromConfig } from '../../../domain/agent/agent-pack-config.ts';
 import type { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
-import { modesFromConfig } from '../agent-definition.mapper.ts';
+import { guardsFromConfig, modesFromConfig } from '../agent-definition.mapper.ts';
 import { presetLookup } from '../prepare-org-target.presets.ts';
 import { modeProfilesOf, resolvedCapabilities } from './agent-mode-profiles.ts';
 import { effectiveSkillsOf } from './agent-snapshot-skills.ts';
@@ -98,6 +98,7 @@ export function agentDetailsOf(
   snapshot: AgentCapabilitySnapshot,
   owner: { actorId: string; name: string } | null,
 ): AgentDetails {
+  const guards = guardsFromConfig(agent.config);
   return {
     id: agent.id,
     name: agent.name,
@@ -109,6 +110,7 @@ export function agentDetailsOf(
     owner,
     budget: snapshot.budget,
     permissions: snapshot.permissions,
+    ...(guards === undefined ? {} : { guards }),
     skills: [...snapshot.skills],
     tools: toolsFromConfig(agent.config) ?? null,
     modeId: agent.defaultModeId,

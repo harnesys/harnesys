@@ -179,6 +179,53 @@ describe('context and tool output knobs', () => {
     });
   });
 
+  test('tool guard rules round-trip through the form and draft', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+      guards: [
+        { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny', reason: 'no' },
+        { tool: 'delete_file', decision: 'deny' },
+      ],
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.guards).toHaveLength(2);
+    expect(toAgentDraft(parsed).guards).toEqual([
+      { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny', reason: 'no' },
+      { tool: 'delete_file', decision: 'deny' },
+    ]);
+    expect(
+      toAgentDraft(
+        agentFieldsSchema.parse(
+          agentFieldsFrom({ name: 'Coder', role: 'Operator', instructions: '' }),
+        ),
+      ).guards,
+    ).toEqual([]);
+  });
+
+  test('guard rule validation rejects empty tools and broken globs', () => {
+    const base = agentFieldsFrom({ name: 'Coder', role: 'Operator', instructions: '' });
+    const emptyTool = agentFieldsSchema.safeParse({
+      ...base,
+      guards: [{ id: '', tool: '', path: '', decision: 'deny', reason: '' }],
+    });
+    expect(emptyTool.success).toBe(false);
+    if (!emptyTool.success) {
+      expect(emptyTool.error.issues[0]?.path).toEqual(['guards', 0, 'tool']);
+      expect(emptyTool.error.issues[0]?.message).toBe('Tool name or glob is required');
+    }
+    const brokenGlob = agentFieldsSchema.safeParse({
+      ...base,
+      guards: [{ id: '', tool: 'edit_*', path: '[oops', decision: 'deny', reason: '' }],
+    });
+    expect(brokenGlob.success).toBe(false);
+    if (!brokenGlob.success) {
+      expect(brokenGlob.error.issues[0]?.path).toEqual(['guards', 0, 'path']);
+      expect(brokenGlob.error.issues[0]?.message).toContain('Invalid path glob');
+    }
+  });
+
   test('avatar mode and live emoji choice round-trip through the draft', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',

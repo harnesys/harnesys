@@ -4,6 +4,7 @@ import { type AgentsUpdateInput, collectPatch } from './agent-update-collect.ts'
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { HOOKS_INPUT, MAX_STOP_ATTEMPTS_INPUT } from './hooks-json-schema.ts';
 import { scopeFor } from './scope-for.ts';
+import { TOOL_GUARD_RULES_SCHEMA } from './tool-guard-schema.ts';
 
 export const AGENT_ID_INPUT = {
   agentId: { type: 'string', description: 'Agent id or name from agents_list' },
@@ -18,7 +19,7 @@ export function hasManageAction(value: unknown): value is ManageAction {
 
 export function invalidManageActionError(action: unknown): string {
   const shown = JSON.stringify(action) ?? String(action);
-  return `unknown action: ${shown}; valid actions: ${MANAGE_ACTIONS.join(', ')}. Use action "update" to patch name/role/instructions/model/status/hooks/config/permissions, or action "delete" to remove your own delegate.`;
+  return `unknown action: ${shown}; valid actions: ${MANAGE_ACTIONS.join(', ')}. Use action "update" to patch name/role/instructions/model/status/hooks/config/permissions/guards, or action "delete" to remove your own delegate.`;
 }
 
 export const UPDATE_INPUT_PROPERTIES = {
@@ -55,6 +56,11 @@ export const UPDATE_INPUT_PROPERTIES = {
       'Full replacement of the stored permission map keyed by tool:<toolName> or tool:<toolName>:<action>; {} resets to defaults',
     propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
     additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
+  },
+  guards: {
+    ...TOOL_GUARD_RULES_SCHEMA,
+    description:
+      'Full replacement of the stored tool guard rules (max 100; [] clears them). Rules run before tool gates and permissions, first match wins; allow only lifts guard denials, deny blocks with a clear error.',
   },
 };
 
@@ -129,8 +135,8 @@ export function agentUpdateDescription(deps: CreateAgentsToolsParams): string {
       : 'Patch any agent in the org (top-level and delegates; full parity with the project UI config): ';
   const prefix =
     'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-    'Patchable fields are the input properties besides agentId (at least one required); omitted fields stay as they are, but permissions replace the stored value wholesale. ' +
-    'permissions always asks the user for approval (passing them inside config fails). ';
+    'Patchable fields are the input properties besides agentId (at least one required); omitted fields stay as they are, but permissions and guards replace the stored value wholesale. ' +
+    'permissions always asks the user for approval (passing it inside config fails); guards are declarative allow/deny rules by tool and path glob. ';
   return (
     scope +
     prefix +

@@ -14,7 +14,7 @@ Entry points:
 - **Configure** buttons on an agent, in a thread header, in the agent inspector, or from the Limits table open the same dialog for an existing agent.
 - **Add from preset** in a parent agent's Subagents pane creates a delegate immediately without the dialog.
 
-The dialog categories appear in the left navigation: Identity, Capabilities, Access, Execution, Limits, Context, Memory, Graph, Subagents, Hooks, and Modes. For a delegate (`parentId` set), Modes, Hooks, and Subagents are hidden. On the Subagents tab, an unsaved agent shows "Save the agent to add subagents."
+The dialog categories appear in the left navigation: Identity, Capabilities, Access, Execution, Limits, Context, Memory, Graph, Subagents, Hooks, and Modes. For a delegate (`parentId` set), Modes, Hooks, and Subagents are hidden. On the Subagents tab, an unsaved agent shows "Save the agent to add subagents." The Access category includes **Shared sources**, **Tool guards** (ordered allow/deny rules by tool and path glob with examples, reordering and a live denial preview), and **Rules** (durable operation, file, shell and network exceptions).
 
 Creating a new agent from scratch:
 
@@ -34,6 +34,7 @@ Server-side create rules:
 - `tools` names are canonicalized; unknown/alias errors are rejected.
 - Hooks are validated (see [Agent hooks](/agents/hooks/)).
 - Permissions keys must be `tool:<toolName>` or `tool:<toolName>:<action>` mapped to `allow`, `ask`, or `deny`.
+- Guard rules (`guards` or config `guardsJson`) are validated: non-empty `tool`, valid globs, `allow`/`deny` decision, unique ids, no `..` path segments, at most 100 rules.
 - `config` rejects forbidden eval-lab keys and validates avatars, observability, compaction, `maxConcurrentRuns`, and `fallbackJson` (ordered `{ provider, model }` entries, at most 10).
 - A supplied `graphJson` is validated structurally; graphs with validation errors are rejected with an `invalid agent graph` validation error listing the diagnostic codes. Missing node models are seeded from the organization default model, and failure to resolve that model rejects the save.
 
@@ -55,7 +56,7 @@ For editing, the server additionally rejects:
 
 ## Saving and drafts
 
-Edits stay in the dialog until **Save**. There is no autosave or server draft; **Cancel** discards unsubmitted changes. Saving an existing agent is a single atomic `PATCH` request (`updateAgent`) that sends name, role, instructions, owner, primary unit, default mode, default workspace, execution profile, self-administration, skills, MCP servers, enabled plugins, tools, daily budget, shared sources and levels, hooks, and a merged `config` (`generation`, `fallbackJson`, `toolOutput`, `budgetJson`, `memoryPolicyJson`, `compactionJson`, `graphJson`, `capabilitiesJson` when touched or already authoritative, `permissionsJson`, avatar fields, `modesJson`, `maxConcurrentRuns`, `observabilityJson`). The server validates the whole patch and applies it in one transaction, so a validation failure in any field or capability leaves the stored agent unchanged.
+Edits stay in the dialog until **Save**. There is no autosave or server draft; **Cancel** discards unsubmitted changes. Saving an existing agent is a single atomic `PATCH` request (`updateAgent`) that sends name, role, instructions, owner, primary unit, default mode, default workspace, execution profile, self-administration, skills, MCP servers, enabled plugins, tools, daily budget, shared sources and levels, hooks, and a merged `config` (`generation`, `fallbackJson`, `toolOutput`, `budgetJson`, `memoryPolicyJson`, `compactionJson`, `graphJson`, `capabilitiesJson` when touched or already authoritative, `permissionsJson`, `guardsJson`, avatar fields, `modesJson`, `maxConcurrentRuns`, `observabilityJson`). The server validates the whole patch and applies it in one transaction, so a validation failure in any field or capability leaves the stored agent unchanged.
 
 On success the store is updated and capability and actor caches are invalidated. The Graph tab is sent only if the graph was touched or the agent is a preset draft; a graph with validation errors blocks Save in the dialog and is also rejected by the server. Opening a subagent from the Subagents pane saves the current agent first, then switches the dialog to the delegate with a **Back to parent** navigation item; saving from that view persists the subagent with the toast "Subagent saved". The **Evaluate** button closes the dialog and opens a new Eval Lab evaluation for the agent.
 

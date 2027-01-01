@@ -116,6 +116,19 @@ describe('agent config payload capabilities', () => {
     ).toEqual({ mode: 'os' });
   });
 
+  test('guard rules are stored in guardsJson and cleared cleanly', () => {
+    const rules = [
+      { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny' as const },
+    ];
+    const config = mergeAgentConfigFromDraft({ guards: 'legacy' }, draft({ guards: rules }));
+    expect(config.guardsJson).toEqual(rules);
+    expect(config.guards).toBeUndefined();
+    const cleared = mergeAgentConfigFromDraft(config, draft({ guards: [] }));
+    expect(cleared.guardsJson).toBeUndefined();
+    expect(cleared.guards).toBeUndefined();
+    expect(mergeAgentConfigFromDraft(config, draft()).guardsJson).toEqual(rules);
+  });
+
   test('tool and action permission keys are stored in permissionsJson', () => {
     const config = mergeAgentConfigFromDraft(
       {},

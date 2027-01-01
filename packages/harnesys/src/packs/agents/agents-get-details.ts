@@ -19,6 +19,7 @@ const DETAIL_SECTIONS = [
   'instructions',
   'budget',
   'permissions',
+  'guards',
   'skills',
   'tools',
   'modes',
@@ -98,6 +99,9 @@ function assignSection(
       return;
     case 'permissions':
       out.permissions = details.permissions;
+      return;
+    case 'guards':
+      out.guards = details.guards ?? [];
       return;
     case 'skills':
       out.skills = details.skills;

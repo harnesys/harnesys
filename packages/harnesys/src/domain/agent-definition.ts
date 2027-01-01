@@ -7,6 +7,7 @@ import { ValidationError } from './errors.ts';
 import type { Expr } from './expr.ts';
 import type { JsonSchema } from './json-schema.ts';
 import type { AgentPacks, PackAssignment, PackConfig, PackConfigIssue } from './pack.ts';
+import type { ToolGuardRule } from './tool-guard.ts';
 export type InterruptReason =
   | 'human_review'
   | 'policy'
@@ -177,6 +178,8 @@ export interface AgentDefinition {
   packDeclarations?: Record<string, PackAssignment | null>;
   packConfigIssues?: PackConfigIssue[];
   permissions?: PermissionMap;
+  /** Declarative tool guard rules (default []), applied before the tool's own gate and permissions. */
+  guards?: ToolGuardRule[];
   capabilities?: Record<string, PackConfig | null>;
   hooks?: AgentHook[];
   /** Maximum Stop/SubagentStop hook block retries per run (or per spawn). Default: 3. */

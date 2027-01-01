@@ -25,6 +25,7 @@ import type {
   ToolOutputSettings,
 } from '@harnesys/studio-shared';
 import type { AgentModelRef, PermissionMap } from 'harnesys';
+import type { ToolGuardRule } from 'harnesys/domain';
 export const AGENT_STATUSES = ['idle', 'running', 'waiting', 'error', 'offline'] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 export interface Agent {
@@ -55,6 +56,7 @@ export interface Agent {
   capabilitiesExplicit?: boolean;
   capabilitiesDefaulted?: boolean;
   permissions: PermissionMap | null;
+  guards?: ToolGuardRule[];
   sharedSourceIds: string[];
   sourceLevels: Record<string, AgentSourceLevel>;
   color: string | null;
@@ -99,6 +101,7 @@ export interface AgentDraft {
   graph?: AgentGraph;
   engine?: AgentEngineRef | null;
   permissions?: PermissionMap | null;
+  guards?: ToolGuardRule[];
   sharedSourceIds?: string[];
   sourceLevels?: Record<string, AgentSourceLevel>;
   color?: string | null;

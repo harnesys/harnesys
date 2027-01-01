@@ -30,6 +30,7 @@ import { ExecutionProfilePort } from '../../domain/execution-profile/execution-p
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { validateConfigGuards } from './agent-change-input.ts';
 import { primaryModelOfConfig } from './agent-graph.ts';
 
 export function assertAllowedAgentConfig(config: Record<string, unknown>): void {
@@ -37,6 +38,7 @@ export function assertAllowedAgentConfig(config: Record<string, unknown>): void 
   if (forbiddenKey !== null) {
     throw new AgentValidationException(`config contains forbidden key: ${forbiddenKey}`);
   }
+  validateConfigGuards(config);
   const avatarMode = config[AGENT_AVATAR_MODE_CONFIG_KEY];
   if (
     avatarMode !== undefined &&

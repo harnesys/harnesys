@@ -203,6 +203,32 @@ describe('OrgAgentsCatalogPort.patch', () => {
     expect(updated[0]?.config.graphJson).toEqual({ nodes: [] });
   });
 
+  test('guards patch replaces config.guardsJson and rejects guards inside config', async () => {
+    const updated: AgentRecord[] = [];
+    const rows = [agentRecord({ config: { graphJson: { nodes: [] } } })];
+    const reg = registry(rows, updated);
+    const port = new OrgAgentsCatalogPort({
+      orgId: 'org-1',
+      agents: reg,
+      providers: providers(),
+      models: models(),
+      writes: writes(),
+    });
+    await port.patch(scope(), 'agent-top', {
+      guards: [
+        { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny', reason: 'tests' },
+      ],
+    });
+    expect(updated[0]?.config.guardsJson).toEqual([
+      { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny', reason: 'tests' },
+    ]);
+    await expect(
+      port.patch(scope(), 'agent-top', {
+        config: { guardsJson: [{ tool: 'edit_file', decision: 'deny' }] },
+      }),
+    ).rejects.toThrow('guards must be set via the guards field');
+  });
+
   test('permissions patch rejects legacy operation keys without writing', async () => {
     const updated: AgentRecord[] = [];
     const rows = [agentRecord({})];

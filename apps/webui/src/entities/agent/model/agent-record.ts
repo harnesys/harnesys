@@ -24,6 +24,7 @@ import {
   type ToolOutputSettings,
 } from '@harnesys/studio-shared';
 import type { AgentModelRef, Edge, Node, PermissionMap } from 'harnesys';
+import { guardRulesFromConfig } from '@/shared/lib/tool-guards';
 import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import {
   type Agent,
@@ -88,6 +89,7 @@ export function toClientAgent(record: AgentRecord): Agent {
 export function toClientAgentFromPublic(record: AgentPublic): Agent {
   const config = record.config ?? {};
   const capabilities = capabilityStateOf(config);
+  const guards = guardRulesFromConfig(config);
   const avatar = typeof config.avatar === 'string' ? config.avatar : null;
   return {
     id: record.id,
@@ -117,6 +119,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     capabilitiesExplicit: capabilities.explicit,
     capabilitiesDefaulted: capabilities.defaulted,
     permissions: parsePermissions(config.permissionsJson),
+    ...(guards.length > 0 ? { guards } : {}),
     sharedSourceIds: record.sharedSourceIds ?? [],
     sourceLevels: sanitizeLevels(record.sourceLevels),
     color: typeof config.color === 'string' ? config.color : null,

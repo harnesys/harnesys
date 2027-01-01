@@ -32,6 +32,8 @@ interface DeleteOutcome {
   dryRun: boolean;
 }
 
+const deletePathTargets = (input: unknown) => deleteTargets(input as DeleteFileInput);
+
 export function deleteFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('delete_file', {
@@ -53,9 +55,10 @@ export function deleteFileTool(options: FilesOptions = {}): ToolDefinition {
         dry_run: { type: 'boolean' },
       },
     },
-    gate: fileAccessGateAll('edit', [(input) => deleteTargets(input as DeleteFileInput)], {
+    gate: fileAccessGateAll('edit', [deletePathTargets], {
       noFollow: true,
     }),
+    pathTargets: [deletePathTargets],
     async execute(input, ctx) {
       const parsed = input as DeleteFileInput;
       return runDelete(parsed, ctx, options, blocklist);

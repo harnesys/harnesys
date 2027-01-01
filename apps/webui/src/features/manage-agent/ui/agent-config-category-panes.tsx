@@ -16,6 +16,7 @@ import { AgentIdentityPane, AgentLimitsPane } from './agent-config-panes';
 import { AgentContextFields } from './agent-context-fields';
 import { AgentExecutionPane } from './agent-execution-pane';
 import { AgentGraphPane } from './agent-graph-pane';
+import { AgentGuardRulesPane } from './agent-guard-rules-pane';
 import { AgentHooksPane } from './agent-hooks-pane';
 import { AgentIntegrationsPane } from './agent-integrations-pane';
 import { AgentModesPane } from './agent-modes-pane';
@@ -97,6 +98,7 @@ export function AgentConfigCategoryPanes({
             onLevelsChange={onSourceLevelsChange}
           />
         </Pane>
+        <AgentGuardRulesPane form={form} orgId={orgId} />
         <Pane
           label="Rules"
           description="Always-allowed and denied exceptions. “Always” from Ask prompts lands here."

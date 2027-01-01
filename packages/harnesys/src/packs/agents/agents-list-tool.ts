@@ -70,6 +70,7 @@ function agentCapabilityFields(def: AgentDefinition | null | undefined): Record<
     ...(enabledPlugins.length > 0 ? { enabledPlugins } : {}),
     ...(def?.budget !== undefined ? { budget: def.budget } : {}),
     ...(def?.permissions !== undefined ? { permissions: def.permissions } : {}),
+    ...(def?.guards !== undefined && def.guards.length > 0 ? { guards: def.guards } : {}),
     ...(primaryModel ? { model: catalogModel(primaryModel) } : {}),
   };
 }

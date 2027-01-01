@@ -32,6 +32,9 @@ import { CWD_PATH_HINT } from './path-hint.ts';
 
 export type { GrepHit } from './grep-fallback.ts';
 export { scanFallback } from './grep-fallback.ts';
+
+const grepPath = (input: unknown): string => (input as GrepInput).path ?? '.';
+
 export function grepTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('grep', {
@@ -51,7 +54,8 @@ export function grepTool(options: FilesOptions = {}): ToolDefinition {
       },
       required: ['pattern'],
     },
-    gate: fileAccessGate('read', (input) => (input as GrepInput).path ?? '.'),
+    gate: fileAccessGate('read', grepPath),
+    pathTargets: [grepPath],
     execute: (input, ctx) => grep(input as GrepInput, ctx, options, blocklist),
   });
 }

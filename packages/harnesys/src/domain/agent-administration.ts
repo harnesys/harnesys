@@ -2,6 +2,7 @@ import type { AgentLevel, AgentStatus, WorkspaceRef } from '@harnesys/contracts'
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { ToolExposure, ToolState } from '../ports/tools.ts';
 import type { AgentBudget, AgentModeDefinition } from './agent-definition.ts';
+import type { ToolGuardRule } from './tool-guard.ts';
 
 export interface ExposurePolicy {
   default?: ToolExposure;
@@ -149,6 +150,7 @@ export interface AgentDetails {
   owner: { actorId: string; name: string } | null;
   budget: AgentBudget | null;
   permissions: PermissionMap;
+  guards?: ToolGuardRule[];
   skills: string[];
   tools: string[] | null;
   modeId: string | null;

@@ -29,7 +29,9 @@ import {
   primaryModelRefOfGraph,
   type RawRequestMode,
   type ToolExposure,
+  type ToolGuardRule,
   type ToolOutputSettings,
+  validateToolGuardRules,
 } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import {
@@ -116,6 +118,7 @@ export function toAgentDefinition(
     ...hooksOfAgent(agent, onWarning),
     ...(toolOutput ? { toolOutput } : {}),
     ...(permissions ? { permissions } : {}),
+    ...guardsEntryFromConfig(agent.config, onWarning),
     ...(observability ? { observability } : {}),
   };
 }
@@ -274,6 +277,30 @@ function toolOutputFromConfig(config: Record<string, unknown>): ToolOutputSettin
     return undefined;
   }
   return raw as ToolOutputSettings;
+}
+
+export function guardsFromConfig(
+  config: Record<string, unknown>,
+  onWarning?: (reason: string) => void,
+): ToolGuardRule[] | undefined {
+  const raw = config.guardsJson !== undefined ? config.guardsJson : config.guards;
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  const parsed = validateToolGuardRules(raw);
+  if ('error' in parsed) {
+    onWarning?.(`guards config ignored: ${parsed.error}`);
+    return undefined;
+  }
+  return parsed.rules;
+}
+
+function guardsEntryFromConfig(
+  config: Record<string, unknown>,
+  onWarning?: (reason: string) => void,
+): { guards?: ToolGuardRule[] } {
+  const guards = guardsFromConfig(config, onWarning);
+  return guards !== undefined && guards.length > 0 ? { guards } : {};
 }
 
 export function permissionsFromConfig(config: Record<string, unknown>): PermissionMap | undefined {

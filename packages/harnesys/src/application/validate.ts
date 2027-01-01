@@ -2,6 +2,7 @@ import { RESERVED, SEMVER_RE } from '../constants.ts';
 import type { AgentDefinition, Edge, Node } from '../domain/agent-definition.ts';
 import type { Diagnostic, DiagnosticSeverity } from '../domain/errors.ts';
 import { packValueIssues } from '../domain/pack.ts';
+import { validateToolGuardRules } from '../domain/tool-guard.ts';
 import { type Ast, isPathExpr, parseExpr } from './expr-eval.ts';
 import { validateMapWaitNodes } from './graph-map-validate.ts';
 import { isValidRouteKey } from './graph-route.ts';
@@ -510,6 +511,12 @@ export function validateStructural(def: AgentDefinition): Diagnostic[] {
       if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
         add('budget_value', 'error', `budget.${name} must be a positive number`, `budget.${name}`);
       }
+    }
+  }
+  if (def.guards !== undefined) {
+    const parsed = validateToolGuardRules(def.guards);
+    if ('error' in parsed) {
+      add('guards_invalid', 'error', parsed.error, 'guards');
     }
   }
   if (def.packs !== undefined) {

@@ -22,6 +22,8 @@ interface GlobInput {
   pattern: string;
   path?: string;
 }
+const globPath = (input: unknown): string => (input as GlobInput).path ?? '.';
+
 export function globTool(options: FilesOptions = {}): ToolDefinition {
   return tool('glob', {
     group: 'files',
@@ -42,7 +44,8 @@ export function globTool(options: FilesOptions = {}): ToolDefinition {
       },
       required: ['pattern'],
     },
-    gate: fileAccessGate('read', (input) => (input as GlobInput).path ?? '.'),
+    gate: fileAccessGate('read', globPath),
+    pathTargets: [globPath],
     async execute(input, ctx) {
       const parsed = input as GlobInput;
       return {

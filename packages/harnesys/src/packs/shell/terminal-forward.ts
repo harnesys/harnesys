@@ -201,11 +201,9 @@ export function forwardTools(
     }
     return sshAskGate(undefined, ports);
   };
+  const copyLocalPath = (input: unknown): string => (input as TerminalCopyInput).local_path;
   const copyFileGate: ToolGate = (input, ctx) =>
-    fileAccessGate(
-      copyAction((input as TerminalCopyInput).direction),
-      (input) => (input as TerminalCopyInput).local_path,
-    )(input, ctx);
+    fileAccessGate(copyAction((input as TerminalCopyInput).direction), copyLocalPath)(input, ctx);
   const copyGate = combineGates([copyFileGate, copyAskGate]);
   const probeMs = () => options.startupProbeMs ?? JOB_STARTUP_PROBE_MS;
   return [
@@ -304,6 +302,7 @@ export function forwardTools(
         required: ['direction', 'local_path', 'remote_path', 'host'],
       },
       gate: copyGate,
+      pathTargets: [copyLocalPath],
       async execute(input, ctx) {
         const parsed = input as TerminalCopyInput;
         const prepared = await prepareRemoteCopy(parsed, ctx, ports);

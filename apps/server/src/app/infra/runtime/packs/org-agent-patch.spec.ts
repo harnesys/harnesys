@@ -44,9 +44,11 @@ describe('buildConfigPatch owner escapes', () => {
     'tools',
     'permissionsJson',
     'permissions',
+    'guardsJson',
+    'guards',
   ])('rejects config.%s', (key) => {
     expect(() => buildConfigPatch(agentOf(), { config: { [key]: {} } })).toThrow(
-      /owner-only|permissions/,
+      /owner-only|permissions|guards/,
     );
   });
 
@@ -79,5 +81,17 @@ describe('buildConfigPatch owner escapes', () => {
   test('stores a tools replacement as canonical toolsJson', () => {
     const patch = buildConfigPatch(agentOf(), { tools: ['read_file'] });
     expect(patch?.toolsJson).toEqual(['read_file']);
+  });
+
+  test('stores guards as guardsJson and rejects invalid rules', () => {
+    const patch = buildConfigPatch(agentOf(), {
+      guards: [{ id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny' }],
+    });
+    expect(patch?.guardsJson).toEqual([
+      { id: 'protect', tool: 'edit_*', path: '**/*.spec.ts', decision: 'deny' },
+    ]);
+    expect(() => buildConfigPatch(agentOf(), { guards: [{ tool: '', decision: 'deny' }] })).toThrow(
+      'guards[0].tool is required',
+    );
   });
 });
