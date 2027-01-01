@@ -21,7 +21,8 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Markdown } from '@/shared/ui/markdown';
 import { StatusDot } from '@/shared/ui/status-dot';
-import { stripDuplicateLeadingHeading } from '../model/feed-markdown';
+import { entryMetricItems } from '../model/feed-format';
+import { cleanFeedMarkdown } from '../model/feed-markdown';
 import { FEED_TONE_BADGE_CLASS, FEED_TONE_DOT_TONE } from '../model/feed-tones';
 import { FeedAttachmentGrid } from './feed-attachment-grid';
 
@@ -107,7 +108,7 @@ function isSafeHref(href: string | undefined): href is string {
   return href.startsWith('/') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
 }
 
-function SafeHrefLink({
+export function SafeHrefLink({
   href,
   className,
   children,
@@ -144,8 +145,8 @@ export function FeedBlockView({
 }) {
   switch (block.type) {
     case 'markdown': {
-      const text = stripDuplicateLeadingHeading(block.text, entry.title);
-      return text.trim().length > 0 ? <Markdown text={text} className="-mx-1.5 text-sm" /> : null;
+      const text = cleanFeedMarkdown(block.text, entry.title, entryMetricItems(entry));
+      return text.length > 0 ? <Markdown text={text} className="-mx-1.5 text-sm" /> : null;
     }
     case 'status':
       return (
@@ -161,69 +162,44 @@ export function FeedBlockView({
       );
     case 'fields':
       return (
-        <div className="overflow-hidden rounded-lg border border-border/60 bg-card/40">
-          <dl className="-mr-px -mb-px grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
-            {block.fields.map((field, index) => (
-              <div
-                key={`${index}:${field.label}:${field.value}`}
-                className="min-w-0 border-border/50 border-r border-b px-3 py-2"
-              >
-                <dt
-                  className="truncate text-[11px] text-muted-foreground leading-4"
-                  title={field.label}
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {block.fields.map((field, index) => (
+            <div key={`${index}:${field.label}:${field.value}`} className="min-w-0 max-w-full">
+              <dt className="text-[11px] text-muted-foreground leading-4">{field.label}</dt>
+              <dd className="mt-0.5 break-words text-sm leading-snug">
+                <SafeHrefLink
+                  href={field.href}
+                  className={
+                    isSafeHref(field.href)
+                      ? 'rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+                      : undefined
+                  }
                 >
-                  {field.label}
-                </dt>
-                <dd className="mt-0.5 break-words text-sm leading-snug">
-                  <SafeHrefLink
-                    href={field.href}
-                    className={
-                      isSafeHref(field.href)
-                        ? 'rounded-sm text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
-                        : undefined
-                    }
-                  >
-                    {field.value}
-                  </SafeHrefLink>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+                  {field.value}
+                </SafeHrefLink>
+              </dd>
+            </div>
+          ))}
+        </dl>
       );
     case 'metrics':
       return (
-        <div className="overflow-hidden rounded-lg border border-border/60 bg-card/40">
-          <div className="-mr-px -mb-px grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
-            {block.items.map((item, index) => (
-              <div
-                key={`${index}:${item.label}:${item.value}`}
-                className="min-w-0 border-border/50 border-r border-b px-3 py-2.5"
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {block.items.map((item, index) => (
+            <div key={`${index}:${item.label}:${item.value}`} className="min-w-0 max-w-full">
+              <dt className="text-[11px] text-muted-foreground leading-4">{item.label}</dt>
+              <dd
+                className="mt-1 font-medium font-mono text-lg tabular-nums leading-none tracking-[-0.01em]"
+                title={item.value}
               >
-                <div
-                  className="truncate text-[11px] text-muted-foreground leading-4"
-                  title={item.label}
-                >
-                  {item.label}
-                </div>
-                <div
-                  className="mt-1.5 truncate font-medium font-mono text-xl tabular-nums leading-none tracking-[-0.02em]"
-                  title={item.value}
-                >
-                  {item.value}
-                </div>
-                {item.hint ? (
-                  <div
-                    className="mt-1.5 truncate text-[11px] text-muted-foreground leading-4"
-                    title={item.hint}
-                  >
-                    {item.hint}
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </div>
+                {item.value}
+              </dd>
+              {item.hint ? (
+                <div className="mt-1 text-[11px] text-muted-foreground leading-4">{item.hint}</div>
+              ) : null}
+            </div>
+          ))}
+        </dl>
       );
     case 'link': {
       const safe = isSafeHref(block.href);
@@ -246,24 +222,27 @@ export function FeedBlockView({
         <SafeHrefLink
           href={block.href}
           className={cn(
-            'group flex items-center gap-3 rounded-lg border border-border/60 bg-card/40 px-3 py-2.5 transition-colors',
+            'group flex w-fit max-w-full items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors',
             safe &&
-              'hover:border-border hover:bg-card/80 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+              'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
             !safe && 'opacity-80',
           )}
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/60 bg-muted/40 text-muted-foreground transition-colors group-hover:text-foreground">
-            <LinkIcon className="size-3.5" aria-hidden />
-          </span>
+          <LinkIcon
+            className="mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+            aria-hidden
+          />
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-sm leading-5">{block.label}</span>
+            <span className="flex items-center gap-1.5 font-medium text-sm leading-5">
+              <span className="min-w-0 break-words">{block.label}</span>
+              {trailingIcon}
+            </span>
             {block.description ? (
               <span className="mt-0.5 block text-muted-foreground text-xs leading-snug">
                 {block.description}
               </span>
             ) : null}
           </span>
-          {trailingIcon}
         </SafeHrefLink>
       );
     }
@@ -368,7 +347,7 @@ export function EntryRefLinks({ entry, orgId }: { entry: FeedEntry; orgId: strin
     return null;
   }
   return (
-    <div className="flex flex-wrap items-center gap-1 border-border/60 border-t px-3 py-1.5">
+    <div className="flex flex-wrap items-center gap-1 border-border/60 border-t px-2 py-1.5">
       {unique.map((link) => {
         const Icon = link.icon;
         return (

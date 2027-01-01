@@ -103,7 +103,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "2632217f1216faa67540b9f1337ba829b99275021786b71fce5ffeff2833792f"
+      "fingerprint": "549a201343c0e8769c850f5cbcd789009e7545027a49456b77d72205076d0f7f"
     },
     {
       "id": "threads",
@@ -440,7 +440,7 @@
         "apps/webui/src/features/feeds/**",
         "apps/webui/src/features/workflows/**"
       ],
-      "fingerprint": "47639fcb16503df77419ba01bca9ee8df55a5e70bb1364d602497fdea733fe26"
+      "fingerprint": "5c1bb7ff7ddeb66e612897593e0cf62e9da6b0b9b8ae6b27467e9fd1d9b6ecce"
     },
     {
       "id": "work",
@@ -560,7 +560,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "8455f7322f7fe7ea928c19089dc4479de30e83bf61f07e48828f2cb1606bf781"
+      "fingerprint": "5af5c4b09cde50ef054ecfd79079789a78a2e2e1a53472e216afead9cb740e5e"
     },
     {
       "id": "reference",
@@ -586,7 +586,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "8baf2c2da4327d86fe12993432310f11542c3771e287671737b63f68ce1ced4a"
+      "fingerprint": "e60abae184483ad5df3fc6788dec445b900cae3cffdcd6529356246a3e2810d7"
     },
     {
       "id": "troubleshooting",
@@ -605,7 +605,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "50b40706167c96533dac3664b4e0e7eccbb545b1286cd09f1b171bb57971114c"
+      "fingerprint": "ae7e060133f9fd1c10f857ba96aecd79c80d3c193492b0c157829f639305f7c1"
     },
     {
       "id": "meta-maintenance",

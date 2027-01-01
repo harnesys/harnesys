@@ -311,8 +311,8 @@ export function AutomationSurface({
           },
         ]}
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6 sm:px-4">
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-7">
           <TriggerFiresHistory
             orgId={orgId}
             addonId={automation.integrationId}

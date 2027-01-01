@@ -51,7 +51,7 @@ New feeds can start from one of the built-in templates via **Start from a templa
 | System health (`system-health`) | Category `health` |
 | Daily digest (`daily-digest`) | Only `digest.daily` |
 
-The server also publishes the daily digest entry once per local day at or after 08:00 in the organization timezone (the worker ticks every 5 minutes; dedupe key `digest:daily:<YYYY-MM-DD>`). It summarizes open issues, pending approvals, failed runs in the last 24 hours, and completed work, with status, metrics, fields, and link blocks. It is delivered to every feed whose rules match `digest.daily`, and feed notifications for digests go to active users who have the `feed` notification kind enabled. Feed changes stream live over the `feeds-changed` SSE topic (feed lifecycle, entries, and read state; attachment changes arrive as an updated entry).
+The server also publishes the daily digest entry once per local day at or after 08:00 in the organization timezone (the worker ticks every 5 minutes; dedupe key `digest:daily:<YYYY-MM-DD>`). It summarizes open issues, pending approvals, failed runs in the last 24 hours, and completed work, with status, metrics, titled field sections, and link blocks. It is delivered to every feed whose rules match `digest.daily`, and feed notifications for digests go to active users who have the `feed` notification kind enabled. Feed changes stream live over the `feeds-changed` SSE topic (feed lifecycle, entries, and read state; attachment changes arrive as an updated entry).
 
 ## Entry cards and blocks
 
@@ -63,7 +63,7 @@ Supported block types:
 | --- | --- |
 | `markdown` | `{ text }` up to 100,000 characters |
 | `status` | `{ label }` up to 120; `tone` one of `neutral`, `info`, `success`, `warning`, `error` |
-| `fields` | 1–50 `{ label, value, href? }`; label 120, value 500, href 2,000 |
+| `fields` | optional `title` up to 120 and 1–50 `{ label, value, href? }`; label 120, value 500, href 2,000 |
 | `metrics` | 1–30 `{ label, value, hint? }`; label 120, value 200, hint 200 |
 | `link` | `{ label, href, description? }`; label 200, href 2,000, description 500 |
 | `code` | `{ code, language? }` up to 100,000 characters, language 40 |

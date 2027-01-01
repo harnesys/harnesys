@@ -60,6 +60,7 @@ export const FeedBlockSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('fields'),
+    title: z.string().trim().min(1).max(120).optional(),
     fields: z
       .array(
         z.object({
@@ -326,10 +327,7 @@ export const EventsWatchFeedsFrameSchema = z.discriminatedUnion('reason', [
     feed: FeedSchema,
     rulesChanged: z.boolean().default(false),
   }),
-  FeedChangedBaseSchema.extend({
-    reason: z.literal('feed-deleted'),
-    feedId: z.string().min(1),
-  }),
+  FeedChangedBaseSchema.extend({ reason: z.literal('feed-deleted'), feedId: z.string().min(1) }),
   FeedChangedBaseSchema.extend({
     reason: z.literal('entry-created'),
     feedId: z.string().min(1),

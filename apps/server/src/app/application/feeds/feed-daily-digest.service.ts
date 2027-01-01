@@ -194,7 +194,7 @@ function digestBlocks(input: {
     value: clip(`${issue.statusKey} · ${String(issue.priority)}`),
     href: `/o/${orgId}/board/${issue.boardId}`,
   }));
-  pushFields(blocks, issueFields);
+  pushFields(blocks, 'Open issues', issueFields);
 
   const approvalFields: DigestField[] = pendingApprovals
     .slice(0, FIELDS_PER_CATEGORY)
@@ -202,21 +202,21 @@ function digestBlocks(input: {
       label: clip(approval.question.trim() || approval.kind, LABEL_MAX),
       value: clip(`${approval.kind} · ${approval.agentId}`),
     }));
-  pushFields(blocks, approvalFields);
+  pushFields(blocks, 'Pending approvals', approvalFields);
 
   const failedFields: DigestField[] = failed.slice(0, FIELDS_PER_CATEGORY).map((entry) => ({
     label: clip(entry.title, LABEL_MAX),
     value: clip(`${entry.eventType} · ${entry.actorLabel}`),
     ...hrefForEntry(orgId, entry.refs),
   }));
-  pushFields(blocks, failedFields);
+  pushFields(blocks, 'Failed runs (24h)', failedFields);
 
   const completedFields: DigestField[] = completed.slice(0, FIELDS_PER_CATEGORY).map((entry) => ({
     label: clip(entry.title, LABEL_MAX),
     value: clip(`${entry.eventType} · ${entry.actorLabel}`),
     ...hrefForEntry(orgId, entry.refs),
   }));
-  pushFields(blocks, completedFields);
+  pushFields(blocks, 'Completed (24h)', completedFields);
 
   blocks.push({
     type: 'link',
@@ -228,11 +228,11 @@ function digestBlocks(input: {
   return blocks;
 }
 
-function pushFields(blocks: FeedBlock[], fields: DigestField[]): void {
+function pushFields(blocks: FeedBlock[], title: string, fields: DigestField[]): void {
   if (fields.length === 0) {
     return;
   }
-  blocks.push({ type: 'fields', fields });
+  blocks.push({ type: 'fields', title, fields });
 }
 
 function hrefForEntry(orgId: string, refs: FeedEntryRefs): { href?: string } {

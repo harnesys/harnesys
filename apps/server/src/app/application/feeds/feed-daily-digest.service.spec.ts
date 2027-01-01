@@ -178,6 +178,7 @@ describe('FeedDailyDigestService', () => {
     });
     expect(entry?.blocks[2]).toEqual({
       type: 'fields',
+      title: 'Open issues',
       fields: [
         {
           label: 'Open one',
@@ -193,10 +194,12 @@ describe('FeedDailyDigestService', () => {
     });
     expect(entry?.blocks[3]).toEqual({
       type: 'fields',
+      title: 'Pending approvals',
       fields: [{ label: 'Allow deploy?', value: 'tool · agent-7' }],
     });
     expect(entry?.blocks[4]).toEqual({
       type: 'fields',
+      title: 'Failed runs (24h)',
       fields: [
         {
           label: 'Workflow run failed',
@@ -212,6 +215,7 @@ describe('FeedDailyDigestService', () => {
     });
     expect(entry?.blocks[5]).toEqual({
       type: 'fields',
+      title: 'Completed (24h)',
       fields: [
         { label: 'Eval completed', value: 'eval.run_settled · System' },
         { label: 'Approval approved', value: 'approval.decided · System' },
