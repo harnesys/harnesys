@@ -152,27 +152,38 @@ export function ThreadHeader({
   const canDelete = !readOnly && canDeleteThread(thread);
   const statusBadges = (
     <span className="flex shrink-0 items-center gap-1.5">
-      <Badge variant="outline" className={status.className} data-testid="thread-header-status">
+      <Badge
+        variant="outline"
+        size="sm"
+        className={status.className}
+        data-testid="thread-header-status"
+      >
         {status.label}
       </Badge>
       {thread.origin === 'automation' ? (
-        <Badge variant="outline" className="text-muted-foreground">
+        <Badge variant="outline" size="sm" className="text-muted-foreground">
           Automation
         </Badge>
       ) : null}
       {thread.origin === 'eval' ? (
-        <Badge variant="outline" className="text-muted-foreground">
+        <Badge variant="outline" size="sm" className="text-muted-foreground">
           Eval
         </Badge>
       ) : null}
       {readOnly ? (
-        <Badge variant="outline" className="text-muted-foreground" data-testid="thread-read-only">
+        <Badge
+          variant="outline"
+          size="sm"
+          className="text-muted-foreground"
+          data-testid="thread-read-only"
+        >
           Read-only
         </Badge>
       ) : null}
       {archived ? (
         <Badge
           variant="outline"
+          size="sm"
           className="text-muted-foreground"
           data-testid="thread-archived-badge"
         >

@@ -63,11 +63,17 @@ export function SpawnHeader({ spawn, agent, task, entries }: SpawnHeaderProps) {
         title={<span title={taskText ?? name}>{title}</span>}
         badge={
           <span className="flex shrink-0 items-center gap-1.5">
-            <Badge variant="outline" className={status.className} data-testid="spawn-dock-status">
+            <Badge
+              variant="outline"
+              size="sm"
+              className={status.className}
+              data-testid="spawn-dock-status"
+            >
               {status.label}
             </Badge>
             <Badge
               variant="outline"
+              size="sm"
               className="text-muted-foreground"
               data-testid="thread-read-only"
             >
