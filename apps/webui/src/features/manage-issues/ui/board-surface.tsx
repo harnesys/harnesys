@@ -19,6 +19,7 @@ import { exportBoardIssuesJson } from '../model/export-issues-json';
 import { applyIssueFilters, sortIssues } from '../model/issue-filters';
 import type { EpicOption } from '../model/issue-hierarchy';
 import { childTypeFor, epicOptions, filterToEpic } from '../model/issue-hierarchy';
+import { issueMatchesSearch } from '../model/issue-search';
 import type { IssueViewMode } from '../model/issue-view.store';
 import { useBoardViewSettings, useIssueViewStore } from '../model/issue-view.store';
 import { startCreateIssue } from '../model/issues';
@@ -28,6 +29,7 @@ import { BoardFlowDiagram } from './board-flow-page';
 import { boardHeaderActions } from './board-header-actions';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
+import { BoardSearchInput } from './board-search';
 import { openBoardSettingsDialog } from './board-settings-dialog';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
@@ -60,6 +62,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
     useIssueViewStore.getState().patch(boardId, { mode });
   const [epicId, setEpicId] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const boardIssues = items.filter((issue) => issue.boardId === boardId);
   const epics = epicOptions(boardIssues);
   useEffect(() => {
@@ -82,7 +85,9 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
   const scoped = epicId === null ? boardIssues : filterToEpic(boardIssues, epicId);
-  const filtered = applyIssueFilters(scoped, settings.filters);
+  const filtered = applyIssueFilters(scoped, settings.filters).filter((issue) =>
+    issueMatchesSearch(issue, searchQuery),
+  );
   const selectedEpic = epics.find((epic) => epic.id === epicId);
   const entryStatus = statuses.find((status) => status.isEntry);
   const IssueIcon = resolveBoardIcon(board.icon);
@@ -116,6 +121,9 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           ) : undefined
         }
         subtitle={subtitle || undefined}
+        actions={
+          <BoardSearchInput value={searchQuery} onChange={setSearchQuery} className="w-44" />
+        }
         segments={[
           {
             id: 'board-view',
