@@ -82,13 +82,13 @@ same results, but their descriptions mark them deprecated and point at the actio
 | `attachment_add` | `issueId`, `filePath`, optional `sourceRoot`, `name`, or `attachments[]` batch |
 
 - `dependencyType` is the dependency kind; top-level `type` belongs to issue type. Batch `links[]` entries are `{issueId, dependsOnIssueId, dependencyType?}`. Open `blocks` dependencies suppress agent firing when the card enters a started column (the move itself is allowed). Batch returns `{linked, failed}`.
-- `attachment_add`: with `sourceRoot` (absolute source root from `source_list`) + relative `filePath` the attachment is a live pointer; omit `sourceRoot` to snapshot `filePath` from the run root. Batch returns `{attached, failed}`.
+- `attachment_add`: with `sourceRoot` (absolute source root from `source_list`) + relative `filePath` the attachment is a live pointer; omit `sourceRoot` to snapshot `filePath` from the run root (the thread directory; requires a thread-bound run). Batch returns `{attached, failed}`.
 
 ## `issue_board` actions
 
 | Action | Side effect | Fields |
 | --- | --- | --- |
-| `list` | read | none — boards with columns, per-column `attempts`, caps, owning unit and rules |
+| `list` | read | optional `boardId` (one board), `compact` (omit `rules`, add `ruleCount`; default true through `issue_board` action, legacy `issue_board_list` default full), `limit` 1..200 (default 50), `offset`; returns `{items, count, total, offset, limit, nextOffset?}` |
 | `source_list` | read | none — sources an issue can bind to (`sourcePath`) |
 | `flow_get` | read | `boardId`, optional `include[]` (`nodes`, `edges`, `scripts`, `workflows`, `maxConcurrentRuns`) |
 | `label_list` | read | none |
@@ -105,6 +105,7 @@ same results, but their descriptions mark them deprecated and point at the actio
 | `label_delete` | destructive | `labelId` or `labelIds[]`, `confirm: true` |
 
 - Columns use permanent `key` on `add`; `update` addresses by `statusKey` and cannot rename the key. Categories: `backlog`, `started` (fires agents on entry), `finished`/`cancelled` (stop active run). One `isEntry` column; a board keeps at least two columns. `maxRunsPerStatus: null` / `maxConcurrentRuns: null` fall back to defaults.
+- `list` returns boards with columns, per-column `attempts`, caps, owning unit and rules; use `boardId` for one board and `compact:true` for an overview without rule payloads.
 - `flow_get` is a read-only flow projection: `boardId`, `maxConcurrentRuns`, `mode` (`flow` when an enabled `run_settled` rule carries `set_status`, else `manual`), `nodes`, `edges`, `scripts`, `workflows`, `warnings`. `include[]` keeps `boardId`, `mode` and `warnings` plus selected sections; unknown/archived board ids are refused.
 - `archive` hides the board without deleting; `delete` and `status_remove` are irreversible (`confirm: true`). `unit_set` sets the escalation start unit (resolve via `org_directory`). Labels: `create` takes one label or a `labels[]` batch; `delete` removes from all issues and rules irreversibly.
 

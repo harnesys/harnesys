@@ -276,6 +276,10 @@ export const AddIssueSourceAttachmentBodySchema = z.union([
     filePath: z.string().min(1),
     name: z.string().trim().optional(),
   }),
+  z.object({
+    filePath: z.string().min(1),
+    name: z.string().trim().optional(),
+  }),
 ]);
 export type AddIssueSourceAttachmentBody = z.infer<typeof AddIssueSourceAttachmentBodySchema>;
 

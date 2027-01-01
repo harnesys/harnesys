@@ -1,9 +1,4 @@
-import type {
-  AgentSourcePathPort,
-  CapabilityScope,
-  IssueSourceAttachmentInput,
-  ResolvedSourcePathRef,
-} from 'harnesys';
+import type { AgentSourcePathPort, CapabilityScope, ResolvedSourcePathRef } from 'harnesys';
 import {
   RunHostUnknownException,
   SourceMutationUnsupportedException,
@@ -82,20 +77,6 @@ export async function resolveSourcePath(
   throw new SourceMutationUnsupportedException(
     'source paths cannot be resolved in this runtime; report it to the user instead of retrying',
   );
-}
-
-export async function attachmentSourceId(
-  options: OrgIssuePortOptions,
-  scope: CapabilityScope,
-  input: IssueSourceAttachmentInput,
-  deps?: OrgIssueDeps,
-): Promise<string> {
-  if (input.sourceRoot === undefined) {
-    throw new SourceMutationUnsupportedException(
-      'snapshot attachments from the run root need the run-root attachment path; report it to the user',
-    );
-  }
-  return (await resolveSourcePath(options, scope, input.sourceRoot, deps)).sourceId;
 }
 
 export async function hostNamesOf(

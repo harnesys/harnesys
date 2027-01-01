@@ -61,7 +61,7 @@ Base: `/api/orgs/:orgId/issues` (`IssuesController`).
 | `DELETE` | `/:issueId/dependencies/:dependsOnIssueId` | None | `204`. |
 | `GET` | `/:issueId/attachments` | None | `{ items: IssueAttachmentPublic[] }`. |
 | `POST` | `/:issueId/attachments` | `multipart/form-data` with `file` | `201 IssueAttachmentPublic`; empty/missing file returns validation error `file required`; files over 20 MiB are rejected. |
-| `POST` | `/:issueId/attachments/source` | `AddIssueSourceAttachmentBody`: either `{ sourceId, sourcePath, name? }` or `{ sourceRoot, filePath, name? }` | `201 IssueAttachmentPublic`. |
+| `POST` | `/:issueId/attachments/source` | `AddIssueSourceAttachmentBody`: `{ sourceId, sourcePath, name? }`, `{ sourceRoot, filePath, name? }`, or `{ filePath, name? }` (run-root snapshot; needs a thread-bound run context) | `201 IssueAttachmentPublic`. |
 | `GET` | `/:issueId/attachments/:attachmentId` | None | Attachment bytes with stored media type and inline/attachment disposition. |
 | `DELETE` | `/:issueId/attachments/:attachmentId` | None | `204`. |
 

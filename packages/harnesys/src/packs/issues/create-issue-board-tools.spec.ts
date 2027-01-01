@@ -242,12 +242,53 @@ describe('board run cap schema', () => {
     expect(field?.description).toContain('run cap');
   });
 
-  test('issue_board_list documents the server-computed cap surface and takes no cap input', () => {
+  test('issue_board_list documents the cap surface and exposes filter/paging fields', () => {
     const boardList = toolOf(metaTools(), 'issue_board_list');
     expect(boardList.description).toContain('attempts');
     expect(boardList.description).toContain('maxRunsPerStatus');
     expect(boardList.description).toContain('maxConcurrentRuns');
-    expect(boardList.input.properties).toBeUndefined();
+    expect(Object.keys(boardList.input.properties ?? {})).toEqual([
+      'boardId',
+      'compact',
+      'limit',
+      'offset',
+    ]);
+  });
+
+  test('issue_board_list filters by boardId, compacts rules and pages the result', async () => {
+    const boards = [
+      { id: 'board-1', rules: [{ id: 'r-1' }, { id: 'r-2' }] },
+      { id: 'board-2', rules: [] },
+    ];
+    const boardList = toolOf(
+      createIssueMetaTools({
+        issues: { listBoards: async () => boards } as never,
+        resolveScope: () => scope,
+      }),
+      'issue_board_list',
+    );
+    const page = (await boardList.execute({ compact: true, limit: 1 }, {} as never)) as {
+      items: Array<Record<string, unknown>>;
+      count: number;
+      total: number;
+      nextOffset?: number;
+    };
+    expect(page.count).toBe(1);
+    expect(page.total).toBe(2);
+    expect(page.nextOffset).toBe(1);
+    expect(page.items[0]).toMatchObject({ id: 'board-1', ruleCount: 2 });
+    expect(page.items[0]).not.toHaveProperty('rules');
+    const filtered = (await boardList.execute(
+      { boardId: 'board-2', compact: true },
+      {} as never,
+    )) as {
+      items: Array<Record<string, unknown>>;
+    };
+    expect(filtered.items.map((item) => item.id)).toEqual(['board-2']);
+    const missing = (await boardList.execute({ boardId: 'missing' }, {} as never)) as {
+      error?: string;
+    };
+    expect(missing.error).toContain('issue board not found: missing');
   });
 });
 

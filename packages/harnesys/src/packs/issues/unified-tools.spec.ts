@@ -42,6 +42,41 @@ const EXPECTED_ACTIONS: Record<string, string[]> = {
   issue_board_rules: ['rule_save', 'rule_delete', 'watchdog_set'],
 };
 
+interface SchemaWalkEntry {
+  value: unknown;
+  inPropertiesMap: boolean;
+}
+
+function pushSchemaChildren(stack: SchemaWalkEntry[], current: SchemaWalkEntry): void {
+  if (Array.isArray(current.value)) {
+    for (const item of current.value) {
+      stack.push({ value: item, inPropertiesMap: false });
+    }
+    return;
+  }
+  if (current.value === null || typeof current.value !== 'object') {
+    return;
+  }
+  for (const [key, entry] of Object.entries(current.value as Record<string, unknown>)) {
+    if (!current.inPropertiesMap) {
+      expect(key).not.toBe('description');
+    }
+    stack.push({
+      value: entry,
+      inPropertiesMap: !current.inPropertiesMap && key === 'properties',
+    });
+  }
+}
+
+function expectNoSchemaDescriptions(input: unknown): void {
+  const stack: SchemaWalkEntry[] = [{ value: input, inPropertiesMap: false }];
+  let current = stack.pop();
+  while (current !== undefined) {
+    pushSchemaChildren(stack, current);
+    current = stack.pop();
+  }
+}
+
 describe('unified issue tools', () => {
   test('exposes 7 flat action tools with stripped descriptions and bounded weight', () => {
     const tools = toolsOf();
@@ -56,24 +91,18 @@ describe('unified issue tools', () => {
       const payload = JSON.stringify({ name, description: tool.description, input: tool.input });
       expect(payload.length).toBeLessThanOrEqual(3200);
     }
-    const walk = (value: unknown): void => {
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          walk(item);
-        }
-        return;
-      }
-      if (value === null || typeof value !== 'object') {
-        return;
-      }
-      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-        expect(key).not.toBe('description');
-        walk(entry);
-      }
-    };
     for (const name of UNIFIED_NAMES) {
-      walk(mustTool(tools, name).input);
+      expectNoSchemaDescriptions(mustTool(tools, name).input);
     }
+    expect(mustTool(tools, 'issue_write').input.properties?.description).toMatchObject({
+      type: 'string',
+    });
+    expect(mustTool(tools, 'issue_edit').input.properties?.description).toMatchObject({
+      type: 'string',
+    });
+    expect(mustTool(tools, 'issue_board').input.properties?.description).toMatchObject({
+      type: 'string',
+    });
   });
 
   test('validates flat action inputs and rejects unknown fields', () => {

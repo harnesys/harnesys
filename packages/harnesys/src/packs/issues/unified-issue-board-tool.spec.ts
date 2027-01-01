@@ -23,7 +23,11 @@ describe('unified issue_board action routing', () => {
     const toolMap = new Map((created.tools ?? []).map((entry) => [entry.name, entry]));
     const board = mustTool(toolMap, 'issue_board');
     const rules = mustTool(toolMap, 'issue_board_rules');
-    await board.execute({ action: 'list' }, ctx);
+    const listed = (await board.execute({ action: 'list' }, ctx)) as {
+      items: Array<Record<string, unknown>>;
+    };
+    expect(listed.items[0]).toMatchObject({ id: 'b-1', ruleCount: 0 });
+    expect(listed.items[0]).not.toHaveProperty('rules');
     await board.execute({ action: 'source_list' }, ctx);
     await board.execute({ action: 'create', name: 'B', template: 'dev' }, ctx);
     await board.execute(

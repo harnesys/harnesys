@@ -43,7 +43,7 @@ const ISSUE_BOARD_DESTRUCTIVE_ACTIONS: readonly IssueBoardToolAction[] = [
 ];
 
 const ISSUE_BOARD_ACTION_FIELDS: Record<IssueBoardToolAction, readonly string[]> = {
-  list: [],
+  list: ['boardId', 'compact', 'limit', 'offset'],
   source_list: [],
   create: [
     'name',
@@ -126,7 +126,10 @@ function issueBoardDelegatedCall(
 ): { toolName: string; input: Record<string, unknown> } {
   switch (action) {
     case 'list':
-      return { toolName: 'issue_board_list', input: {} };
+      return {
+        toolName: 'issue_board_list',
+        input: { ...fields, compact: fields.compact ?? true },
+      };
     case 'source_list':
       return { toolName: 'source_list', input: {} };
     case 'create':
@@ -181,7 +184,7 @@ export function createIssueBoardUnifiedTool(tools: readonly ToolDefinition[]): T
     name: 'issue_board',
     description:
       'Read and manage boards, columns, labels and sources by action. Load the issue-ops skill; references/tools.md maps fields and limits.\n' +
-      'list() source_list() flow_get(boardId,include?) label_list() create(name,template) update(boardId,fields) archive(boardId,archived?) delete(boardId,confirm) unit_set(boardId,departmentId)\n' +
+      'list(boardId?,compact?,limit?,offset?) source_list() flow_get(boardId,include?) label_list() create(name,template) update(boardId,fields) archive(boardId,archived?) delete(boardId,confirm) unit_set(boardId,departmentId)\n' +
       'status_add(boardId,key,label,category?) status_update(boardId,statusKey,fields) status_remove(boardId,statusKey,confirm) status_reorder(boardId,order) label_create(title|labels,color?) label_delete(labelId|labelIds,confirm)\n' +
       'Same results as standalone board/board_status/board_flow_get/issue_board_list/source_list/label tools (deprecated). For rules and watchdogs use issue_board_rules.',
     input: issueBoardInputSchema(tools),

@@ -116,6 +116,33 @@ describe('AddIssueSourceAttachmentUseCase', () => {
     expect(new TextDecoder().decode(writes[0]?.bytes)).toBe('run output');
   });
 
+  test('snapshots a run-root file when only filePath is provided', async () => {
+    mkdirSync(join(threadRoot, 'thread-9'), { recursive: true });
+    writeFileSync(join(threadRoot, 'thread-9', 'run-only.md'), Buffer.from('snapshot me'));
+    const result = await useCase.execute({
+      orgId: 'org-1',
+      issueId: 'issue-1',
+      threadId: 'thread-9',
+      body: { filePath: 'run-only.md' },
+    });
+    expect(result.kind).toBe('file');
+    expect(result.name).toBe('run-only.md');
+    expect(result.sizeBytes).toBe(11);
+    expect(result.sourceId).toBeNull();
+    expect(result.sourcePath).toBeNull();
+    expect(writes).toHaveLength(1);
+  });
+
+  test('rejects a run-root snapshot without a thread directory', async () => {
+    await expect(
+      useCase.execute({
+        orgId: 'org-1',
+        issueId: 'issue-1',
+        body: { filePath: 'run-only.md' },
+      }),
+    ).rejects.toThrow('snapshot attachment needs a run root');
+  });
+
   test('prefers the source root when both roots contain the file', async () => {
     writeFileSync(join(root, 'dup.md'), Buffer.alloc(3));
     mkdirSync(join(threadRoot, 'thread-9'), { recursive: true });

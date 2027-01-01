@@ -59,14 +59,17 @@ export class AddIssueSourceAttachmentUseCase {
       throw new IssueValidationException('attachment exceeds the size limit');
     }
     if (file.root === 'source') {
+      if (target.sourceId === null) {
+        throw new IssueValidationException('source attachment target is missing a source');
+      }
       return this.insertPointer(request, issue.id, target.sourceId, file);
     }
     return this.insertSnapshot(request, issue.id, file);
   }
 
   private async resolveTarget(request: AddIssueSourceAttachmentRequest): Promise<{
-    sourceId: string;
-    sourceRoot: string;
+    sourceId: string | null;
+    sourceRoot: string | null;
     relativePath: string;
   }> {
     const body = request.body;
@@ -89,17 +92,20 @@ export class AddIssueSourceAttachmentUseCase {
       }
       throw new SourcePathNotFoundException(body.sourceRoot);
     }
-    const source = await resolveSource(this.sources, request.orgId, body.sourceId);
-    const location = await this.sourceLocation.resolve({
-      orgId: request.orgId,
-      sourceId: source.id,
-      hostId: this.machineConfig.get().id,
-    });
-    return {
-      sourceId: source.id,
-      sourceRoot: location.absoluteRoot,
-      relativePath: body.sourcePath,
-    };
+    if ('sourceId' in body) {
+      const source = await resolveSource(this.sources, request.orgId, body.sourceId);
+      const location = await this.sourceLocation.resolve({
+        orgId: request.orgId,
+        sourceId: source.id,
+        hostId: this.machineConfig.get().id,
+      });
+      return {
+        sourceId: source.id,
+        sourceRoot: location.absoluteRoot,
+        relativePath: body.sourcePath,
+      };
+    }
+    return { sourceId: null, sourceRoot: null, relativePath: body.filePath };
   }
 
   private async insertPointer(
@@ -160,26 +166,23 @@ export class AddIssueSourceAttachmentUseCase {
 
   private statFile(
     request: AddIssueSourceAttachmentRequest,
-    sourceRoot: string,
+    sourceRoot: string | null,
     relativePathInput: string,
   ): ResolvedFile {
-    const sourcePath = relativePathInput;
-    const relativePath = normalizeSourcePath(sourceRoot, sourcePath);
-    const sourceAbs = resolve(join(sourceRoot, relativePath));
-    if (!sourceAbs.startsWith(sourceRoot + sep)) {
-      throw new IssueValidationException(`source path escapes the source root: ${sourcePath}`);
+    const fromSource = sourceRoot === null ? null : statSourceFile(sourceRoot, relativePathInput);
+    if (fromSource !== null) {
+      return fromSource;
     }
-    const atSource = lookupFile(sourceAbs);
-    if (atSource.kind === 'file') {
-      return { root: 'source', relativePath, sizeBytes: atSource.sizeBytes };
-    }
-    if (atSource.kind === 'not-file') {
-      throw new IssueValidationException(`source path is not a file: ${sourcePath}`);
-    }
+    return this.statThreadFile(request, sourceRoot, relativePathInput);
+  }
+
+  private statThreadFile(
+    request: AddIssueSourceAttachmentRequest,
+    sourceRoot: string | null,
+    sourcePath: string,
+  ): ResolvedFile {
     if (request.threadId === undefined) {
-      throw new IssueValidationException(
-        `source file not found: ${sourcePath} (use a path inside the source root ${sourceRoot})`,
-      );
+      throw noRunRootError(sourceRoot, sourcePath);
     }
     const threadDir = this.layout.threadDir(request.orgId, request.threadId);
     const threadAbs = resolveThreadEntryPath(threadDir, sourcePath);
@@ -192,10 +195,42 @@ export class AddIssueSourceAttachmentUseCase {
         throw new IssueValidationException(`source path is not a file: ${sourcePath}`);
       }
     }
+    if (sourceRoot === null) {
+      throw new IssueValidationException(
+        `file not found in the run root ${threadDir}: ${sourcePath} (use a path relative to the run root)`,
+      );
+    }
     throw new IssueValidationException(
       `source file not found: ${sourcePath} (not inside the source root ${sourceRoot} and not inside the run root ${threadDir}, the thread directory where this run writes its files; use a path relative to either root)`,
     );
   }
+}
+
+function statSourceFile(sourceRoot: string, sourcePath: string): ResolvedFile | null {
+  const relativePath = normalizeSourcePath(sourceRoot, sourcePath);
+  const sourceAbs = resolve(join(sourceRoot, relativePath));
+  if (!sourceAbs.startsWith(sourceRoot + sep)) {
+    throw new IssueValidationException(`source path escapes the source root: ${sourcePath}`);
+  }
+  const atSource = lookupFile(sourceAbs);
+  if (atSource.kind === 'file') {
+    return { root: 'source', relativePath, sizeBytes: atSource.sizeBytes };
+  }
+  if (atSource.kind === 'not-file') {
+    throw new IssueValidationException(`source path is not a file: ${sourcePath}`);
+  }
+  return null;
+}
+
+function noRunRootError(sourceRoot: string | null, sourcePath: string): IssueValidationException {
+  if (sourceRoot === null) {
+    return new IssueValidationException(
+      `snapshot attachment needs a run root: call attachment_add from a thread-bound run or pass sourceRoot for ${sourcePath}`,
+    );
+  }
+  return new IssueValidationException(
+    `source file not found: ${sourcePath} (use a path inside the source root ${sourceRoot})`,
+  );
 }
 
 function lookupFile(absPath: string): RootLookup {

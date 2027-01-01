@@ -47,6 +47,7 @@ interface CardSpec {
   rows: IssueExecution[];
   dependencies: IssueDependencyRecord[];
   code: IssueInactiveReason;
+  archivedBoard?: boolean;
 }
 
 function cardSpec(parts: {
@@ -57,6 +58,7 @@ function cardSpec(parts: {
   rules?: BoardRuleRecord[];
   rows?: IssueExecution[];
   dependencies?: IssueDependencyRecord[];
+  archivedBoard?: boolean;
 }): CardSpec {
   return {
     issue: record({ id: parts.id, boardId: `board-${parts.id}`, ...parts.issue }),
@@ -66,6 +68,7 @@ function cardSpec(parts: {
     rows: parts.rows ?? [],
     dependencies: parts.dependencies ?? [],
     code: parts.code,
+    ...(parts.archivedBoard === true ? { archivedBoard: true } : {}),
   };
 }
 
@@ -77,7 +80,12 @@ function harness(cards: CardSpec[]): {
   const issues = cards.map((item) => item.issue);
   const dependencyRows = cards.flatMap((item) => item.dependencies);
   const boards = cards.map((item) =>
-    board({ id: item.boardId, statuses: item.statuses, rules: item.rules }),
+    board({
+      id: item.boardId,
+      statuses: item.statuses,
+      rules: item.rules,
+      ...(item.archivedBoard === true ? { status: 'archived', archivedAt: ANCHOR } : {}),
+    }),
   );
   if (dependencyRows.length > 0) {
     issues.push(record({ id: OPEN_BLOCKER_ID, boardId: 'board-blocked' }));
@@ -102,7 +110,12 @@ function harness(cards: CardSpec[]): {
     { listByOrg: async () => issues } as never,
     { countsByIssue: async () => [] } as never,
     { countsByIssue: async () => [] } as never,
-    { listByOrg: async () => boards } as never,
+    {
+      listByOrg: async (_orgId: string, options?: { includeArchived?: boolean }) =>
+        options?.includeArchived === true
+          ? boards
+          : boards.filter((item) => item.status !== 'archived'),
+    } as never,
     publics as never,
     { findById: async () => null } as never,
     journal,
@@ -236,5 +249,22 @@ describe('ListIssuesUseCase reasons', () => {
     expect(response.items).toEqual([]);
     expect(journal.calls).toHaveLength(0);
     expect(directoryCalls()).toBe(0);
+  });
+  test('includeArchived validates and lists cards on an archived board', async () => {
+    const cards = [
+      cardSpec({
+        id: 'arch',
+        code: 'done',
+        issue: { archivedAt: ANCHOR },
+        archivedBoard: true,
+      }),
+    ];
+    const { useCase } = harness(cards);
+    const res = await useCase.execute({
+      orgId: 'org-1',
+      boardId: 'board-arch',
+      includeArchived: true,
+    });
+    expect(res.items.map((item) => item.id)).toEqual(['arch']);
   });
 });

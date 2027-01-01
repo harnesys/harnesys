@@ -46,20 +46,34 @@ export function mergedProperties(
   return properties;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function stripPropertyMap(properties: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [name, schema] of Object.entries(properties)) {
+    out[name] = stripDescriptions(schema);
+  }
+  return out;
+}
+
 export function stripDescriptions(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(stripDescriptions);
   }
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      if (key !== 'description') {
-        out[key] = stripDescriptions(entry);
-      }
-    }
-    return out;
+  if (!isRecord(value)) {
+    return value;
   }
-  return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (key === 'description') {
+      continue;
+    }
+    out[key] =
+      key === 'properties' && isRecord(entry) ? stripPropertyMap(entry) : stripDescriptions(entry);
+  }
+  return out;
 }
 
 export function rejectUnsupportedFields(

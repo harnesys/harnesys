@@ -1,7 +1,13 @@
 import { ENTITY_COLOR_NAMES } from '@harnesys/contracts';
+import {
+  buildBudgetedPage,
+  limitError,
+  offsetBeyondError,
+  toolOutputBudget,
+} from '../../application/tools/budgeted-page.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
-import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
+import type { IssueBoardRecord, IssueTrackerPort } from '../../ports/issue-tracker.ts';
+import { type SideEffect, type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runBatch } from './batch.ts';
 import { createBoardStatusTools } from './create-board-status-tools.ts';
 import { createBoardTools } from './create-board-tools.ts';
@@ -109,19 +115,105 @@ async function runLabelTool(deps: CreateIssueMetaToolsParams, raw: unknown): Pro
   }
   return await deleteLabels(deps, scope, input);
 }
+
+const BOARD_LIST_DEFAULT_LIMIT = 50;
+const BOARD_LIST_MAX_LIMIT = 200;
+
+interface BoardListInput {
+  boardId?: string;
+  compact: boolean;
+  limit: number;
+  offset: number;
+}
+
+function parseBoardListInput(raw: unknown): { value: BoardListInput } | { error: string } {
+  const input = (raw ?? {}) as Record<string, unknown>;
+  if (input.boardId !== undefined && typeof input.boardId !== 'string') {
+    return { error: 'boardId must be a string' };
+  }
+  const limit = input.limit === undefined ? BOARD_LIST_DEFAULT_LIMIT : input.limit;
+  if (
+    typeof limit !== 'number' ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > BOARD_LIST_MAX_LIMIT
+  ) {
+    return { error: limitError(BOARD_LIST_MAX_LIMIT) };
+  }
+  const offset = input.offset === undefined ? 0 : input.offset;
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0) {
+    return { error: 'offset must be an integer 0 or greater' };
+  }
+  return {
+    value: {
+      ...(input.boardId === undefined ? {} : { boardId: input.boardId }),
+      compact: input.compact === true,
+      limit,
+      offset,
+    },
+  };
+}
+
+function compactBoard(board: IssueBoardRecord): Record<string, unknown> {
+  const { rules, ...rest } = board;
+  return { ...rest, ruleCount: rules.length };
+}
+
+async function listBoardsForTool(
+  deps: CreateIssueMetaToolsParams,
+  ctx: ToolContext,
+  raw: unknown,
+): Promise<unknown> {
+  const parsed = parseBoardListInput(raw);
+  if ('error' in parsed) {
+    return parsed;
+  }
+  const input = parsed.value;
+  const all = await deps.issues.listBoards(deps.resolveScope());
+  const filtered =
+    input.boardId === undefined ? all : all.filter((board) => board.id === input.boardId);
+  if (input.boardId !== undefined && filtered.length === 0) {
+    return {
+      error: `issue board not found: ${input.boardId}; call issue_board_list without boardId for the board ids`,
+    };
+  }
+  const items: unknown[] = input.compact ? filtered.map(compactBoard) : filtered;
+  if (input.offset >= items.length && input.offset > 0) {
+    return { error: offsetBeyondError(items.length, input.offset, 'boardId/compact') };
+  }
+  const page = buildBudgetedPage(items, {
+    offset: input.offset,
+    limit: input.limit,
+    budget: toolOutputBudget(ctx),
+  });
+  return {
+    count: page.count,
+    total: page.total,
+    offset: page.offset,
+    limit: input.limit,
+    items: page.rows,
+    ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
+  };
+}
+
 export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefinition[] {
   return [
     tool('issue_board_list', {
       sideEffect: 'read',
       group: 'issues',
       description:
-        'List issue boards with their statuses (per-column run-cap override maxRunsPerStatus, the column concurrency limit maxConcurrentRuns and the current terminal-run attempts of the cards sitting in each column), the board-default run cap (maxRunsPerStatus) and board concurrency limit (maxConcurrentRuns), owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
-      input: { type: 'object' },
-      execute: () =>
-        runGuard(async () => {
-          const scope = deps.resolveScope();
-          return { items: await deps.issues.listBoards(scope) };
-        }),
+        'List issue boards with their statuses (per-column run-cap override maxRunsPerStatus, the column concurrency limit maxConcurrentRuns and the current terminal-run attempts of the cards sitting in each column), the board-default run cap (maxRunsPerStatus) and board concurrency limit (maxConcurrentRuns), owning unit (departmentId), and automation rules (trigger/conditions/actions triples). Optional boardId filters one board; compact=true omits rules and adds ruleCount; limit (1..200, default 50) and offset page the result { items, count, total, offset, limit, nextOffset? }.',
+      input: {
+        type: 'object',
+        properties: {
+          boardId: { type: 'string', minLength: 1 },
+          compact: { type: 'boolean' },
+          limit: { type: 'integer', minimum: 1, maximum: 200 },
+          offset: { type: 'integer', minimum: 0 },
+        },
+        additionalProperties: false,
+      },
+      execute: (raw, ctx) => runGuard(async () => listBoardsForTool(deps, ctx, raw)),
     }),
     tool('source_list', {
       sideEffect: 'read',

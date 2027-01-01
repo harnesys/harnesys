@@ -56,7 +56,10 @@ export class ListIssuesUseCase {
   ) {}
 
   async execute(request: ListIssuesRequest): Promise<ListIssuesResponse> {
-    const boards = await this.boards.listByOrg(request.orgId);
+    const boards = await this.boards.listByOrg(
+      request.orgId,
+      request.includeArchived === true ? { includeArchived: true } : undefined,
+    );
     const boardId = request.boardId ?? undefined;
     await this.validateRequest(request, boards, boardId);
     const filtered = await this.loadFilteredIssues(request, boardId);

@@ -305,4 +305,31 @@ describe('OrgIssuePort tool payloads (W3-4)', () => {
     expect(rows[0]?.sourceName).toBe('Repo');
     expect(JSON.stringify(rows)).not.toContain('source-9');
   });
+  test('addSourceAttachment without sourceRoot snapshots from the run root', async () => {
+    let captured: Record<string, unknown> | undefined;
+    const res = await port({
+      addSourceAttachment: {
+        execute: async (request: never) => {
+          captured = request as Record<string, unknown>;
+          return {
+            id: 'att-1',
+            issueId: 'issue-1',
+            kind: 'file',
+            name: 'note.md',
+            mediaType: 'text/markdown',
+            kindMedia: 'file',
+            sizeBytes: 4,
+            sourceId: null,
+            sourcePath: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          };
+        },
+      },
+    }).addSourceAttachment(SCOPE, 'issue-1', { filePath: 'note.md' });
+    expect(captured?.threadId).toBe('thread-1');
+    expect(captured?.body).toEqual({ filePath: 'note.md' });
+    expect(res.kind).toBe('file');
+    expect(res.sourceRoot).toBeNull();
+  });
+
 });
