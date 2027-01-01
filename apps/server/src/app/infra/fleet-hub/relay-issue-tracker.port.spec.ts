@@ -118,6 +118,24 @@ function orgAdapter() {
   } as never);
 }
 
+function relayListItems(operation: WorkerOrgOperation) {
+  if (operation.kind !== 'issue.list') {
+    return [];
+  }
+  return remoteList({
+    ...(operation.boardId !== undefined ? { boardId: operation.boardId } : {}),
+    ...(operation.assigneeActorId !== undefined
+      ? { assigneeActorId: operation.assigneeActorId }
+      : {}),
+    ...(operation.assigneeKind !== undefined ? { assigneeKind: operation.assigneeKind } : {}),
+    ...(operation.assigneeAgentId !== undefined
+      ? { assigneeAgentId: operation.assigneeAgentId }
+      : {}),
+    ...(operation.query !== undefined ? { query: operation.query } : {}),
+    includeArchived: operation.includeArchived === true,
+  });
+}
+
 function relayAdapter(posted: WorkerOrgOperation[]) {
   return new RelayIssueTrackerPort({
     relayUrl: 'http://relay.invalid',
@@ -127,24 +145,7 @@ function relayAdapter(posted: WorkerOrgOperation[]) {
     fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
       const payload = JSON.parse(String(init?.body)) as { operation: WorkerOrgOperation };
       posted.push(payload.operation);
-      const operation = payload.operation;
-      const items =
-        operation.kind === 'issue.list'
-          ? remoteList({
-              ...(operation.boardId !== undefined ? { boardId: operation.boardId } : {}),
-              ...(operation.assigneeActorId !== undefined
-                ? { assigneeActorId: operation.assigneeActorId }
-                : {}),
-              ...(operation.assigneeKind !== undefined
-                ? { assigneeKind: operation.assigneeKind }
-                : {}),
-              ...(operation.assigneeAgentId !== undefined
-                ? { assigneeAgentId: operation.assigneeAgentId }
-                : {}),
-              ...(operation.query !== undefined ? { query: operation.query } : {}),
-              includeArchived: operation.includeArchived === true,
-            })
-          : [];
+      const items = relayListItems(payload.operation);
       return new Response(JSON.stringify({ result: { items } }), { status: 200 });
     }) as typeof fetch,
   });

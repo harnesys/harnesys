@@ -29,13 +29,13 @@ export class CreateOrgSkillUseCase {
     );
     this.pluginRuntime.invalidateSkills(request.orgId);
     this.skillsEvents.publish(request.orgId, { kind: 'changed', name: skill.name });
-    await appendSkillAudit(
-      this.audit,
-      request.orgId,
-      request.actor ?? 'system',
-      'skill.created',
-      `skill:${skill.name}`,
-    );
+    await appendSkillAudit({
+      audit: this.audit,
+      orgId: request.orgId,
+      actor: request.actor ?? 'system',
+      action: 'skill.created',
+      resource: `skill:${skill.name}`,
+    });
     return { skill };
   }
 }

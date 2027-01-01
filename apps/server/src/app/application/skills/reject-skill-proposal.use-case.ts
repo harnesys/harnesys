@@ -42,13 +42,13 @@ export class RejectSkillProposalUseCase {
       decidedNote: request.note?.trim() || null,
       appliedVersion: null,
     });
-    await appendSkillAudit(
-      this.audit,
-      request.orgId,
-      request.actor,
-      'skill.proposal.rejected',
-      `skill:${proposal.skillName}`,
-    );
+    await appendSkillAudit({
+      audit: this.audit,
+      orgId: request.orgId,
+      actor: request.actor,
+      action: 'skill.proposal.rejected',
+      resource: `skill:${proposal.skillName}`,
+    });
     await wakeThreadAfterSkillProposalDecision({
       executor: this.executor,
       orgId: request.orgId,

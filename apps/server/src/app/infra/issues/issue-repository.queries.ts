@@ -1,5 +1,5 @@
 import { issueSearchTokens, postgresIssueTsQuery, sqliteIssueMatchQuery } from 'harnesys';
-import { type Kysely, type SqlBool, sql, type Transaction } from 'kysely';
+import { type Kysely, type RawBuilder, type SqlBool, sql, type Transaction } from 'kysely';
 import type { IssueListFilter } from '../../domain/issue/issue-repository.port.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
@@ -42,6 +42,20 @@ export async function selectIssuesByIds(
   return rows;
 }
 
+function issueSearchCondition(query: string, dialect: OrgDialect): RawBuilder<SqlBool> | undefined {
+  const tokens = issueSearchTokens(query);
+  if (dialect === 'sqlite') {
+    const match = sqliteIssueMatchQuery(tokens);
+    return match === undefined
+      ? undefined
+      : sql<SqlBool>`issues.rowid IN (SELECT rowid FROM issues_fts WHERE issues_fts MATCH ${match})`;
+  }
+  const tsQuery = postgresIssueTsQuery(tokens);
+  return tsQuery === undefined
+    ? undefined
+    : sql<SqlBool>`issues.search_vector @@ to_tsquery('simple', ${tsQuery})`;
+}
+
 export async function selectFilteredIssues(
   executor: OrgExecutor,
   orgId: string,
@@ -59,19 +73,9 @@ export async function selectFilteredIssues(
     query = query.where('status_key', '=', filter.statusKey);
   }
   if (filter.query !== undefined) {
-    const tokens = issueSearchTokens(filter.query);
-    if (dialect === 'sqlite') {
-      const match = sqliteIssueMatchQuery(tokens);
-      if (match !== undefined) {
-        query = query.where(
-          sql<SqlBool>`issues.rowid IN (SELECT rowid FROM issues_fts WHERE issues_fts MATCH ${match})`,
-        );
-      }
-    } else {
-      const tsQuery = postgresIssueTsQuery(tokens);
-      if (tsQuery !== undefined) {
-        query = query.where(sql<SqlBool>`issues.search_vector @@ to_tsquery('simple', ${tsQuery})`);
-      }
+    const condition = issueSearchCondition(filter.query, dialect);
+    if (condition !== undefined) {
+      query = query.where(condition);
     }
   }
   if (filter.assigneeActorId !== undefined) {

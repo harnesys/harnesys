@@ -51,15 +51,13 @@ import {
   type RelayOperationClientDeps,
 } from './relay-org-operation.client.ts';
 
-export type RelayIssueTrackerDeps = RelayOperationClientDeps;
-
 export class RelayIssueTrackerPort implements IssueTrackerPort {
   private readonly escalation: RelayIssueEscalation;
   readonly board: RelayBoardPort;
   private readonly label: RelayLabelPort;
   private readonly ops: RelayIssueOpsPort;
 
-  constructor(private readonly deps: RelayIssueTrackerDeps) {
+  constructor(private readonly deps: RelayOperationClientDeps) {
     this.escalation = new RelayIssueEscalation((operation) => this.post(operation));
     this.board = new RelayBoardPort((operation) => this.post(operation));
     this.label = new RelayLabelPort((operation) => this.post(operation));

@@ -48,13 +48,13 @@ export class RollbackOrgSkillUseCase {
     );
     this.pluginRuntime.invalidateSkills(request.orgId);
     this.skillsEvents.publish(request.orgId, { kind: 'changed', name: request.name });
-    await appendSkillAudit(
-      this.audit,
-      request.orgId,
-      request.actor,
-      'skill.rolled_back',
-      `skill:${request.name}`,
-    );
+    await appendSkillAudit({
+      audit: this.audit,
+      orgId: request.orgId,
+      actor: request.actor,
+      action: 'skill.rolled_back',
+      resource: `skill:${request.name}`,
+    });
     const detail = this.skills.detail(request.orgId, request.name);
     if (detail === null) {
       throw new Error(`skill ${request.name} disappeared after rollback`);

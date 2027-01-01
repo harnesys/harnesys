@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 
-export async function appendSkillAudit(
-  audit: OrgAudit | undefined,
-  orgId: string,
-  actor: string,
-  action: string,
-  resource: string,
-  result = 'ok',
-): Promise<void> {
+export interface SkillAuditEntry {
+  audit: OrgAudit | undefined;
+  orgId: string;
+  actor: string;
+  action: string;
+  resource: string;
+  result?: string;
+}
+
+export async function appendSkillAudit(entry: SkillAuditEntry): Promise<void> {
+  const { audit, orgId, actor, action, resource, result = 'ok' } = entry;
   if (audit === undefined) {
     return;
   }

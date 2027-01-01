@@ -62,13 +62,13 @@ export class ApproveSkillProposalUseCase {
       decidedNote: null,
       appliedVersion: updated.version,
     });
-    await appendSkillAudit(
-      this.audit,
-      request.orgId,
-      request.actor,
-      'skill.proposal.approved',
-      `skill:${proposal.skillName}`,
-    );
+    await appendSkillAudit({
+      audit: this.audit,
+      orgId: request.orgId,
+      actor: request.actor,
+      action: 'skill.proposal.approved',
+      resource: `skill:${proposal.skillName}`,
+    });
     await wakeThreadAfterSkillProposalDecision({
       executor: this.executor,
       orgId: request.orgId,

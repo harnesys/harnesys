@@ -67,13 +67,13 @@ export class CreateSkillProposalUseCase {
       proposed,
       createdAt: new Date().toISOString(),
     });
-    await appendSkillAudit(
-      this.audit,
-      request.orgId,
-      request.author,
-      'skill.proposal.created',
-      `skill:${proposal.skillName}`,
-    );
+    await appendSkillAudit({
+      audit: this.audit,
+      orgId: request.orgId,
+      actor: request.author,
+      action: 'skill.proposal.created',
+      resource: `skill:${proposal.skillName}`,
+    });
     await this.notifyOwners(request.orgId, proposal);
     return { proposal };
   }

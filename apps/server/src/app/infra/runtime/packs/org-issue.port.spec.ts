@@ -331,5 +331,4 @@ describe('OrgIssuePort tool payloads (W3-4)', () => {
     expect(res.kind).toBe('file');
     expect(res.sourceRoot).toBeNull();
   });
-
 });
