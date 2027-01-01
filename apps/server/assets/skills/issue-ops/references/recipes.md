@@ -1,5 +1,8 @@
 # Issue board recipes
 
+> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> tool names in this file remain supported aliases with the same results.
+
 ## Recipe: build a flow
 
 Goal: a card travels the board without an agent remembering to move it. Do the steps in order; step 4

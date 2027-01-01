@@ -1,57 +1,120 @@
 # Issue and board tool reference
 
-## Tools
+Issue work runs through two flat action-based tools:
 
-| Tool | Purpose |
-|---|---|
-| `board` | Create and manage a board by `action`: `create` a board from a template (`dev`/`simple`/`crm`/`blank`) with `name`, optional `description`/`color`/`icon`, board-default run cap `maxRunsPerStatus` (default 10) and concurrency limit `maxConcurrentRuns`; `update` board fields (name/description/color/icon, `maxRunsPerStatus`, `maxConcurrentRuns`), not columns or rules; `unit_set` the board owning unit (`departmentId`, `null` clears), escalation starts there so resolve the unit id via `org_directory`; `archive` a board (hidden from the active list) or restore it with `archived=false`, issues/columns/rules stay; `delete` a board (irreversible, pass `confirm=true`) |
-| `board_status` | Manage a board column by `action`: `add` a column (permanent `key`, `label`, `category`, optional `order`/`color`/`isEntry`/`maxRunsPerStatus`/`maxConcurrentRuns`); `update` a column's `label`/`category`/`order`/`color`/`isEntry`/`maxRunsPerStatus`/`maxConcurrentRuns` (`null` = board default, key immutable); `remove` an empty column (irreversible, pass `confirm=true`, move its issues out first); `reorder` from the full list of status keys in `order`. Only `started` columns fire agents |
-| `board_rule_save` | Create or update a column automation rule; a `run_settled` trigger with `statusKey` (source column) plus a `set_status` action declares a board edge, and `run_script`/`run_workflow` actions branch through `script_settled`/`workflow_settled`. `verdicts` and `noVerdict: true` are mutually exclusive verdict filters. `preview=true` + `issueId` evaluates the rule payload against that card with the real fire engine and writes nothing. A save without `preview` returns `{ board, flow }`: `flow.mode` is `flow` or `manual`, and in `flow` mode the pipeline is ready only when `flow.warnings` is empty. Full field contract, preview projection and script/workflow semantics: [board-rule-save.md](board-rule-save.md) |
-| `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`); returns `{ deleted: true, board, flow }` — the same settle-graph audit a save returns |
-| `board_flow_get` | Read-only projection of one board, derived from the board list on every call (nothing stored). `mode` is `flow` when at least one enabled `run_settled` rule carries `set_status`, else `manual` (no graph warnings but script warnings still apply; cards move only by `issue_move`); `nodes` are columns (`statusKey`, `label`, `category`, `entry`, `maxRunsPerStatus`, `maxConcurrentRuns`, `assignTarget` = first enabled `status_entered` assign target, `gates` = enabled `status_entered` `run_script`/`run_workflow` gate actions pinned to the column as `{ kind: script|workflow, step, ruleId }`, `outcomes` = one entry per settled outcome `{ outcome, ruleIds, unfiltered, noVerdict, verdicts }`: `ruleIds` lists the enabled edges covering that outcome in that column, a global edge counting for every column, `unfiltered` is `true` when one of them matches any verdict, `noVerdict` when one matches a run that recorded none, and `verdicts` is the union of their declared tokens; a column that cannot start a run carries all four entries with empty `ruleIds` and `false`/`[]`; a gate column with non-empty `gates` waits on its gate instead of an agent run and gets no `dead-end`/`missing-executor`/`missing-outcome` even when it also has an assign); `edges` are all `run_settled` rules that move or re-run a card, disabled ones with `enabled: false`, one edge per `set_status` target plus one retry edge per assign-only rule (`fromStatusKey: null` = global legacy edge; `toStatusKey: null` exactly on a retry edge; `verdicts` is `null` when the edge has no verdict filter, otherwise the declared tokens; `noVerdict` is `true` on a branch for runs that recorded none); `scripts` lists `run_script` steps (`step`, `ruleId`, `enabled`, `phase`, `command`, `verdicts`, `statusKey`, and `branches` for matching `script_settled` rules); `workflows` lists `run_workflow` steps (`step`, `ruleId`, `enabled`, `phase`, `workflowId`, `workflowVersion`, `workflowName?`, `verdicts`, `statusKey`, and `branches` for matching `workflow_settled` rules); `warnings`: graph warnings only in `flow` mode — `dead-ref` (an edge's source or target column no longer exists, so the engine skips it at fire time), `global-edge`, `ambiguous-edge` (a global edge and a pinned edge on one outcome count as competing; disjoint verdicts, complementary attempts and complementary `has_label`/`has_not_label` on the same label do not), `dead-end`, `missing-executor`, `missing-outcome`, `conflicting-assign`, `unbounded-cycle` — plus script warnings on every board: `script-dead-ref` (a `script_settled` step no enabled `run_script` declares), `script-duplicate-step` (two or more enabled `run_script` rules declare one step), `script-missing-branch` (an enabled gate step has no enabled `script_settled` rule; completion re-reconciles, failure/timeout/cancellation blocks), plus workflow warnings only for new constructs (`workflow-dead-ref`, `workflow-duplicate-step`, `workflow-missing-branch`) |
-| `board_watchdog_set` | Create or update the board watchdog — a board-scope `issue.status_aged` policy over a set of columns; an edit replaces the steps and re-arms future subjects (see Watchdog / status SLA) |
-| `issue_board_list` | List boards with columns (per-column `maxRunsPerStatus` override and current per-column `attempts`), board-default run cap, owning unit (`departmentId`) and rules |
-| `issue_create` | Create one issue or an `issues` batch with labels/assignee (`assigneeActorId` canonical, `assigneeAgentId` deprecated); `sourcePath` binds the run location (omitted = org default source, result carries `warning` when connected repos exist); `clientKey` is retry-safe per board; `compact=true` returns `{ id, title, statusKey, created:false?, fireSuppressed?, warning? }` (batch items shrink too). Fields, JSON dependencies, worktrees, batch results and validation: [issue-create.md](issue-create.md) |
-| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons). A move by the card's own active run is a self-handoff: accepted, the target column resolves the next owner, the response reports `dispatch.state = "handoff"` (`dispatch.runId = null`) and the next run starts only after that run settles; there is no `stopActiveRun` parameter, and a move that would dispatch another agent while a run is active returns the active-execution conflict. On a board with a declared edge for the current column the platform moves the card on settle — `issue_move` is the manual exception. Moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run moving its own card into a finished status is exempt; a cancelled status stops it too); optional `assigneeActorId` or deprecated `assigneeAgentId` override; moving out of a column waiting on a gate cancels that active gate (branch result is stale). `preview=true` (single issue only) returns the rule/dispatch preview and writes nothing; a blocking gate in the current column previews `blocked`, a resolved gate script or self-handoff `waiting` |
-| `issue_update` | Edit title/description/labels/assignee (`assigneeActorId`; `assigneeAgentId` alias), location (`sourcePath`/`workspaceSubpath`/`branch`) or board. Changing assignee in a started column may start a run unless a running/unhandled script gate blocks it with `blockedReason`; it may bypass a settled failed gate but not a running/unhandled script. A location edit is allowed for the card's own active run; another agent's active run returns the active-execution conflict |
-| `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit when replacing an active run. Assigning an agent in a started column is explicit and may bypass a settled failed script gate, while a running/unhandled gate blocks with `blockedReason` |
-| `issue_escalate` | Preview the applicable policy and next step; fires only with `confirm=true` (`fire=true` requires it); a claimed/in-flight step returns a retryable `ESCALATION_STEP_IN_FLIGHT` conflict and `advance` never skips it; a no-pending-step result names the reason and offers reassignment |
-| `issue_archive` | Hide finished issues from the board without deleting them; `archived=false` restores. Archiving cancels active scripts and workflow steps for the card (`script cancelled: issue archived` / workflow cancelled) and returns the current snapshot after cancellation; restoring never replays an old result |
-| `issue_nudge` | Re-fire the assignee and report `outcome` (`fired`/`queued`/`thread-busy`/`waiting`/`failed`); a guard-blocked card returns `failed` with the reason; a running/unhandled script gate returns `failed` with its `blockedReason`, while a settled failed script gate can be bypassed by nudge (as by `issue_redispatch`); the run cap applies (nudge is not a cap lift) |
-| `issue_redispatch` | Retry dispatch on a started-status card without moving it and report `outcome` (`fired`/`queued`/`thread-busy`/`waiting`/`failed`) with `retryAt`/`message`; as an explicit action it lifts the per-status run cap once. It may bypass a settled failed script gate but a running/unhandled gate returns `failed` with the card blocked and `blockedReason` (even without an assignee) |
-| `issue_get` | Read one issue; includes top-level `scriptRuns` (recent run_script step runs with status, outcome, verdict, exit code, duration, summary, diagnostics, output tails, cwd, `matchedRuleId` and `handledAt`), `workflowRuns` (recent card/rule workflow runs with workflowId/version/name, runId, phase, status, outcome, verdict, result, error, `matchedRuleId` and `handledAt`; limit 20) and `blockedReason` (script or workflow gate waiting/running/awaiting/no-branch detail). `assignee` is `{id, kind, displayName}` (`assigneeAgentId` is a derived compatibility alias), `dispatch` is explicit (`agent`/`human`/`none`) and its agent state is `queued`/`running`/`needs_input`/`waiting`/`handoff`/`blocked`/`failed`/`idle` with `runId` (`handoff` means the active run moved the card and the next run waits for settle; `runId` is null). Run history: `attemptsByStatus` and `attemptsByAssignee` (terminal-run counts keyed by status and assignee), `lastRun` (latest settled execution with `outcome`, `stopReason`, `verdict` or null), `inStatusSince` (status-entry anchor). Also `clientKey` (board idempotency key or null), `escalation` (applicable `issue.status_aged` watchdog with policy, statuses, next step position/time, measured from the effective SLA anchor — status entry or last blocker close when later — and null while open blockers), `lastEscalation` (most recent watchdog event: policyName, stepPosition, actionKind, detail, claimedAt, finishedAt), `fireTrail` entries (`{agentId, statusKey, ruleId?, reason: rule|override, outcome, reasonCode?, runId?, error?, retryAt?, at}`; `queued` carries reasonCode `capacity` and its runId, followed by `fired` for the real start), `launchPreview.ruleId` (rule that assigns the issue in its current status; null only for an explicit assignee), and `reason` (closed inactivity code). `next` projects the current state: `onSettle` lists the settle rules matching the card's current column per outcome (`targetStatusKey` = the rule's first `set_status` target, null when the rule only re-assigns in place; `verdicts` = the verdict filter or null, `noVerdict` = true on a branch for runs that recorded none; and the assignee each would set; read the rule in `issue_board_list` for its conditions and other actions; a pinned edge applies only to its source column, and a card moved mid-run does not fire another column's edges); `onStatusEntry` (for the current status, or a chosen one via `statusKey`) with `onStatusEntryStatusKey`; `watchdog`, `cap` (effective per-status run limit and current attempts) and the current `reason` |
-| `issue_verdict` | Record the business result of the caller's current run: `{ issueId, verdict, note? }`. `verdict` is a short lowercase token (`approved`/`rejected`, `won`/`lost`, …); one call per run (a later call in the same run replaces it, a settled run cannot change). `note` is optional and is posted as a normal comment. The card does not move — `run_settled` edges filtered by `verdicts` move it on settle. Only the run working on the card can record it: no active run of the caller, another agent's run, or an already settled run returns a typed error |
-| `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind` and by `query` (full-text over title and description; every word matches as a word prefix, max 200 chars); `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true`; rows may carry `reason` (why the card stands), `inStatusSince`, `lastRun` (latest settled execution with `outcome`/`stopReason`/`verdict`), and their outgoing `dependencies` (`dependsOnIssueId` + `type` `blocks`/`relates`/`duplicate`) |
-| `issue_comment` | Add a comment |
-| `issue_dependency` | Manage blockers/dependencies |
-| `issue_attachment_add` | Attach a file |
-| `label` | Manage labels by `action`: `list` labels (resolve `labelId` for rules), `create` a label (one title/color or a `labels` batch), `delete` a label (irreversible, pass `confirm=true`; one `labelId` or a `labelIds` batch) |
+- `issue` — card operations (read, create, update, move, assign, dispatch, comment, verdict, dependencies, attachments).
+- `issue_board` — board setup and administration (boards, columns, rules, flow audit, watchdogs, labels, sources).
 
-## Batch calls
+Both schemas keep only types, enums, limits and required fields; this file carries field meanings,
+defaults, batch shapes and result notes. Load this skill before board work. The standalone legacy
+tools (`issue_*`, `board`, `board_status`, `board_rule_*`, `board_flow_get`, `board_watchdog_set`,
+`issue_board_list`, `source_list`, `label`) remain supported for backward compatibility but are
+deprecated in favor of the unified actions below.
 
-Every issue mutation tool except `issue_verdict` takes a batch field, and one batched call is cheaper
-than the same number of single calls (fewer turns, one result to read):
+## `issue` actions
 
-| Tool | Batch field | Result |
-|---|---|---|
-| `issue_create` | `issues` | `{ created, duplicates, issues, failed, warning? }` |
-| `issue_move` | `moves` | `{ moved, failed, suppressed, moves }` |
-| `issue_update` | `updates` | `{ updated, failed }` |
-| `issue_archive` | `issueIds` | `{ updated, failed }` |
-| `issue_comment` | `comments` | `{ commented, failed }` |
-| `issue_dependency` | `links` | `{ linked, failed }` |
-| `issue_nudge` | `issueIds` | `{ fired, deferred, failed, results, errors }` |
-| `issue_attachment_add` | `attachments` | `{ attached, failed }` |
-| `label` (action `create`) | `labels` | `{ created, labels, failed }` |
-| `label` (action `delete`) | `labelIds` | `{ deleted, failed }` |
+| Action | Side effect | Fields |
+| --- | --- | --- |
+| `get` | read | `issueId`, optional `statusKey`, `include[]` |
+| `list` | read | filters `boardId`, `statusKey`, `assigneeActorId`, `assigneeKind`, `assigneeAgentId` (deprecated alias), `labelId`, `priority`, `type`, `query`; `includeArchived`, `compact`, `sort`, `dir`, `offset`, `limit` |
+| `create` | write | `boardId`, `title`, optional `description`, `statusKey`, `priority`, `type`, `labels`, `assigneeActorId`, `assigneeAgentId` (deprecated), `parentIssueId`, `startDate`, `dueDate`, `dependencies`, `sourcePath`, `workspaceSubpath`, `branch`, `worktreeOnStatus`, `clientKey`, `compact`, or `issues[]` batch |
+| `update` | write | `issueId` plus optional `boardId`, `title`, `description`, `priority`, `type`, `labels`, `assigneeActorId` (`"unassign"` clears), `assigneeAgentId` (deprecated), `parentIssueId` (`"clear"` detaches), `startDate`/`dueDate` (`"clear"`), `sourcePath`/`workspaceSubpath`/`branch`/`worktreeOnStatus` (`"clear"`), or `updates[]` batch |
+| `move` | write | `issueId`, `to` (target status key), optional `assigneeActorId`/`assigneeAgentId`, `comment`; or `moves[]` batch; or single-issue `preview: true` |
+| `assign` | write | `issueId`, `target` (`{kind:"actor",actorId}` / `{kind:"department-lead",departmentId}` / `{kind:"assignee-department-lead"}`), optional `note`, `stopActiveRun` |
+| `escalate` | read unless `confirm: true` | `issueId`, optional `fire`, `confirm`, `advance`, `event` |
+| `archive` | write | `issueId` or `issueIds[]` (same as legacy `archived: true`) |
+| `unarchive` | write | `issueId` or `issueIds[]` (same as legacy `archived: false`) |
+| `nudge` | write | `issueId` or `issueIds[]` |
+| `redispatch` | write | `issueId`, optional `agentId` |
+| `comment` | write | `issueId`, `body`, or `comments[]` batch |
+| `verdict` | write | `issueId`, `verdict`, optional `note` |
+| `dependency_add` | write | `issueId`, `dependsOnIssueId`, optional `dependencyType`, or `links[]` |
+| `dependency_remove` | write | `issueId`, `dependsOnIssueId`, or `links[]` |
+| `attachment_add` | write | `issueId`, `filePath`, optional `sourceRoot`, `name`, or `attachments[]` batch |
 
-Entries apply in order; a failed entry never blocks the others and is reported per entry. The
-single form and the batch form are mutually exclusive in one call. `issue_verdict` (one per run),
-`issue_redispatch`, the `board_*` tools and reads have no batch form.
+Notes:
 
-`board_rule_save` defaults:
+- `verdict` needs the caller's active run context (one call per run; a later call replaces it; a settled run is final). It records the business result (`approved`, `rejected`, `won`, `lost` or another lowercase token) and never moves the card — a `run_settled` edge filtered with `verdicts` moves it on settle.
+- `escalate` previews by default; firing requires `confirm: true` (`fire: true` without confirm is refused; `advance: true` requires confirm).
+- `dependencyType` is the dependency kind (`blocks`, `relates`, `duplicate`, default `blocks`); the top-level `type` field belongs to issue type (`task`, `bug`, …). Batch `links[]` entries are `{issueId, dependsOnIssueId, dependencyType?}`.
+- `archive`/`unarchive` accept only `issueId` or `issueIds`; the legacy `archived` flag is represented by the action choice.
+- Batch calls and returns: `create` `issues[]` → `{ created, duplicates, issues, failed, warning? }` (top-level fields are defaults); `update` `updates[]` → `{ updated, failed }`; `move` `moves[]` → `{ moved, failed, suppressed, moves }`; `comment` `comments[]` → `{ commented, failed }`; `nudge` `issueIds[]` → `{ fired, deferred, failed, results, errors }`; `archive`/`unarchive` `issueIds[]` → `{ updated, failed }`; dependency `links[]` → `{ linked, failed }`; attachment `attachments[]` → `{ attached, failed }`. Entries apply in order; a failed entry never blocks the others. Single and batch forms are mutually exclusive in one call.
+- Links: board and columns come from `issue_board action "list"`; sources from `issue_board action "source_list"`; labels from `issue_board action "label_list"`; actor ids from `org_directory`; rules from `issue_board action "flow_get"` / `get` (`rules` include).
+- Detailed creation fields and validation: [issue-create.md](issue-create.md). Dispatch lifecycle, standing-card reasons, nudge/move/escalation behavior: [dispatch-lifecycle.md](dispatch-lifecycle.md). Verdicts and edges: [board-rules-verdicts.md](board-rules-verdicts.md).
 
-- Create (no `ruleId`): appends at last `position`, `enabled: true`; `trigger` and `actions` are required.
-- Update with `ruleId`: every omitted field keeps its current value (`trigger`, `conditions`, `guards`, `actions`, `name`, `position`, `enabled`), so `ruleId` + `position` alone is a valid reorder.
-- `ruleId` must exist on that board; unknown ids fail instead of creating.
-- Resolve `labelId` via `label` (action `list`); actor ids via `org_directory`; status keys via `issue_board_list`.
+## `issue_board` actions
+
+| Action | Side effect | Fields |
+| --- | --- | --- |
+| `list` | read | none — returns all boards with columns, per-column `attempts`, caps, owning unit and rules |
+| `source_list` | read | none — sources an issue can bind to (`sourcePath`) |
+| `create` | write | `name`, `template` (`dev`/`simple`/`crm`/`blank`), optional `description`, `color`, `icon`, `maxRunsPerStatus`, `maxConcurrentRuns` |
+| `update` | write | `boardId` plus optional `name`, `description`, `color`, `icon`, `maxRunsPerStatus`, `maxConcurrentRuns` (board fields only; columns and rules have their own actions) |
+| `archive` | write | `boardId`, optional `archived` (`true` default; `false` restores) |
+| `delete` | destructive | `boardId`, `confirm: true` (deletes the board and its issues) |
+| `unit_set` | write | `boardId`, `departmentId` (existing unit id, `null` clears the owning unit) |
+| `status_add` | write | `boardId`, `key`, `label`, optional `category`, `order`, `color`, `isEntry`, `maxRunsPerStatus`, `maxConcurrentRuns` |
+| `status_update` | write | `boardId`, `statusKey`, optional `label`, `category`, `order`, `color`, `isEntry`, `maxRunsPerStatus`, `maxConcurrentRuns` |
+| `status_remove` | destructive | `boardId`, `statusKey`, `confirm: true` (empty columns only) |
+| `status_reorder` | write | `boardId`, `order` (all current status keys first to last, at least two) |
+| `rule_save` | write | `boardId`, optional `ruleId`, `name`, `trigger`, `conditions`, `guards`, `actions`, `position`, `enabled`, `preview`, `issueId` |
+| `rule_delete` | destructive | `boardId`, `ruleId`, `confirm: true` |
+| `flow_get` | read | `boardId`, optional `include[]` (`nodes`, `edges`, `scripts`, `workflows`, `maxConcurrentRuns`) |
+| `watchdog_set` | write | `boardId`, `statuses[]`, `steps[]`, optional `policyId`, `name`, `enabled` |
+| `label_list` | read | none |
+| `label_create` | write | `title`, optional `color`, or `labels[]` batch (`{title, color?}`) |
+| `label_delete` | destructive | `labelId` or `labelIds[]`, `confirm: true` |
+
+Board and column notes:
+
+- Board columns use `key` permanently on `add`; `update` addresses the column by `statusKey` and cannot rename the key. Categories: `backlog`, `started` (fires agents on entry), `finished` and `cancelled` (stop the active run). Only one column is `isEntry`; setting it clears the previous entry column. A board keeps at least two columns. `maxRunsPerStatus: null` / `maxConcurrentRuns: null` fall back to board/organization defaults.
+- `archive` (board) hides the board without deleting issues, columns or rules; `delete` is irreversible and needs `confirm: true`. `unit_set` sets the escalation start unit; resolve ids via `org_directory`.
+- `flow_get` is a read-only projection of the board's declared flow; `mode` is `flow` when an enabled `run_settled` rule carries `set_status`, else `manual`. It returns `boardId`, `maxConcurrentRuns`, `mode`, `nodes`, `edges`, `scripts`, `workflows` and `warnings`; pass `include[]` to keep only selected sections (boardId, mode and warnings always stay). Unknown or archived board ids are refused.
+- `rule_save` creates or updates a board automation rule (trigger → ANDed conditions → actions; guards, `run_script` and `run_workflow` steps). Omit `ruleId` to append a new rule (`trigger` and `actions` required); pass `ruleId` to update and keep omitted fields. `preview: true` with `issueId` evaluates the payload with the real fire engine and writes nothing. A save returns `{ board, flow }`; `rule_delete` returns `{ deleted: true, board, flow }`. `flow` is `{ mode, warnings }` after the change — in `flow` mode the pipeline is ready only when `warnings` is empty. Full field contract, verdict filters, script/workflow semantics, preview fields and warning fixes: [board-rule-save.md](board-rule-save.md).
+- `watchdog_set` creates (omit `policyId`) or updates a board-scope `issue.status_aged` escalation policy. `statuses` is the watched column set (1–N, no overlap with another watchdog in scope); each step fires `afterMinutes` after entry with a `notify` / `assign` / `set_status` action. Unit- and org-scope policies stay org-admin surface.
+- `label_create` takes one label (`title`, optional `color` hex or palette name) or a `labels[]` batch; `label_delete` removes a label from all issues and rules irreversibly (`confirm: true`, one `labelId` or `labelIds[]` batch).
+
+## Legacy tool map
+
+The standalone tools stay callable and return the same result shapes, but their descriptions are
+marked deprecated and point here. Prefer the unified actions in new work:
+
+| Legacy tool | Unified call |
+| --- | --- |
+| `issue_get` | `issue` action `get` |
+| `issue_list` | `issue` action `list` |
+| `issue_create` | `issue` action `create` |
+| `issue_update` | `issue` action `update` |
+| `issue_move` | `issue` action `move` |
+| `issue_assign` | `issue` action `assign` |
+| `issue_escalate` | `issue` action `escalate` |
+| `issue_archive` | `issue` action `archive` / `unarchive` |
+| `issue_nudge` | `issue` action `nudge` |
+| `issue_redispatch` | `issue` action `redispatch` |
+| `issue_comment` | `issue` action `comment` |
+| `issue_verdict` | `issue` action `verdict` |
+| `issue_dependency` | `issue` action `dependency_add` / `dependency_remove` |
+| `issue_attachment_add` | `issue` action `attachment_add` |
+| `issue_board_list` | `issue_board` action `list` |
+| `source_list` | `issue_board` action `source_list` |
+| `board` | `issue_board` action `create` / `update` / `archive` / `delete` / `unit_set` |
+| `board_status` | `issue_board` action `status_add` / `status_update` / `status_remove` / `status_reorder` |
+| `board_rule_save` | `issue_board` action `rule_save` |
+| `board_rule_delete` | `issue_board` action `rule_delete` |
+| `board_flow_get` | `issue_board` action `flow_get` |
+| `board_watchdog_set` | `issue_board` action `watchdog_set` |
+| `label` | `issue_board` action `label_list` / `label_create` / `label_delete` |
+
+## Validation, gates and errors
+
+The host validates the flat schema before execution: unknown top-level fields are rejected,
+`action` must be one of the declared enum values, and `additionalProperties` is `false`. The tool
+also rejects fields that do not belong to the chosen action and names the valid fields for that
+action. Missing required action fields and legacy validation errors are returned as `{ error }`.
+
+Default gates: `issue` is `write` at maximum — read actions and `escalate` preview derive `allow`;
+writes derive `ask`. `issue_board` is `destructive` at maximum — read actions derive `allow`, writes
+`ask`, and `delete`/`status_remove`/`rule_delete`/`label_delete` are destructive (`ask`). Per-action
+policy keys are `tool:issue:<action>` and `tool:issue_board:<action>`; a blanket `tool:issue: allow`
+also lets a write run without an approval prompt, so keep destructive actions at `ask` (or unset)
+when confirmation is required.

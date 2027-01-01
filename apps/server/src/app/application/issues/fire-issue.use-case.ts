@@ -265,7 +265,7 @@ export class FireIssueUseCase {
     );
     const hint =
       duplicateNames.size > 0
-        ? "\nSome attachments share a source name; use issue_get for each attachment's absolute path."
+        ? '\nSome attachments share a source name; use issue action "get" for each attachment\'s absolute path.'
         : '';
     const block = `Source attachments:\n${lines.join('\n')}${hint}`;
     return description.trim() ? `${description.trim()}\n\n${block}` : block;

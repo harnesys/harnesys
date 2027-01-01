@@ -206,6 +206,53 @@ describe('hasIssueHandoff', () => {
     expect(hasIssueHandoff(preview, ISSUE, STARTED_AT)).toBe(false);
   });
 
+  test('unified issue actions count as mutations and handoffs', () => {
+    const verdict = run([
+      tool(
+        'issue',
+        { action: 'verdict', issueId: ISSUE, verdict: 'approved' },
+        { issueId: ISSUE, runId: 'run-1', verdict: 'approved', notePosted: false },
+      ),
+    ]);
+    const preview = run([
+      tool(
+        'issue',
+        { action: 'move', issueId: ISSUE, to: 'done', preview: true },
+        { dispatch: 'fire' },
+      ),
+    ]);
+    const move = run([
+      tool('issue', { action: 'move', issueId: ISSUE, to: 'done' }, { id: ISSUE }),
+    ]);
+    const firedNudge = run([
+      tool(
+        'issue',
+        { action: 'nudge', issueId: ISSUE },
+        { issue: { id: ISSUE }, outcome: 'fired', retryAt: null, message: null },
+      ),
+    ]);
+    const waitingNudge = run([
+      tool(
+        'issue',
+        { action: 'nudge', issueId: ISSUE },
+        { issue: { id: ISSUE }, outcome: 'waiting', retryAt: null, message: 'active' },
+      ),
+    ]);
+    const firedEscalation = run([
+      tool(
+        'issue',
+        { action: 'escalate', issueId: ISSUE, fire: true, confirm: true },
+        { fired: true, preview: { issueId: ISSUE }, event: { id: 'event-1' } },
+      ),
+    ]);
+    expect(hasIssueHandoff(verdict, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(preview, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(move, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(firedNudge, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(waitingNudge, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(firedEscalation, ISSUE, STARTED_AT)).toBe(true);
+  });
+
   test('handoffs that target another issue do not suppress the notice', () => {
     const events = run([
       tool(

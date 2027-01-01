@@ -53,18 +53,18 @@ Single file (`SKILL.md` only). It instructs the agent to use the `skills` tool: 
 
 ## issue-ops
 
-Frontmatter description: use when planning work on an issue board, dispatching agents through issues, recording a run verdict, declaring board edges, or configuring board automation rules. Triggered by issue board workflows: dispatch cycle, `issue_verdict`, `run_settled` edges, column automation with `board_rule_save`, unattended issue-driven dispatch.
+Frontmatter description: use when planning work on an issue board, dispatching agents through issues, recording a run verdict, declaring board edges, or configuring board automation rules. Triggered by issue board workflows: dispatch cycle, `issue` action `verdict`, `run_settled` edges, column automation with `issue_board` action `rule_save`, unattended issue-driven dispatch.
 
-The body is a router over the `board_*`, `issue_*`, and `label` tools and its executor rule: a dispatched run ends by commenting the result or blocker; moving the card is not required when the platform moves it via a board transition. References:
+The body is a router over the unified `issue` and `issue_board` action tools (legacy `board_*`, `issue_*`, `label` tools stay supported but deprecated) and its executor rule: a dispatched run ends by commenting the result or blocker; moving the card is not required when the platform moves it via a board transition. References:
 
 | Reference | Contents |
 | --- | --- |
-| `references/dispatch-lifecycle.md` | Assignee fields, dispatch rules, reconciler, run lifecycle/capacity queue, run cap and attempts, `issue_get.dispatch`/`reason`/`next`, nudge outcomes, move preview, escalation, watchdog/status SLA, worktree binding. |
-| `references/board-rules-verdicts.md` | Board edges and edge model, verdicts vs outcomes, script/workflow steps, business-workflow-to-board-flow translation, `issue_verdict`. |
-| `references/board-rule-save.md` | Field contract of `board_rule_save`: arguments, triggers, conditions, guards, actions, scripts, workflows, preview projection, save/delete flow warnings. |
-| `references/issue-create.md` | `issue_create` single/batch, JSON dependencies, dates, source/branch/worktree binding, `clientKey` idempotency, validation errors. |
+| `references/dispatch-lifecycle.md` | Assignee fields, dispatch rules, reconciler, run lifecycle/capacity queue, run cap and attempts, `issue` action `get` `dispatch`/`reason`/`next`, nudge outcomes, move preview, escalation, watchdog/status SLA, worktree binding. |
+| `references/board-rules-verdicts.md` | Board edges and edge model, verdicts vs outcomes, script/workflow steps, business-workflow-to-board-flow translation, `issue` action `verdict`. |
+| `references/board-rule-save.md` | Field contract of `issue_board` action `rule_save`: arguments, triggers, conditions, guards, actions, scripts, workflows, preview projection, save/delete flow warnings. |
+| `references/issue-create.md` | `issue` action `create` single/batch, JSON dependencies, dates, source/branch/worktree binding, `clientKey` idempotency, validation errors. |
 | `references/recipes.md` | Recipes for building a flow, dev loop, automation setup, blocked SLA, awaiting a dispatched run and its deprecated legacy wait signal. |
-| `references/tools.md` | `board_*`, `issue_*`, `label` tool reference, batch call shapes, `board_rule_save` defaults. |
+| `references/tools.md` | `issue` and `issue_board` action reference, field meanings, batch call shapes, `rule_save` defaults and legacy tool map. |
 | `references/unattended-pipeline.md` | Turning a business process into unattended stages, gates, failure roads and timers; translation worksheet. |
 
 `board-playbook` is a condensed single-file companion focused on board setup and card flow.

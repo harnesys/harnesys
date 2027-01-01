@@ -1,5 +1,8 @@
 # Board rules, verdicts and steps
 
+> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> tool names in this file remain supported aliases with the same results.
+
 Field-level contract for `board_rule_save` (arguments, triggers, conditions, guards, actions,
 scripts, workflows, preview): [board-rule-save.md](board-rule-save.md).
 

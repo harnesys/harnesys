@@ -13,10 +13,10 @@ export function isHostNoticeFor(body: string, runId: string): boolean {
 export function movedCardWithoutRunText(outcome: IssueRunOutcome, statusKey: string): string {
   return (
     `${outcomePhrase(outcome)} and the card is now in ${statusKey}, but no run is ` +
-    `active there. Call issue_get to name the cause: a run cap lifts with issue_redispatch ` +
+    `active there. Call issue action "get" to name the cause: a run cap lifts with issue action "redispatch" ` +
     `(once) or a higher maxRunsPerStatus; open blockers clear only when their dependencies ` +
     `close; a missing or unresolved executor needs an assigned agent or a status_entered ` +
-    `assign rule; a same-assignee no-op lifts with issue_redispatch. Call issue_nudge to ` +
+    `assign rule; a same-assignee no-op lifts with issue action "redispatch". Call issue action "nudge" to ` +
     `retry only when none of these causes applies.`
   );
 }
@@ -26,7 +26,7 @@ export function movedCardWithoutExecutorText(outcome: IssueRunOutcome, statusKey
     `${outcomePhrase(outcome)} and the card is now in ${statusKey}, but no executor is ` +
     `assigned there: an unassign edge or a move out of an assigned column leaves the card ` +
     `without an executor. Assign an agent or add a status_entered assign rule for ` +
-    `${statusKey}; once an executor resolves, re-fire with issue_nudge to start the run.`
+    `${statusKey}; once an executor resolves, re-fire with issue action "nudge" to start the run.`
   );
 }
 
@@ -34,11 +34,11 @@ export function uncoveredOutcomeText(outcome: IssueRunOutcome, statusKey: string
   return (
     `${outcomePhrase(outcome)} in ${statusKey}, and no enabled run_settled rule covers that ` +
     `outcome there. The card stays in place. Add a run_settled rule pinned to ${statusKey} ` +
-    `with a set_status action for outcome ${outcome.kind} (board_rule_save); a global rule ` +
-    'also works but board_flow_get reports it as global-edge. The audit names the gap as ' +
+    `with a set_status action for outcome ${outcome.kind} (issue_board action "rule_save"); a global rule ` +
+    'also works but issue_board action "flow_get" reports it as global-edge. The audit names the gap as ' +
     'missing-outcome, dead-end or missing-executor depending on the column, and stays clean ' +
     'when the only edge for that outcome is verdict-filtered: such an edge covers only a run ' +
-    'that recorded one of its verdicts. issue_get names the reason (a run cap, an open ' +
+    'that recorded one of its verdicts. issue action "get" names the reason (a run cap, an open ' +
     'blocker or a guard can outrank the rule reason).'
   );
 }
@@ -104,7 +104,7 @@ const BLOCKED_CAUSE =
 
 const MANUAL_CAUSE =
   'The card stays in place; this board moves cards by hand, so review the run and move the ' +
-  'card, or re-fire with issue_nudge.';
+  'card, or re-fire with issue action "nudge".';
 
 interface OutcomeNoticeParts {
   lead: string;
@@ -121,7 +121,7 @@ function outcomeNoticeParts(outcome: IssueRunOutcome): OutcomeNoticeParts {
           : 'ended on budget exhaustion while the issue waited for hand-off: ' +
             `${outcome.message ?? 'the budget ran out'}. `,
         remedy:
-          'raise the agent budget (agent_change_set changes.budget) and re-fire with issue_nudge. A manual move ' +
+          'raise the agent budget (agent_change_set changes.budget) and re-fire with issue action "nudge". A manual move ' +
           'is a last resort for a human.',
       };
     case 'failed':
@@ -130,18 +130,18 @@ function outcomeNoticeParts(outcome: IssueRunOutcome): OutcomeNoticeParts {
           ? `failed while the issue waited for hand-off. Closing report:\n\n${report}\n\n`
           : `failed while the issue waited for hand-off: ${outcome.message ?? 'the run failed'}. `,
         remedy:
-          'fix the failure and re-fire with issue_nudge. A manual move is a last resort for a ' +
+          'fix the failure and re-fire with issue action "nudge". A manual move is a last resort for a ' +
           'human.',
       };
     case 'cancelled':
       return {
         lead: 'was cancelled while the issue waited for hand-off. ',
-        remedy: 're-fire with issue_nudge. A manual move is a last resort for a human.',
+        remedy: 're-fire with issue action "nudge". A manual move is a last resort for a human.',
       };
     case 'completed':
       return {
         lead: 'completed without a hand-off: no comment or board change followed the run. ',
-        remedy: 're-fire with issue_nudge. A manual move is a last resort for a human.',
+        remedy: 're-fire with issue action "nudge". A manual move is a last resort for a human.',
       };
   }
 }
@@ -172,6 +172,6 @@ function manualSilentCompletionText(): string {
   return (
     'completed without a hand-off: no comment or board change followed the run. The card ' +
     'stays in place. This board moves cards by hand, so no settle rule is missing: review the ' +
-    'run and move the card, or re-fire with issue_nudge for another pass.'
+    'run and move the card, or re-fire with issue action "nudge" for another pass.'
   );
 }

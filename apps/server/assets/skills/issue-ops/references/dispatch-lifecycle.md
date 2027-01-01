@@ -1,5 +1,8 @@
 # Dispatch lifecycle and standing cards
 
+> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> tool names in this file remain supported aliases with the same results.
+
 ## Assignee fields
 
 `assigneeActorId` is the canonical assignee. People and agents share one actor id space; `assigneeKind`

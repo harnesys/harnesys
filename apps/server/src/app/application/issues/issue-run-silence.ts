@@ -11,6 +11,19 @@ const ISSUE_MUTATION_TOOLS = new Set([
   'issue_attachment_add',
 ]);
 const ISSUE_HANDOFF_TOOLS = new Set(['issue_nudge', 'issue_redispatch', 'issue_escalate']);
+const UNIFIED_ISSUE_MUTATION_ACTIONS = new Set([
+  'comment',
+  'verdict',
+  'move',
+  'update',
+  'assign',
+  'archive',
+  'unarchive',
+  'dependency_add',
+  'dependency_remove',
+  'attachment_add',
+]);
+const UNIFIED_ISSUE_HANDOFF_ACTIONS = new Set(['nudge', 'redispatch', 'escalate']);
 const TOOL_BATCH_KEYS = ['comments', 'moves', 'updates', 'links', 'attachments'];
 
 export function hasIssueHandoff(
@@ -27,16 +40,30 @@ function isIssueMutationTool(event: SessionEvent, issueId: string): boolean {
   if (event.type !== 'tool' || event.phase !== 'completed') {
     return false;
   }
-  if (!ISSUE_MUTATION_TOOLS.has(event.name) || !isRecord(event.input)) {
+  if (!isRecord(event.input)) {
+    return false;
+  }
+  const unifiedAction = unifiedIssueAction(event);
+  const isMutation =
+    ISSUE_MUTATION_TOOLS.has(event.name) ||
+    (unifiedAction !== undefined && UNIFIED_ISSUE_MUTATION_ACTIONS.has(unifiedAction));
+  if (!isMutation) {
     return false;
   }
   if (isErrorOutput(event.output)) {
     return false;
   }
-  if (event.name === 'issue_move' && event.input.preview === true) {
+  if ((event.name === 'issue_move' || unifiedAction === 'move') && event.input.preview === true) {
     return false;
   }
   return toolTargetsIssue(event.input, issueId);
+}
+
+function unifiedIssueAction(event: SessionEvent): string | undefined {
+  if (event.type !== 'tool' || event.name !== 'issue' || !isRecord(event.input)) {
+    return undefined;
+  }
+  return typeof event.input.action === 'string' ? event.input.action : undefined;
 }
 
 function isErrorOutput(output: unknown): boolean {
@@ -60,25 +87,47 @@ function outputRecord(output: unknown): Record<string, unknown> | null {
 }
 
 function isIssueHandoffTool(event: SessionEvent, issueId: string, startedAt: string): boolean {
-  if (event.type !== 'tool' || event.phase !== 'completed') {
+  if (event.type !== 'tool' || event.phase !== 'completed' || !isRecord(event.input)) {
     return false;
   }
-  if (!ISSUE_HANDOFF_TOOLS.has(event.name) || !isRecord(event.input)) {
+  const unifiedAction = unifiedIssueAction(event);
+  if (!ISSUE_HANDOFF_TOOLS.has(event.name) && !isUnifiedHandoffAction(unifiedAction)) {
     return false;
   }
   if (!toolTargetsIssue(event.input, issueId)) {
     return false;
   }
-  switch (event.name) {
-    case 'issue_nudge':
+  const kind = handoffKindOf(event.name, unifiedAction);
+  switch (kind) {
+    case 'nudge':
       return nudgeFired(event.output, issueId);
-    case 'issue_redispatch':
+    case 'redispatch':
       return redispatchFired(event.output, issueId, startedAt);
-    case 'issue_escalate':
+    case 'escalate':
       return escalationFired(event.input, event.output);
     default:
       return false;
   }
+}
+
+function isUnifiedHandoffAction(action: string | undefined): boolean {
+  return action !== undefined && UNIFIED_ISSUE_HANDOFF_ACTIONS.has(action);
+}
+
+function handoffKindOf(
+  eventName: string,
+  unifiedAction: string | undefined,
+): 'nudge' | 'redispatch' | 'escalate' | undefined {
+  if (eventName === 'issue_nudge' || unifiedAction === 'nudge') {
+    return 'nudge';
+  }
+  if (eventName === 'issue_redispatch' || unifiedAction === 'redispatch') {
+    return 'redispatch';
+  }
+  if (eventName === 'issue_escalate' || unifiedAction === 'escalate') {
+    return 'escalate';
+  }
+  return undefined;
 }
 
 function toolTargetsIssue(input: Record<string, unknown>, issueId: string): boolean {

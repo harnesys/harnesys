@@ -1,5 +1,8 @@
 # Unattended pipelines from a business process
 
+> New work uses the unified `issue` and `issue_board` actions in [tools.md](tools.md); the legacy
+> tool names in this file remain supported aliases with the same results.
+
 A process that runs without a person has five parts: stages that hand work on, a gate where a
 judgement picks the next stage, failure roads, escalating timers, and external systems at the edges.
 Each settle starts the next stage, every failure has a road, and the board column is the truth.

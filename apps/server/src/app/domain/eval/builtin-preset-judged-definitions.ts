@@ -69,10 +69,10 @@ const skillChecklist: EvalBuiltinPresetDefinition = {
         id: 'record-business-result',
         title: 'Record a business result',
         prompt:
-          'Use the issue-ops skill guidance to explain what an agent should call to record a business result on an issue board before ending a run, and name the tool exactly.',
+          'Use the issue-ops skill guidance to explain what an agent should call to record a business result on a board card before ending a run, and name the tool and action exactly.',
         workspace: { kind: 'none' },
         criteria: [
-          { id: 'names_verdict_tool', kind: 'text_contains', value: 'issue_verdict' },
+          { id: 'names_verdict_action', kind: 'text_contains', value: 'verdict' },
           { id: 'answer_present', kind: 'text_non_empty' },
           { id: 'step_budget', kind: 'limits', maxSteps: 12 },
         ],
@@ -82,10 +82,10 @@ const skillChecklist: EvalBuiltinPresetDefinition = {
         id: 'board-edge-automation',
         title: 'Board edge and automation tools',
         prompt:
-          'Using the issue-ops skill guidance, name the tool used to wire column automation rules and the event name a settle rule listens to.',
+          'Using the issue-ops skill guidance, name the tool and action used to wire column automation rules and the event name a settle rule listens to.',
         workspace: { kind: 'none' },
         criteria: [
-          { id: 'names_rule_tool', kind: 'text_contains', value: 'board_rule_save' },
+          { id: 'names_rule_action', kind: 'text_contains', value: 'rule_save' },
           { id: 'names_settle_event', kind: 'text_contains', value: 'run_settled' },
           { id: 'step_budget', kind: 'limits', maxSteps: 12 },
         ],
