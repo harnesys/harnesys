@@ -224,19 +224,6 @@ export async function applyPermissionGate(input: {
   if (isGranted(ctx.state, ctx.nodeId, call.id, grantHash, requireExactGrant)) {
     return {};
   }
-  if (!requireExactGrant && runGrantKey !== undefined && loadRunOpGrant(ctx.state, runGrantKey)) {
-    return {};
-  }
-  if (!requireExactGrant && operation !== undefined && ctx.permissionGrants !== undefined) {
-    const durable = await ctx.permissionGrants.granted(ctx.agentId ?? '', operation);
-    if (durable) {
-      if (permissionResumeMatches(ctx, idx)) {
-        ctx.resumePayload = undefined;
-      }
-      recordGranted(ctx.state, ctx.nodeId, call.id, grantHash);
-      return {};
-    }
-  }
   const approved = resumeApproved(ctx);
   const resumeMatches = permissionResumeMatches(ctx, idx);
   if (resumeMatches && ctx.resumeRejected === true) {
@@ -257,6 +244,16 @@ export async function applyPermissionGate(input: {
       recordRunOpGrant(ctx.state, runGrantKey);
     }
     return { approvalNote: approvalNoteText(operation, input.subject, scope) };
+  }
+  if (!requireExactGrant && runGrantKey !== undefined && loadRunOpGrant(ctx.state, runGrantKey)) {
+    return {};
+  }
+  if (!requireExactGrant && operation !== undefined && ctx.permissionGrants !== undefined) {
+    const durable = await ctx.permissionGrants.granted(ctx.agentId ?? '', operation);
+    if (durable) {
+      recordGranted(ctx.state, ctx.nodeId, call.id, grantHash);
+      return {};
+    }
   }
   if (!ctx.headless) {
     const request = await emitHook(ctx.hooks, 'PermissionRequest', {

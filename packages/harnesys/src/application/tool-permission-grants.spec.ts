@@ -64,6 +64,23 @@ describe('applyPermissionGate durable grants', () => {
     ).toThrow(AskUserInterrupt);
   });
 
+  test('an explicit always approval reports the note even when the rule is already persisted', async () => {
+    const outcome = await applyPermissionGate({
+      call,
+      ctx: {
+        ...ctxOf(new FixedGrants(true)),
+        nodeExecutionId: 'run-1:act:0',
+        resumePayload: { approved: true, scope: 'always' },
+        resumeInterruptId: 'perm/run-1:act:0/0',
+      },
+      idx: 0,
+      operation: 'tool:issue_board:delete',
+    });
+    expect(outcome).toEqual({
+      approvalNote: 'approved by user: tool:issue_board:delete · scope: always',
+    });
+  });
+
   test('a run-scoped file approval covers that path for the rest of the run', async () => {
     const state: Record<string, unknown> = {};
     const subject = { file: { path: '/w/.env', action: 'read' as const } };

@@ -2,10 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import type { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import {
   MemoryAgents,
   MemoryBoards,
+  MemoryDependencies,
   MemoryIssues,
   MemorySources,
   StubProfiles,
@@ -27,6 +29,20 @@ import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 
 const ORG = 'org-1';
 const NOW = '2026-01-01T00:00:00.000Z';
+
+class BlockingDependencies extends MemoryDependencies {
+  override async listAll(): Promise<[]> {
+    return [
+      {
+        orgId: ORG,
+        issueId: 'issue-1',
+        dependsOnIssueId: 'issue-2',
+        type: 'blocks' as const,
+        createdAt: NOW,
+      },
+    ] as never;
+  }
+}
 
 function board(maxRunsPerStatus?: number): IssueBoardRecord {
   return {
@@ -80,6 +96,7 @@ function service(parts: {
   executions: MemoryIssueExecutions;
   journal?: MemoryIssueExecutionJournal;
   maxRunsPerStatus?: number;
+  dependencies?: IssueDependencyRepositoryPort;
 }): IssueAssignmentDispatchService {
   return new IssueAssignmentDispatchService(
     parts.issues,
@@ -97,10 +114,54 @@ function service(parts: {
     stubCreateIssueWorktree(),
     new SilentLogger(),
     parts.journal,
+    undefined,
+    undefined,
+    parts.dependencies,
   );
 }
 
 describe('IssueAssignmentDispatchService', () => {
+  test('open blockers suppress dispatch even for an explicit assignee', async () => {
+    const issues = new MemoryIssues();
+    const fire = new StubIssueFire();
+    const executions = new MemoryIssueExecutions();
+    const assigned = issueRecord({
+      id: 'issue-1',
+      statusKey: 'todo',
+      sourceId: null,
+      branch: null,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+      assignee: {
+        id: 'actor-agent-1',
+        kind: 'agent',
+        displayName: 'Coder',
+        handle: null,
+        avatar: null,
+        color: null,
+        status: 'active',
+      },
+    });
+    issues.rows.set('issue-1', assigned);
+    issues.rows.set(
+      'issue-2',
+      issueRecord({ id: 'issue-2', statusKey: 'todo', sourceId: null, branch: null }),
+    );
+    const result = await service({
+      issues,
+      fire,
+      executions,
+      dependencies: new BlockingDependencies(),
+    }).dispatchIfStarted({
+      orgId: ORG,
+      issue: assigned,
+      explicit: true,
+      reason: 'override',
+    });
+    expect(fire.requests).toHaveLength(0);
+    expect(result.id).toBe('issue-1');
+  });
+
   test('an agent assignment in a started column starts one run', async () => {
     const issues = new MemoryIssues();
     const fire = new StubIssueFire();

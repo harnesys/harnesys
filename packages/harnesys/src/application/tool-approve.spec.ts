@@ -207,6 +207,26 @@ describe('per-action permission policies', () => {
     expect(executedActions).toEqual(['read']);
   });
 
+  test('approved resume with a stored durable grant reports approved by user', async () => {
+    executedActions = [];
+    const done = await runSingleToolCall(
+      { id: 'call-durable', name: 'probe', args: { action: 'write' } },
+      actionCtx(
+        { 'tool:probe': 'allow', 'tool:probe:write': 'ask' },
+        {
+          permissionGrants: { granted: async () => true } as never,
+          resumePayload: { approved: true, scope: 'always' },
+          resumeInterruptId: 'perm/exec-1/0',
+        },
+      ),
+      0,
+    );
+    expect(done.result.result).toBe('ok');
+    expect(done.result.approval).toContain('approved by user: tool:probe:write');
+    expect(done.message.content).toContain('approved by user: tool:probe:write');
+    expect(executedActions).toEqual(['write']);
+  });
+
   test('explicit allow skips the tool ask for that action only', async () => {
     executedActions = [];
     const read = await runSingleToolCall(

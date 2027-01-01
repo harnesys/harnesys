@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@harnesys/brix';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
+import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueFireReason, IssueRecord } from '../../domain/issue/issue.ts';
+import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
@@ -20,6 +23,7 @@ import { BoardScriptRunService } from './board-script-run.service.ts';
 import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
+import { hasOpenBlockersAsync, issueClosedChecker } from './issue-rule-support.ts';
 
 @Injectable()
 export class IssueAssignmentDispatchService {
@@ -43,6 +47,7 @@ export class IssueAssignmentDispatchService {
     private readonly journal?: IssueExecutionJournalPort,
     private readonly scripts?: BoardScriptRunService,
     private readonly workflows?: BoardWorkflowRunService,
+    private readonly dependencies?: IssueDependencyRepositoryPort,
   ) {
     this.log = logger.child('issue-assignment-dispatch');
   }
@@ -56,23 +61,11 @@ export class IssueAssignmentDispatchService {
     reason?: IssueFireReason;
   }): Promise<IssueRecord> {
     const { orgId, issue } = input;
-    if (issue.archivedAt !== null || issue.assigneeAgentId === null) {
+    const target = await this.dispatchableTarget(orgId, issue);
+    if (target === null) {
       return issue;
     }
-    const board = await this.boards.findById(orgId, issue.boardId);
-    if (board === undefined || board.status === 'archived') {
-      return issue;
-    }
-    if (board.statuses.find((status) => status.key === issue.statusKey)?.category !== 'started') {
-      return issue;
-    }
-    if ((await this.executions.findActiveByIssue(orgId, issue.id)) !== null) {
-      return issue;
-    }
-    const agent = await this.agents.findById(orgId, issue.assigneeAgentId);
-    if (agent === undefined) {
-      return issue;
-    }
+    const { board, agent } = target;
     const effective = resolveEffectiveProfile({
       issueRuleProfileId: null,
       agentProfileId: agent.executionProfileId,
@@ -119,5 +112,41 @@ export class IssueAssignmentDispatchService {
       result,
     );
     return (await this.issues.findById(orgId, issue.id)) ?? issue;
+  }
+
+  private async dispatchableTarget(
+    orgId: string,
+    issue: IssueRecord,
+  ): Promise<{ board: IssueBoardRecord; agent: AgentRecord } | null> {
+    if (issue.archivedAt !== null || issue.assigneeAgentId === null) {
+      return null;
+    }
+    const board = await this.boards.findById(orgId, issue.boardId);
+    if (board === undefined || board.status === 'archived') {
+      return null;
+    }
+    if (board.statuses.find((status) => status.key === issue.statusKey)?.category !== 'started') {
+      return null;
+    }
+    if ((await this.executions.findActiveByIssue(orgId, issue.id)) !== null) {
+      return null;
+    }
+    if (await this.hasOpenBlockers(orgId, issue)) {
+      return null;
+    }
+    const agent = await this.agents.findById(orgId, issue.assigneeAgentId);
+    return agent === undefined ? null : { board, agent };
+  }
+
+  private async hasOpenBlockers(orgId: string, issue: IssueRecord): Promise<boolean> {
+    if (this.dependencies === undefined) {
+      return false;
+    }
+    const isClosed = issueClosedChecker({
+      orgId,
+      issues: this.issues,
+      boards: this.boards,
+    });
+    return await hasOpenBlockersAsync(await this.dependencies.listAll(orgId), issue.id, isClosed);
   }
 }
