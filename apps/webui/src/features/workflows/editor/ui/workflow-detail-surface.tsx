@@ -312,10 +312,12 @@ export function WorkflowDetailSurface({
         publishPending={publishPending}
         archivePending={archiveMutation.isPending}
         restorePending={restoreMutation.isPending}
+        settingsActive={tab === 'settings'}
         onOpenValidation={openValidationOverview}
         onPublish={publish}
         onSave={() => saveMutation.mutate()}
         onRun={runWorkflow}
+        onOpenSettings={() => changeTab('settings')}
         onArchive={() => void archiveCurrent()}
         onRestore={() => restoreMutation.mutate()}
       />

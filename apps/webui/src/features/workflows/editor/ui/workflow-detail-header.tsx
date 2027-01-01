@@ -7,6 +7,7 @@ import {
   PlayIcon,
   SaveIcon,
   SendIcon,
+  Settings2Icon,
   TriangleAlertIcon,
   WorkflowIcon,
 } from 'lucide-react';
@@ -27,10 +28,12 @@ export interface WorkflowDetailHeaderProps {
   publishPending: boolean;
   archivePending: boolean;
   restorePending: boolean;
+  settingsActive?: boolean;
   onOpenValidation: () => void;
   onPublish: () => void;
   onSave: () => void;
   onRun: () => void;
+  onOpenSettings: () => void;
   onArchive: () => void;
   onRestore: () => void;
 }
@@ -128,10 +131,12 @@ export function WorkflowDetailHeader({
   publishPending,
   archivePending,
   restorePending,
+  settingsActive = false,
   onOpenValidation,
   onPublish,
   onSave,
   onRun,
+  onOpenSettings,
   onArchive,
   onRestore,
 }: WorkflowDetailHeaderProps) {
@@ -165,6 +170,15 @@ export function WorkflowDetailHeader({
     section: archived ? 'secondary' : 'primary',
     disabled: archived,
     onClick: onRun,
+  };
+  const settingsMenuItem: PageHeaderAction = {
+    id: 'settings',
+    label: 'Settings',
+    icon: <Settings2Icon aria-hidden="true" />,
+    testId: 'workflow-settings-menu',
+    section: 'secondary',
+    selected: settingsActive,
+    onClick: onOpenSettings,
   };
   return (
     <PageHeader
@@ -249,11 +263,13 @@ export function WorkflowDetailHeader({
                 onClick: onRestore,
               },
               { ...saveMenuItem, section: 'secondary' },
+              settingsMenuItem,
               runMenuItem,
             ]
           : [
               saveMenuItem,
               runMenuItem,
+              settingsMenuItem,
               {
                 id: 'archive',
                 label: 'Archive',
