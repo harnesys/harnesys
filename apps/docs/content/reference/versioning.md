@@ -8,7 +8,7 @@ description: "How Harnesys versions releases and packages, what API and add-on c
 
 ## Release versioning
 
-The application release version is synchronized across `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml` (package `desktop`), `apps/server/package.json`, `apps/webui/package.json`, and `apps/cli/package.json` — currently `0.43.3`. Additional workspace packages version independently:
+The application release version is synchronized across `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml` (package `desktop`), `apps/server/package.json`, `apps/webui/package.json`, and `apps/cli/package.json` — currently `0.44.0`. Additional workspace packages version independently:
 
 | Package | Version | Published by |
 | --- | --- | --- |
