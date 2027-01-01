@@ -48,6 +48,30 @@ export function resolveHookCtx(
 export function hookBlockedReason(outcome: HookOutcome | undefined): string | undefined {
   return outcome?.blocked?.reason;
 }
+
+export function hookBlockEffect(
+  outcome: HookOutcome | undefined,
+): Extract<HookEffect, { kind: 'block' }> | undefined {
+  for (const eff of outcome?.effects ?? []) {
+    if (eff.kind === 'block') {
+      return eff;
+    }
+  }
+  return undefined;
+}
+
+export function stopHookBlockMessage(
+  reason: string,
+  attempt: number,
+  maxStopAttempts: number,
+): string {
+  const remaining = Math.max(0, maxStopAttempts - attempt);
+  return (
+    `[stop-hook]\n${reason}\n\n` +
+    'The stop hook blocked completion; the run is not finished. Continue working and address the reason above before finishing. ' +
+    `Attempt ${attempt} of ${maxStopAttempts} (${remaining} remaining).`
+  );
+}
 export function hookContextText(outcome: HookOutcome | undefined): string | undefined {
   for (const eff of outcome?.effects ?? []) {
     if (eff.kind === 'context') {

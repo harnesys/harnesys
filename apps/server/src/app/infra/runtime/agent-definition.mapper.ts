@@ -1,9 +1,11 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: agent config to AgentDefinition mapping stays in one place
 import {
+  AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY,
   type AgentEngineRef,
   AgentEngineSchema,
   type AgentHook,
   AgentHookSchema,
+  AgentMaxStopAttemptsSchema,
   CompactionConfigSchema,
   HookEventNameSchema,
   parseMemoryPolicy,
@@ -82,6 +84,7 @@ export function toAgentDefinition(
   const permissions = permissionsFromConfig(agent.config);
   const observability = observabilityFromConfig(agent.config);
   const memoryPolicy = parseMemoryPolicy(agent.config.memoryPolicyJson);
+  const maxStopAttempts = maxStopAttemptsFromConfig(agent.config, onWarning);
   const generation = generationFromConfig(agent.config);
   const packConfig = agentPackDeclarations(agent.config, onWarning);
   const tools = toolsFromConfig(agent.config, onWarning);
@@ -109,6 +112,7 @@ export function toAgentDefinition(
     budget,
     compaction: compactionFromConfig(agent.config, onWarning),
     ...(memoryPolicy ? { memoryPolicy } : {}),
+    ...(maxStopAttempts !== undefined ? { maxStopAttempts } : {}),
     ...hooksOfAgent(agent, onWarning),
     ...(toolOutput ? { toolOutput } : {}),
     ...(permissions ? { permissions } : {}),
@@ -236,6 +240,22 @@ function budgetFromConfig(config: Record<string, unknown>): AgentBudget | undefi
     return raw as AgentBudget;
   }
   return FALLBACK_BUDGET;
+}
+
+function maxStopAttemptsFromConfig(
+  config: Record<string, unknown>,
+  onWarning?: (reason: string) => void,
+): number | undefined {
+  const raw = config[AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY];
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  const parsed = AgentMaxStopAttemptsSchema.safeParse(raw);
+  if (!parsed.success) {
+    onWarning?.('maxStopAttempts config ignored: maxStopAttempts must be a non-negative integer');
+    return undefined;
+  }
+  return parsed.data;
 }
 
 function generationFromConfig(

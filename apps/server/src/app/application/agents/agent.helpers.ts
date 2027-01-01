@@ -5,8 +5,10 @@ import {
   AGENT_AVATAR_EMOJIS,
   AGENT_AVATAR_MODE_CONFIG_KEY,
   AGENT_AVATAR_MODES,
+  AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY,
   AgentAvatarEmojiSchema,
   AgentAvatarModeSchema,
+  AgentMaxStopAttemptsSchema,
   DEFAULT_MODE_ID,
   normalizeAgentAvatarEmoji,
 } from '@harnesys/contracts';
@@ -53,6 +55,16 @@ export function assertAllowedAgentConfig(config: Record<string, unknown>): void 
   ) {
     throw new AgentValidationException(
       `config.${AGENT_AVATAR_EMOJI_CONFIG_KEY} must be one of: ${AGENT_AVATAR_EMOJIS.join(', ')}`,
+    );
+  }
+  const maxStopAttempts = config[AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY];
+  if (
+    maxStopAttempts !== undefined &&
+    maxStopAttempts !== null &&
+    !AgentMaxStopAttemptsSchema.safeParse(maxStopAttempts).success
+  ) {
+    throw new AgentValidationException(
+      `config.${AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY} must be a non-negative integer`,
     );
   }
 }

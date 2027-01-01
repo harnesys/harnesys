@@ -30,4 +30,9 @@ describe('hook event catalog', () => {
   test('catalog lookup returns the entry of an event', () => {
     expect(hookCatalogEntry('PreToolUse').matcherSubject).toBe('tool name');
   });
+
+  test('Stop and SubagentStop can block and stop', () => {
+    expect(hookCatalogEntry('Stop')).toMatchObject({ canBlock: true, canStop: true });
+    expect(hookCatalogEntry('SubagentStop')).toMatchObject({ canBlock: true, canStop: true });
+  });
 });

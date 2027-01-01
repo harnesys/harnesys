@@ -10,6 +10,7 @@ export interface AgentsUpdateInput {
   status?: unknown;
   executionProfileId?: unknown;
   hooks?: unknown;
+  maxStopAttempts?: unknown;
   config?: unknown;
   permissions?: unknown;
 }
@@ -21,6 +22,7 @@ const SUPPORTED_INPUT_KEYS = new Set([
   'agentId',
   ...PATCH_STRING_FIELDS,
   'model',
+  'maxStopAttempts',
   ...PATCH_NULLABLE_STRING_FIELDS,
   ...PATCH_PASSTHROUGH_FIELDS,
   'permissions',
@@ -211,6 +213,16 @@ export function collectPatch(
   const permissions = collectPermissions(input, patch);
   if (permissions !== null) {
     return permissions;
+  }
+  if (input.maxStopAttempts !== undefined) {
+    if (
+      typeof input.maxStopAttempts !== 'number' ||
+      !Number.isInteger(input.maxStopAttempts) ||
+      input.maxStopAttempts < 0
+    ) {
+      return { error: 'maxStopAttempts must be a non-negative integer' };
+    }
+    patch.maxStopAttempts = input.maxStopAttempts;
   }
   const fields: Partial<AgentCatalogPatch> = {};
   const passthrough = collectPassthrough(input, fields) ?? collectNullableStrings(input, fields);

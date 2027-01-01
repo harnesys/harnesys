@@ -1,3 +1,7 @@
+import {
+  AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY,
+  AgentMaxStopAttemptsSchema,
+} from '@harnesys/contracts';
 import { DEFAULT_MODE_ID, modeFromPreset } from '@harnesys/studio-shared';
 import {
   type AgentCatalogCreateInput,
@@ -181,6 +185,12 @@ async function buildCatalogConfig(
   }
   if (input.permissions !== undefined) {
     config.permissionsJson = validatePermissions(input.permissions as PermissionMap);
+  }
+  if (input.maxStopAttempts !== undefined) {
+    if (!AgentMaxStopAttemptsSchema.safeParse(input.maxStopAttempts).success) {
+      throw new Error('maxStopAttempts must be a non-negative integer');
+    }
+    config[AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY] = input.maxStopAttempts;
   }
   assertValidGraphConfig(config);
   if (input.color !== undefined) {

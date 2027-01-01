@@ -12,7 +12,7 @@ import { agentsListTool } from './agents-list-tool.ts';
 import { AGENT_MODEL_INPUT } from './agents-model-input.ts';
 import { BUDGET_TUNING_TEXT, budgetJsonSchema } from './budget-json-schema.ts';
 import { delegateAgentsTool } from './delegate-agents-tool.ts';
-import { HOOKS_CREATE_INPUT } from './hooks-json-schema.ts';
+import { HOOKS_CREATE_INPUT, MAX_STOP_ATTEMPTS_INPUT } from './hooks-json-schema.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
 import { createToolsCatalogTool } from './tools-catalog-tool.ts';
@@ -155,6 +155,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             description: 'MCP server names to attach (action "agent" only)',
           },
           hooks: HOOKS_CREATE_INPUT,
+          maxStopAttempts: MAX_STOP_ATTEMPTS_INPUT,
           budget: budgetJsonSchema({
             policyEnum: ['ask', 'error'],
             description: `Run budget. policy is ask|error for action "agent"; action "subagent" accepts only "error" (ask is unavailable in spawn); unknown fields are rejected. ${BUDGET_TUNING_TEXT}`,

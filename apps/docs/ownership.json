@@ -23,7 +23,7 @@
         "deploy/**",
         "apps/desktop/src-tauri/src/**"
       ],
-      "fingerprint": "bdf2157f21e656596f28ed6d06d75290df397e7362b184b5778559a90505e2b6"
+      "fingerprint": "393893e2612b4933d42b776f79485bd597a187a77cfee9e45a21db78c1cd43c6"
     },
     {
       "id": "start-onboarding",
@@ -41,7 +41,7 @@
         "packages/contracts/src/agent-preset-config.ts",
         "packages/contracts/src/agent-bundle.ts"
       ],
-      "fingerprint": "9ac8e0c630b1d7b8fcd4621bceb7d4ae5bb49e7b6f7ee50d4108d459eed8771b"
+      "fingerprint": "cae8fcfc2d54442a2ca3ce823dfcdac7a95922617e44af2fed190bc692aa0d00"
     },
     {
       "id": "start-ai-agents",
@@ -122,7 +122,7 @@
         "apps/webui/src/features/compact-thread/**",
         "apps/webui/src/features/manage-thread-members/**"
       ],
-      "fingerprint": "dc5baf7f81ebb5307eae8d449ba3cd53753c0ce294502bcfcdb64940203887ee"
+      "fingerprint": "7766b0a851bc828164c1d909b494cf03e37fcd158eff5376d4ff33945ac3d892"
     },
     {
       "id": "workspace-core",
@@ -260,7 +260,7 @@
         "packages/harnesys/src/application/**",
         "packages/harnesys/src/domain/**"
       ],
-      "fingerprint": "c87d26df3ecf4261cc55a6f92eabcbb6720134363dcd0fff7c9127ff55c78a5d"
+      "fingerprint": "a7a37151efc2a03b3a86f365c02f8f7c654bd7fe2cd09e6ab18a7f49119ae2bb"
     },
     {
       "id": "agents-graph",
@@ -274,7 +274,7 @@
         "packages/harnesys/src/application/expr-eval.ts",
         "packages/contracts/src/agent-bundle.ts"
       ],
-      "fingerprint": "60043b00f31ea3f2fb6ac3a507e7ef28eab18038fed150f295dfae49c8531e69"
+      "fingerprint": "7a39fee57896285fa9c73bcfa9ab2ca1c575fea74f43a7d99d5e1cc03792c4ee"
     },
     {
       "id": "skills",
@@ -291,7 +291,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "ca61860369f079d2b5df638e1cc3d193ae56ba4c9a080503eaf934d2f18aa49a"
+      "fingerprint": "a4442e8baca4475a865e284832cbbb7429ba4e562c76d2b47e4956a458c09ef6"
     },
     {
       "id": "tools",
@@ -315,7 +315,7 @@
         "apps/server/src/app/application/capabilities/**",
         "apps/webui/src/features/manage-agent/model/operation-labels.ts"
       ],
-      "fingerprint": "241a4679e237f886678b21a99f40a3527e0a7e2547d2a9be42d6a186d0085539"
+      "fingerprint": "37a93b9569fa386d7a7aa475ff9b3422021e68b2bd66bc40afb1e59db86ddbfa"
     },
     {
       "id": "knowledge",
@@ -560,7 +560,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "90cf87607323fcc08e3d2926100370e05e80a45bdaa93c14c7513065e1521a6c"
+      "fingerprint": "edfd0b695129dbb9905789ed496a704108dafe47a03b97a719e7bbe5f15fc440"
     },
     {
       "id": "reference",
@@ -586,7 +586,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "4da079873e376a973cd75885bb30c79bf85cab20d10bb8c11df0cdef1d7a7207"
+      "fingerprint": "87f30d3489902ab728b19710b760ae3ebea3eaf22ba72d9070387de37d66730a"
     },
     {
       "id": "troubleshooting",
@@ -605,7 +605,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "9daa8d1ca3fa73c5a80344573e0a6e3cc9b9b7f5c4572f2536a864c58c9958dc"
+      "fingerprint": "d0a726d769408c45896b729f7f063143bc25310aa3b9097896f0ef7eee59858b"
     },
     {
       "id": "meta-maintenance",

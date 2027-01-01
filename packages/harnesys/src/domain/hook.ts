@@ -98,6 +98,7 @@ export interface HookPayload {
   };
   reason?: string;
   message?: string;
+  stop_attempt?: number;
 }
 export type HookEffect = AgentHookEffect;
 export type HookCommandShell = 'bash' | 'powershell';

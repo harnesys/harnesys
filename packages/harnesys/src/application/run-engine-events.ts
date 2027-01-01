@@ -633,6 +633,19 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       ...(typeof m?.error === 'string' ? { error: m.error } : {}),
     };
   }
+  if (t === EVENT_TYPES.HOOK_STOP_EXHAUSTED) {
+    const m = ev.metadata as Record<string, unknown> | undefined;
+    const reason = typeof m?.reason === 'string' ? m.reason : 'stop hook blocked completion';
+    const attempts = typeof m?.attempts === 'number' ? m.attempts : undefined;
+    const max = typeof m?.maxStopAttempts === 'number' ? m.maxStopAttempts : undefined;
+    const limit =
+      attempts !== undefined && max !== undefined ? ` after ${attempts} of ${max} retries` : '';
+    return {
+      type: 'run.notice',
+      code: 'hook.stop_exhausted',
+      message: `Stop hook limit exhausted${limit}: ${reason}`,
+    };
+  }
   if (t === 'agent.spawned' || t === 'agent.completed' || t === 'agent.failed') {
     const m = ev.metadata as Record<string, unknown> | undefined;
     const agentId = typeof m?.agentId === 'string' ? m.agentId : ev.agentId;

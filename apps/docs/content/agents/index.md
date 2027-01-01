@@ -12,7 +12,7 @@ An agent is an organization-scoped actor with an identity, instructions, a graph
 - execution: `executionProfileId`, `defaultWorkspaceRef`, and `config.maxConcurrentRuns`;
 - access: `sharedSourceIds` with per-source `sourceLevels` (`read` or `edit`), and `secretNames`;
 - capabilities: `skills`, `tools` (explicit allowlist), `exposure` and `exposureDefault`, `mcpServers`, `enabledPlugins`, and pack grants and settings in `config`;
-- behavior: `config.graphJson`, `config.budgetJson`, `config.generation`, `config.toolOutput`, `config.compactionJson`, `config.memoryPolicyJson`, `config.modesJson`, `config.permissionsJson`, and `config.observabilityJson`;
+- behavior: `config.graphJson`, `config.budgetJson`, `config.generation`, `config.toolOutput`, `config.compactionJson`, `config.memoryPolicyJson`, `config.modesJson`, `config.permissionsJson`, `config.observabilityJson`, and `config.maxStopAttempts` (Stop/SubagentStop block retry limit, default 3);
 - defaults: `defaultModeId`, `selfAdministrationEnabled`, `budgetUsdDaily`, and `hooks`.
 
 Every agent also has an actor record in the shared organization directory (`kind: "agent"`). That actor can be a unit member or lead, an issue assignee, a thread member, and the target of an escalation. Agents are created in an organization; there is no fixed roster of pre-created agents.

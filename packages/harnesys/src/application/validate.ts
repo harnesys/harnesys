@@ -480,6 +480,17 @@ export function validateStructural(def: AgentDefinition): Diagnostic[] {
   ) {
     add('cycle_budget', 'error', 'graph has cycle but no budget.maxSteps/deadlineMs', 'budget');
   }
+  if (
+    def.maxStopAttempts !== undefined &&
+    (!Number.isInteger(def.maxStopAttempts) || def.maxStopAttempts < 0)
+  ) {
+    add(
+      'max_stop_attempts',
+      'error',
+      'maxStopAttempts must be a non-negative integer',
+      'maxStopAttempts',
+    );
+  }
   if (def.budget !== undefined) {
     const b = def.budget;
     if (b.policy !== undefined && b.policy !== 'ask' && b.policy !== 'error') {

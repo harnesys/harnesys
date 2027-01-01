@@ -2,7 +2,7 @@ import { resolveAgentTarget } from '../../application/agent-target-resolve.ts';
 import type { AgentCatalogSummary } from '../../ports/agents-catalog.ts';
 import { type AgentsUpdateInput, collectPatch } from './agent-update-collect.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
-import { HOOKS_INPUT } from './hooks-json-schema.ts';
+import { HOOKS_INPUT, MAX_STOP_ATTEMPTS_INPUT } from './hooks-json-schema.ts';
 import { scopeFor } from './scope-for.ts';
 
 export const AGENT_ID_INPUT = {
@@ -47,6 +47,7 @@ export const UPDATE_INPUT_PROPERTIES = {
   },
   executionProfileId: { type: 'string', nullable: true },
   hooks: HOOKS_INPUT,
+  maxStopAttempts: MAX_STOP_ATTEMPTS_INPUT,
   config: { type: 'object' },
   permissions: {
     type: 'object',

@@ -19,9 +19,9 @@ Hooks are stored on the agent record in `hooks` (an array of at most 50 entries)
 | `PostToolBatch` | Tool | After a batch of tool calls finished | tool name | — |
 | `PermissionRequest` | Tool | When a tool asks for permission | tool name | block |
 | `PermissionDenied` | Tool | When a tool call was denied by permissions | tool name | — |
-| `Stop` | Session | When the agent tries to finish | none (matcher rejected) | stop |
+| `Stop` | Session | When the agent tries to finish | none (matcher rejected) | block, stop |
 | `SubagentStart` | Agent | When this agent spawns a subagent | subagent type | context |
-| `SubagentStop` | Agent | When a spawned subagent finished | subagent type | stop |
+| `SubagentStop` | Agent | When a spawned subagent finished | subagent type | block, stop |
 | `PreCompact` | Compaction | Before history is compacted | compaction trigger (`manual`, `auto`) | — |
 | `PostCompact` | Compaction | After history was compacted | compaction trigger (`manual`, `auto`) | — |
 | `Notification` | Session | When the agent emits a notification | notification type | — |
@@ -97,6 +97,17 @@ Command exit handling: exit code `2` produces a `block` effect using `decision: 
 
 Effects are folded into one outcome per event: first block, joined contexts, first input/output update, ask (on `PreToolUse`), stop (on `Stop`/`SubagentStop`), and remind. Hooks do not alter transcript history except through their documented effects.
 
+## Stop and SubagentStop blocks
+
+On `Stop` and `SubagentStop` a `stop` effect terminates the run (or child) immediately and wins over `block` in the same outcome.
+
+A `block { reason }` effect rejects completion instead of ending the run:
+
+- While the retry counter is below the agent's `maxStopAttempts` (integer `>= 0`, default `3`; `0` disables retries), the counter increments and control returns to the last model node with a `user` message prefixed `[stop-hook]` that carries the reason and the remaining attempts. The message is stored in the run history and seen by the next model step. On `SubagentStop` the same message is added to the child history and the child resumes from its last model node; the counter is kept per spawn.
+- When the limit is exhausted, the run finishes normally and the journal records a `hook.stop_exhausted` event (`run.notice` with code `hook.stop_exhausted`) carrying the last reason and attempt counts.
+- The `Stop`/`SubagentStop` payload includes `stop_attempt` (the current attempt number, starting at `0`) so a hook can change behavior per attempt.
+- Negative or non-integer `maxStopAttempts` values are rejected by config validation (`maxStopAttempts must be a non-negative integer`).
+
 ## Failures and timeouts
 
 - **Timeouts.** Default per-event handler timeout when no `timeoutS` is set: `prompt` 30 s, `agent` 120 s, `UserPromptSubmit` 30 s for process/http/MCP, and 600 s for other events. Use hook-level `timeoutS` (1–600) or handler `timeoutS`. A timeout produces a `hook_timeout` diagnostic and status `timeout`; it does not throw into the run.
@@ -104,7 +115,7 @@ Effects are folded into one outcome per event: first block, joined contexts, fir
 - **Statuses.** Recorded run statuses are `ok`, `blocked`, `failed`, `timeout`, `skipped`, `denied`. `denied` is used by the dry-run tester when the handler's required tool policy is not `Allow` (`hook_denied`).
 - **Dry-run test.** Expanding a hook shows **Test run** with **Run hook**. The test validates the hook against the current agent's `mcpServers` and organization agent ids, builds a synthetic payload from the hook's event and matcher (no real run/thread ids), uses the agent's source root (or org workspace path) as cwd, and caps the run at 10 seconds. It returns status, duration, up to 4000 characters of output, effects, and diagnostics. Prompt and agent handlers use the agent's model unless a model is specified and record their model calls in usage.
 - **Run log.** The Hooks pane shows **Last runs** (latest 10) with status chip, event, handler type, duration, and summary. The API accepts a limit of 1–100 (`limit default` from the store). Runs carry agent, hook, event, handler type, effects, optional run/thread ids, and timestamp.
-- **Agent tools.** `agents_manage` action `update` and `agents_create` accept `hooks`; every update replaces the whole stored hooks array (max 50), and invalid hooks are rejected with field paths. Imported presets remap `agent` handler references to new agent ids or drop the hook with a warning.
+- **Agent tools.** `agents_manage` action `update` and `agents_create` accept `hooks` and `maxStopAttempts`; every update replaces the whole stored hooks array (max 50), and invalid hooks are rejected with field paths. Imported presets remap `agent` handler references to new agent ids or drop the hook with a warning.
 
 ## Examples
 

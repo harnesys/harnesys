@@ -1,9 +1,16 @@
 import { HOOK_EVENT_NAMES } from '@harnesys/contracts';
 
+export const MAX_STOP_ATTEMPTS_INPUT = {
+  type: 'integer',
+  minimum: 0,
+  description:
+    'Maximum Stop/SubagentStop hook block retries per run (per spawn for SubagentStop); 0 finishes immediately with hook.stop_exhausted, omitted defaults to 3.',
+};
+
 export const HOOKS_INPUT = {
   type: 'array',
   description:
-    'Full replacement of the stored lifecycle hooks (max 50). A handler can block, rewrite input/output, inject context or stop the run; handlers are permission-gated (command=tool:shell, http=tool:fetch, mcp_tool=tool:mcp, agent=tool:agents_spawn, prompt=none) and an ask/deny gate drops the hook silently. Handler types: command {command, args?, shell?, timeoutS?, async?, env?}, http {url, headers?, timeoutS?}, mcp_tool {server, tool, input?, timeoutS?}, prompt {prompt, model?, timeoutS?}, agent {agentId?, prompt, model?, timeoutS?}. Full field table and matcher rules: agent-creator skill §11. Invalid hooks are rejected server-side with the exact field.',
+    'Full replacement of the stored lifecycle hooks (max 50). A handler can block, rewrite input/output, inject context or stop the run; on Stop/SubagentStop a block returns control to the model with the reason (up to maxStopAttempts times, payload includes stop_attempt) while stop terminates immediately and wins over block. Handlers are permission-gated (command=tool:shell, http=tool:fetch, mcp_tool=tool:mcp, agent=tool:agents_spawn, prompt=none) and an ask/deny gate drops the hook silently. Handler types: command {command, args?, shell?, timeoutS?, async?, env?}, http {url, headers?, timeoutS?}, mcp_tool {server, tool, input?, timeoutS?}, prompt {prompt, model?, timeoutS?}, agent {agentId?, prompt, model?, timeoutS?}. Full field table and matcher rules: agent-creator skill §11. Invalid hooks are rejected server-side with the exact field.',
   maxItems: 50,
   items: {
     type: 'object',

@@ -24,7 +24,7 @@ Terminal node with no outgoing edges; at least one `core:end` is required. It ha
 | --- | --- | --- |
 | Output | `output` | Expression evaluated on arrival. Empty uses the last entry of the message history. |
 
-Before completing, End repairs dangling tool calls in the message history (each gets a `tool.skipped` event and "run ended before tool execution; no result recorded"), drops queued control state (`$state.spawns`, `$state.mapItems`) with a `control.dropped` note, emits the `Stop` hook (a blocking hook can stop the run with `stoppedByHook`), and may nudge back to the last Generate node when the memory policy requires a write (`[memory]` user message). A failed `output` expression falls back to the raw expression string. If the result is an object with `content` or `text`, that text becomes the `run.completed` text; otherwise the string result does. The result is the run's output.
+Before completing, End repairs dangling tool calls in the message history (each gets a `tool.skipped` event and "run ended before tool execution; no result recorded"), drops queued control state (`$state.spawns`, `$state.mapItems`) with a `control.dropped` note, emits the `Stop` hook (a `stop` effect ends the run with `stoppedByHook`; a `block` effect returns to the last Generate node with a `[stop-hook]` user message until `maxStopAttempts` is exhausted, recording `hook.stop_exhausted`), and may nudge back to the last Generate node when the memory policy requires a write (`[memory]` user message). A failed `output` expression falls back to the raw expression string. If the result is an object with `content` or `text`, that text becomes the `run.completed` text; otherwise the string result does. The result is the run's output.
 
 ## Generate (`llm:generate`)
 

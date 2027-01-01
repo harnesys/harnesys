@@ -123,9 +123,21 @@ export function prepareCreateInput(
       next.permissions = parsedPermissions.map ?? {};
     }
   }
+  const maxStopAttemptsError =
+    raw.maxStopAttempts === undefined ||
+    (typeof raw.maxStopAttempts === 'number' &&
+      Number.isInteger(raw.maxStopAttempts) &&
+      raw.maxStopAttempts >= 0)
+      ? undefined
+      : 'maxStopAttempts must be a non-negative integer';
   return {
     input: next,
-    error: colorCheck.error ?? avatarModeCheck.error ?? avatarEmojiCheck.error ?? permissionsError,
+    error:
+      colorCheck.error ??
+      avatarModeCheck.error ??
+      avatarEmojiCheck.error ??
+      permissionsError ??
+      maxStopAttemptsError,
   };
 }
 

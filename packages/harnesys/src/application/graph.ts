@@ -7,15 +7,16 @@ import {
   PASSTHROUGH_MODEL_EVENTS,
   STATE_SPAWN_STARTED_KEY,
 } from '../constants.ts';
-import type {
-  AgentDefinition,
-  AgentGenerationSettings,
-  AgentModelRef,
-  BudgetExtension,
-  Node,
-  NodePlacement,
-  ToolCallBatch,
-  ToolCallFixed,
+import {
+  type AgentDefinition,
+  type AgentGenerationSettings,
+  type AgentModelRef,
+  type BudgetExtension,
+  DEFAULT_MAX_STOP_ATTEMPTS,
+  type Node,
+  type NodePlacement,
+  type ToolCallBatch,
+  type ToolCallFixed,
 } from '../domain/agent-definition.ts';
 import { ORG_DECISION_MODEL_REF } from '../domain/agent-graph-model.ts';
 import type { Attachment, AttachmentKind } from '../domain/attachment.ts';
@@ -136,10 +137,12 @@ import { screenMemoryFactNotes } from './guard-notes.ts';
 import {
   emitHook,
   type HookEmitCtx,
+  hookBlockEffect,
   hookContextText,
   hookRemindEffect,
   hookStopEffect,
   resolveHookCtx,
+  stopHookBlockMessage,
 } from './hooks/emit-hook.ts';
 import type { LiveCapabilitySource } from './live-capabilities.ts';
 import { isContextOverflowError, type LlmResult, runLlmGenerate } from './llm.ts';
@@ -918,7 +921,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let stops = isResumable ? (loaded?.cursor?.budget?.stops ?? 0) : 0;
   let memoryWrites = isResumable ? (loaded?.cursor?.budget?.memoryWrites ?? 0) : 0;
   let nudges = isResumable ? (loaded?.cursor?.budget?.nudges ?? 0) : 0;
-  let lastLlmNodeId: string | undefined;
+  let stopAttempts = isResumable ? (loaded?.cursor?.stopAttempts ?? 0) : 0;
+  let lastLlmNodeId: string | undefined = isResumable ? loaded?.cursor?.lastLlmNodeId : undefined;
   let extend: BudgetExtension | undefined = isResumable
     ? loaded?.cursor?.budget?.extend
     : undefined;
@@ -946,6 +950,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     nudges,
     extend,
     deadlineAt,
+    ...(lastLlmNodeId !== undefined ? { lastLlmNodeId } : {}),
+    stopAttempts,
   });
   const commit = async (
     status: string,
@@ -1597,7 +1603,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         clearQueuedSpawns(st);
         yield await commit('running', 'control.dropped', 'recorded', { note: droppedNote });
       }
-      const stopOutcome = await emitHook(hooks, 'Stop', {});
+      const stopOutcome = await emitHook(hooks, 'Stop', { stop_attempt: stopAttempts });
       const stopEffect = hookStopEffect(stopOutcome);
       if (stopEffect !== undefined) {
         const reason = stopEffect.reason ?? 'stopped by hook';
@@ -1607,6 +1613,32 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         });
         yield stopped;
         break;
+      }
+      const blockEffect = hookBlockEffect(stopOutcome);
+      if (blockEffect !== undefined) {
+        const maxStopAttempts = agent.maxStopAttempts ?? DEFAULT_MAX_STOP_ATTEMPTS;
+        const reason = blockEffect.reason || 'blocked by stop hook';
+        if (stopAttempts < maxStopAttempts && lastLlmNodeId !== undefined) {
+          stopAttempts += 1;
+          const message: Record<string, unknown> = {
+            role: 'user',
+            content: stopHookBlockMessage(reason, stopAttempts, maxStopAttempts),
+          };
+          stampMessageSource(message, null);
+          const msgs = st.messages;
+          if (Array.isArray(msgs)) {
+            msgs.push(message);
+          } else {
+            st.messages = [message];
+          }
+          cur = lastLlmNodeId;
+          continue;
+        }
+        yield await commit('running', EVENT_TYPES.HOOK_STOP_EXHAUSTED, 'recorded', {
+          reason,
+          attempts: stopAttempts,
+          maxStopAttempts,
+        });
       }
       const policy = agent.memoryPolicy;
       const gate = enforceNudge({

@@ -167,6 +167,7 @@ export const EVENT_TYPES = {
   MAP_COMPLETED: 'map.completed',
   WAIT_STARTED: 'wait.started',
   WAIT_RESUMED: 'wait.resumed',
+  HOOK_STOP_EXHAUSTED: 'hook.stop_exhausted',
   INTERRUPT_TRIGGERED: 'interrupt.triggered',
   WORK_ISSUED: 'work.issued',
   WORK_COMPLETED: 'work.completed',

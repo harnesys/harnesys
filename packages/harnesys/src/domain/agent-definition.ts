@@ -141,6 +141,7 @@ export type AgentPrompts = Record<
     instructions: string;
   }
 >;
+export const DEFAULT_MAX_STOP_ATTEMPTS = 3;
 export interface AgentDefinition {
   id: string;
   name?: string;
@@ -178,6 +179,8 @@ export interface AgentDefinition {
   permissions?: PermissionMap;
   capabilities?: Record<string, PackConfig | null>;
   hooks?: AgentHook[];
+  /** Maximum Stop/SubagentStop hook block retries per run (or per spawn). Default: 3. */
+  maxStopAttempts?: number;
   enabledPlugins?: Record<string, boolean>;
   mode?: ModeCapabilityFields;
   modePrompt?: AgentModePrompt;

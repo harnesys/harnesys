@@ -1,11 +1,15 @@
 import { isAbsolute } from 'node:path';
 import { type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
 import { EVENT_TYPES, RUN_TERMINAL_EVENT_TYPES, SPAWN_ITEM_LIMIT } from '../constants.ts';
-import type { AgentBudget, AgentDefinition, NodePlacement } from '../domain/agent-definition.ts';
+import {
+  type AgentBudget,
+  type AgentDefinition,
+  DEFAULT_MAX_STOP_ATTEMPTS,
+  type NodePlacement,
+} from '../domain/agent-definition.ts';
 import { codedRunError } from '../domain/errors.ts';
 import type { Expr } from '../domain/expr.ts';
-import type { HookEffect } from '../domain/hook.ts';
-import type { CursorInterrupt, Event, Snapshot } from '../domain/snapshot.ts';
+import type { Cursor, CursorInterrupt, Event, Snapshot } from '../domain/snapshot.ts';
 import type { AgentRosterEntry, AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccess, DelegatedSourceLevel } from '../ports/delegated-access.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
@@ -30,12 +34,16 @@ import { headlessUniverse, projectToolRegistry, resolveCapabilitySet } from './c
 import { compileOrThrow, type Plan } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
+import type { HookOutcome } from './hooks/bus.ts';
 import {
   emitHook,
+  hookBlockEffect,
   hookContextText,
   hookStopEffect,
+  stopHookBlockMessage,
   withHookContextPrefix,
 } from './hooks/emit-hook.ts';
+import { stampMessageSource } from './message-source.ts';
 import { childPermissions, validateToolPolicyMap } from './permissions.ts';
 import { finalProviderMessage, isProviderError, providerErrorCode } from './provider-error.ts';
 import { type DeniedToolEntry, deniedToolsList } from './tool-approve-checkpoint.ts';
@@ -758,6 +766,76 @@ async function resolveSpawnAccess(
     return { error: { code: errorCodeOf(err), message: errorMessageOf(err) } };
   }
 }
+function hookStopExhaustedEvent(input: {
+  spawnId: string;
+  agentId: string;
+  sessionId: string;
+  sequence: number;
+  reason: string;
+  attempts: number;
+  maxStopAttempts: number;
+}): Event {
+  return {
+    eventId: crypto.randomUUID(),
+    type: EVENT_TYPES.HOOK_STOP_EXHAUSTED,
+    timestamp: Date.now(),
+    sessionId: input.sessionId,
+    runId: input.spawnId,
+    agentId: input.agentId,
+    sequence: input.sequence,
+    metadata: {
+      reason: input.reason,
+      attempts: input.attempts,
+      maxStopAttempts: input.maxStopAttempts,
+    },
+  };
+}
+
+async function resumeChildAfterStopBlock(input: {
+  childState: RuntimeState;
+  snap: Snapshot;
+  reason: string;
+  attempt: number;
+  maxStopAttempts: number;
+}): Promise<boolean> {
+  const lastLlmNodeId = input.snap.cursor.lastLlmNodeId;
+  if (lastLlmNodeId === undefined) {
+    return false;
+  }
+  const state = input.snap.state as Record<string, unknown>;
+  const messages = Array.isArray(state.messages) ? [...state.messages] : [];
+  const message: Record<string, unknown> = {
+    role: 'user',
+    content: stopHookBlockMessage(input.reason, input.attempt, input.maxStopAttempts),
+  };
+  stampMessageSource(message, null);
+  messages.push(message);
+  const sequence = input.snap.sequence + 1;
+  const cursor: Cursor = {
+    ...input.snap.cursor,
+    nodes: {
+      [lastLlmNodeId]: {
+        phase: 'executing',
+        nodeExecutionId: `${input.snap.runId}:${lastLlmNodeId}:${sequence}`,
+      },
+    },
+    lastLlmNodeId,
+    stopAttempts: input.attempt,
+  };
+  await input.childState.commit(
+    {
+      ...input.snap,
+      sequence,
+      status: 'running',
+      state: { ...state, messages },
+      cursor,
+    },
+    [],
+    { kind: 'recorded', sequence },
+  );
+  return true;
+}
+
 async function runOneChild(input: {
   parent: GraphOpts;
   target: SpawnTarget;
@@ -801,11 +879,12 @@ async function runOneChild(input: {
     agent_type: target.call.agentId,
   });
   const childInput = withHookContextPrefix(target.call.input, hookContextText(startOutcome));
-  const stopEvent = async (): Promise<Extract<HookEffect, { kind: 'stop' }> | undefined> => {
-    const outcome = await emitHook(parent.hooks, 'SubagentStop', {
+  const stopEvent = async (attempt?: number): Promise<HookOutcome | undefined> => {
+    const stopAttempt = attempt ?? (await childState.load())?.cursor.stopAttempts ?? 0;
+    return await emitHook(parent.hooks, 'SubagentStop', {
       agent_type: target.call.agentId,
+      stop_attempt: stopAttempt,
     });
-    return hookStopEffect(outcome);
   };
   const modelInherited =
     target.def.model === undefined && parent.agent.model !== undefined
@@ -899,6 +978,17 @@ async function runOneChild(input: {
   let blocked: DeniedToolEntry[] = [];
   let remoteOutput: { output: unknown } | undefined;
   let childFailure: { code: string; message: string } | undefined;
+  let pendingTerminal: Event | undefined;
+  const hasSubagentStopHook =
+    parent.hooks?.bus.bindings().some((binding) => binding.event === 'SubagentStop') === true;
+  const flushPendingTerminal = (): void => {
+    if (pendingTerminal === undefined) {
+      return;
+    }
+    const ev = pendingTerminal;
+    pendingTerminal = undefined;
+    parent.childJournal?.(target.spawnId, ev);
+  };
   const readBlocked = async (): Promise<void> => {
     try {
       const snap = await childState.load();
@@ -971,126 +1061,195 @@ async function runOneChild(input: {
   try {
     let attemptOpts: GraphOpts = childOpts;
     for (;;) {
-      for await (const ev of runChild(attemptOpts)) {
-        if (ev.type === WORK_RESULT_EVENT) {
-          const meta = ev.metadata as Record<string, unknown> | undefined;
-          remoteOutput = { output: meta?.output ?? null };
-        }
-        if (ev.type === EVENT_TYPES.RUN_FAILED) {
-          const meta = ev.metadata as Record<string, unknown> | undefined;
-          const message =
-            typeof meta?.message === 'string' && meta.message ? meta.message : undefined;
-          const code = typeof meta?.code === 'string' && meta.code ? meta.code : undefined;
-          if (message !== undefined || code !== undefined) {
-            childFailure = { code: code ?? 'failed', message: message ?? 'run failed' };
+      for (;;) {
+        for await (const ev of runChild(attemptOpts)) {
+          if (ev.type === WORK_RESULT_EVENT) {
+            const meta = ev.metadata as Record<string, unknown> | undefined;
+            remoteOutput = { output: meta?.output ?? null };
+          }
+          if (ev.type === EVENT_TYPES.RUN_FAILED) {
+            const meta = ev.metadata as Record<string, unknown> | undefined;
+            const message =
+              typeof meta?.message === 'string' && meta.message ? meta.message : undefined;
+            const code = typeof meta?.code === 'string' && meta.code ? meta.code : undefined;
+            if (message !== undefined || code !== undefined) {
+              childFailure = { code: code ?? 'failed', message: message ?? 'run failed' };
+            }
+          }
+          effects.add(ev);
+          if (hasSubagentStopHook && !signal.aborted && ev.type === EVENT_TYPES.RUN_COMPLETED) {
+            pendingTerminal = ev;
+          } else {
+            parent.childJournal?.(target.spawnId, ev);
+          }
+          if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
+            terminalEventSeen = true;
           }
         }
-        effects.add(ev);
-        parent.childJournal?.(target.spawnId, ev);
-        if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
-          terminalEventSeen = true;
+        const paused = await childState.load();
+        const interrupt = paused?.cursor.interrupt;
+        if (
+          paused?.status !== 'needs_input' ||
+          interrupt === undefined ||
+          interrupt.source !== 'permission' ||
+          signal.aborted
+        ) {
+          break;
         }
+        const delegateApprovals = parent.delegatedApprovals;
+        if (delegateApprovals === undefined) {
+          await stopEvent();
+          flushPendingTerminal();
+          const result = delegatedAskError(target, interrupt);
+          journalTerminalFallback(result.error);
+          const blockedEntries = [...blocked, ...(result.blocked ?? [])];
+          return {
+            ...result,
+            ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
+            ...effectsProp(),
+            ...capsProp(),
+            ...toolUseProp(),
+          };
+        }
+        const outcome = await delegateApprovals.ask({
+          runId: target.spawnId,
+          threadId: parent.state.sessionId,
+          parentRunId: parent.runId ?? '',
+          parentAgentId: parent.agent.id,
+          agentId: target.def.id,
+          agentName: target.def.name ?? target.def.id,
+          interruptId: interrupt.interruptId,
+          interruptSource: interrupt.source,
+          reason: interrupt.reason,
+          ...(interrupt.tool !== undefined
+            ? {
+                tool: {
+                  name: interrupt.tool.name,
+                  input: interrupt.tool.input,
+                  toolCallId: interrupt.tool.toolCallId,
+                },
+              }
+            : {}),
+          fileRuntime: {
+            cwd: attemptOpts.paths?.cwd ?? '',
+            runtime: parent.process?.kind === 'container' ? 'container' : 'host',
+          },
+          signal,
+        });
+        if (signal.aborted) {
+          break;
+        }
+        if (outcome.status === 'unavailable') {
+          await stopEvent();
+          flushPendingTerminal();
+          const result = delegatedAskError(target, interrupt, outcome.reason);
+          journalTerminalFallback(result.error);
+          const blockedEntries = [...blocked, ...(result.blocked ?? [])];
+          return {
+            ...result,
+            ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
+            ...effectsProp(),
+            ...capsProp(),
+            ...toolUseProp(),
+          };
+        }
+        const refreshed = await resolveSpawnAccess(parent, target);
+        if (refreshed.error !== undefined) {
+          parent.logger?.warn(
+            `[delegated-access] could not refresh access after approval: ${refreshed.error.message}`,
+          );
+        } else if (refreshed.access !== undefined) {
+          childOpts.fileAccess = refreshed.access.fileAccess;
+          if (refreshed.access.paths !== undefined) {
+            childOpts.paths = refreshed.access.paths;
+          }
+          if (refreshed.access.process !== undefined) {
+            childOpts.process = refreshed.access.process;
+          }
+          if (refreshed.access.runtime !== undefined) {
+            childOpts.runtime = refreshed.access.runtime;
+          }
+        }
+        attemptOpts = {
+          ...childOpts,
+          input: null,
+          startNodeId: interrupt.nodeId,
+          outputHint: interrupt.output,
+          resumeInterruptId: interrupt.interruptId,
+          ...(outcome.status === 'approved'
+            ? {
+                resumePayload: {
+                  approved: true,
+                  ...(outcome.scope === undefined ? {} : { scope: outcome.scope }),
+                },
+              }
+            : {
+                rejected: true,
+                ...(outcome.note === undefined ? {} : { resumeNote: outcome.note }),
+              }),
+        };
       }
-      const paused = await childState.load();
-      const interrupt = paused?.cursor.interrupt;
-      if (
-        paused?.status !== 'needs_input' ||
-        interrupt === undefined ||
-        interrupt.source !== 'permission' ||
-        signal.aborted
-      ) {
+      const completedSnap = await childState.load();
+      if (completedSnap?.status !== 'completed') {
         break;
       }
-      const delegateApprovals = parent.delegatedApprovals;
-      if (delegateApprovals === undefined) {
-        await stopEvent();
-        const result = delegatedAskError(target, interrupt);
-        journalTerminalFallback(result.error);
-        const blockedEntries = [...blocked, ...(result.blocked ?? [])];
+      const attempts = completedSnap.cursor.stopAttempts ?? 0;
+      const stopOutcome = await stopEvent(attempts);
+      const completedRec = (completedSnap.state as Record<string, unknown>) ?? {};
+      const stopped = hookStopEffect(stopOutcome);
+      if (stopped !== undefined) {
+        flushPendingTerminal();
+        blocked = deniedToolsList(completedRec);
+        effects.absorb(usedNamesFromState(completedRec));
         return {
-          ...result,
-          ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
+          agentId: target.call.agentId,
+          spawnId: target.spawnId,
+          ...quotaProp(target),
+          output: null,
+          error: {
+            code: 'stopped_by_hook',
+            message: stopped.reason ?? 'stopped by hook',
+          },
+          ...blockedProp(),
           ...effectsProp(),
           ...capsProp(),
           ...toolUseProp(),
         };
       }
-      const outcome = await delegateApprovals.ask({
-        runId: target.spawnId,
-        threadId: parent.state.sessionId,
-        parentRunId: parent.runId ?? '',
-        parentAgentId: parent.agent.id,
-        agentId: target.def.id,
-        agentName: target.def.name ?? target.def.id,
-        interruptId: interrupt.interruptId,
-        interruptSource: interrupt.source,
-        reason: interrupt.reason,
-        ...(interrupt.tool !== undefined
-          ? {
-              tool: {
-                name: interrupt.tool.name,
-                input: interrupt.tool.input,
-                toolCallId: interrupt.tool.toolCallId,
-              },
-            }
-          : {}),
-        fileRuntime: {
-          cwd: attemptOpts.paths?.cwd ?? '',
-          runtime: parent.process?.kind === 'container' ? 'container' : 'host',
-        },
-        signal,
-      });
-      if (signal.aborted) {
-        break;
-      }
-      if (outcome.status === 'unavailable') {
-        await stopEvent();
-        const result = delegatedAskError(target, interrupt, outcome.reason);
-        journalTerminalFallback(result.error);
-        const blockedEntries = [...blocked, ...(result.blocked ?? [])];
-        return {
-          ...result,
-          ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
-          ...effectsProp(),
-          ...capsProp(),
-          ...toolUseProp(),
-        };
-      }
-      const refreshed = await resolveSpawnAccess(parent, target);
-      if (refreshed.error !== undefined) {
-        parent.logger?.warn(
-          `[delegated-access] could not refresh access after approval: ${refreshed.error.message}`,
+      const blockEffect = hookBlockEffect(stopOutcome);
+      if (blockEffect !== undefined) {
+        const maxStopAttempts = parent.agent.maxStopAttempts ?? DEFAULT_MAX_STOP_ATTEMPTS;
+        const reason = blockEffect.reason || 'blocked by stop hook';
+        if (
+          attempts < maxStopAttempts &&
+          (await resumeChildAfterStopBlock({
+            childState,
+            snap: completedSnap,
+            reason,
+            attempt: attempts + 1,
+            maxStopAttempts,
+          }))
+        ) {
+          pendingTerminal = undefined;
+          childFailure = undefined;
+          remoteOutput = undefined;
+          attemptOpts = { ...childOpts, input: null };
+          continue;
+        }
+        parent.childJournal?.(
+          target.spawnId,
+          hookStopExhaustedEvent({
+            spawnId: target.spawnId,
+            agentId: target.def.id,
+            sessionId: childState.sessionId,
+            sequence: completedSnap.sequence + 1,
+            reason,
+            attempts,
+            maxStopAttempts,
+          }),
         );
-      } else if (refreshed.access !== undefined) {
-        childOpts.fileAccess = refreshed.access.fileAccess;
-        if (refreshed.access.paths !== undefined) {
-          childOpts.paths = refreshed.access.paths;
-        }
-        if (refreshed.access.process !== undefined) {
-          childOpts.process = refreshed.access.process;
-        }
-        if (refreshed.access.runtime !== undefined) {
-          childOpts.runtime = refreshed.access.runtime;
-        }
       }
-      attemptOpts = {
-        ...childOpts,
-        input: null,
-        startNodeId: interrupt.nodeId,
-        outputHint: interrupt.output,
-        resumeInterruptId: interrupt.interruptId,
-        ...(outcome.status === 'approved'
-          ? {
-              resumePayload: {
-                approved: true,
-                ...(outcome.scope === undefined ? {} : { scope: outcome.scope }),
-              },
-            }
-          : {
-              rejected: true,
-              ...(outcome.note === undefined ? {} : { resumeNote: outcome.note }),
-            }),
-      };
+      break;
     }
   } catch (err) {
     const providerFailure = isProviderError(err);
@@ -1098,6 +1257,7 @@ async function runOneChild(input: {
     const message = providerFailure ? finalProviderMessage(err) : errorMessageOf(err);
     await readBlocked();
     await stopEvent();
+    flushPendingTerminal();
     const error = signal.aborted ? SPAWN_ABORTED_ERROR : { code, message };
     journalTerminalFallback(error);
     return {
@@ -1112,6 +1272,7 @@ async function runOneChild(input: {
       ...toolUseProp(),
     };
   }
+  flushPendingTerminal();
   if (remoteOutput !== undefined) {
     await readBlocked();
     await stopEvent();
@@ -1134,23 +1295,6 @@ async function runOneChild(input: {
   blocked = deniedToolsList(rec);
   effects.absorb(usedNamesFromState(rec));
   if (status === 'completed') {
-    const stopped = await stopEvent();
-    if (stopped !== undefined) {
-      return {
-        agentId: target.call.agentId,
-        spawnId: target.spawnId,
-        ...quotaProp(target),
-        output: null,
-        error: {
-          code: 'stopped_by_hook',
-          message: stopped.reason ?? 'stopped by hook',
-        },
-        ...blockedProp(),
-        ...effectsProp(),
-        ...capsProp(),
-        ...toolUseProp(),
-      };
-    }
     const over = spawnBudgetHit(snap, childBudget, true);
     return {
       agentId: target.call.agentId,

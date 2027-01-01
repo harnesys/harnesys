@@ -53,6 +53,10 @@ export interface Cursor {
     id: string;
     fireAt: number;
   }[];
+  /** Last llm:generate node executed, used to resume after a Stop block. */
+  lastLlmNodeId?: string;
+  /** Stop-hook block retries consumed for this run or spawn. */
+  stopAttempts?: number;
 }
 export interface Snapshot {
   sessionId: string;

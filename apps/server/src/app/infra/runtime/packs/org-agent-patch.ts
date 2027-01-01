@@ -1,3 +1,7 @@
+import {
+  AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY,
+  AgentMaxStopAttemptsSchema,
+} from '@harnesys/contracts';
 import type { AgentCatalogPatch } from 'harnesys';
 import {
   assertAllowedAgentConfig,
@@ -58,6 +62,15 @@ export function buildConfigPatch(
   }
   if (patch.tools !== undefined) {
     config = { ...(config ?? agent.config), toolsJson: patch.tools };
+  }
+  if (patch.maxStopAttempts !== undefined) {
+    if (!AgentMaxStopAttemptsSchema.safeParse(patch.maxStopAttempts).success) {
+      throw new Error('maxStopAttempts must be a non-negative integer');
+    }
+    config = {
+      ...(config ?? agent.config),
+      [AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY]: patch.maxStopAttempts,
+    };
   }
   return config;
 }

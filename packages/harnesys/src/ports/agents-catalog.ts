@@ -52,6 +52,7 @@ export interface AgentCatalogCreateInput {
   skills?: string[];
   mcpServers?: string[];
   hooks?: unknown[];
+  maxStopAttempts?: number;
   budget?: AgentBudget;
   packs?: Record<string, PackAssignment | null>;
   graph?: AgentGraph;
@@ -86,6 +87,7 @@ export interface AgentCatalogPatch {
   mcpServers?: string[];
   enabledPlugins?: Record<string, boolean>;
   hooks?: unknown[];
+  maxStopAttempts?: number;
   config?: Record<string, unknown>;
   permissions?: PermissionMap;
   tools?: string[];

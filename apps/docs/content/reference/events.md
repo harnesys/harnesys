@@ -19,7 +19,7 @@ Harnesys has three event systems that are easy to confuse:
 The engine emits the event types in `packages/harnesys/src/constants.ts` (`EVENT_TYPES`) into each run's journal:
 
 - Lifecycle: `run.started`, `run.completed`, `run.failed`, `run.needs_input`, `run.cancelled`, `run.timed_out`, `run.budget_exceeded`, `run.dead_lettered`.
-- Graph/state: `node.scheduled`, `node.started`, `node.completed`, `node.failed`, `graph.trace`, `state.committed`, `user.message`, `context.event`.
+- Graph/state: `node.scheduled`, `node.started`, `node.completed`, `node.failed`, `graph.trace`, `state.committed`, `user.message`, `context.event`, `hook.stop_exhausted`.
 - Model: `model.requested`, `model.retry`, `model.throttle`, `model.delta`, `model.reasoning`, `model.reasoning-start`, `model.reasoning-end`, `model.tool-input-start`, `model.tool-input-delta`, `model.tool-input-end`, `model.tool-call`, `model.source`, `model.file`, `model.chunk`, `model.completed`, `model.failed`.
 - Tools/control: `tool.requested`, `tool.completed`, `tool.failed`, `control.approval`, `control.policy`, `control.budget`, `control.cancellation`, `control.repair`.
 - Content guard: `guard` — one event per screened item (fields below).
@@ -66,7 +66,7 @@ Event names match `^[a-z][a-z0-9.-]*:[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$` (`<namesp
 
 ## Agent hook events
 
-Agent hooks (`AgentHook`, max 50 per agent) match one of 19 native lifecycle events. Hook payloads include `event`, `session_id`, `run_id`, `agent_id`, `thread_id`, `cwd`, `permission_mode`, plus event-specific fields (`tool_name`, `tool_input`, `tool_output`, `failure_reason`, `source`, `trigger`, `model`, `usage`, `node`, `notification`, `reason`, `message`). Handlers are `command` (bash/powershell), `http`, `mcp_tool`, `prompt`, or `agent`; `matcher` matches the subject via exact terms separated by `|`/`,` or a regex (unless empty/`*`).
+Agent hooks (`AgentHook`, max 50 per agent) match one of 19 native lifecycle events. Hook payloads include `event`, `session_id`, `run_id`, `agent_id`, `thread_id`, `cwd`, `permission_mode`, plus event-specific fields (`tool_name`, `tool_input`, `tool_output`, `failure_reason`, `source`, `trigger`, `model`, `usage`, `node`, `notification`, `reason`, `message`, `stop_attempt` on `Stop`/`SubagentStop`). Handlers are `command` (bash/powershell), `http`, `mcp_tool`, `prompt`, or `agent`; `matcher` matches the subject via exact terms separated by `|`/`,` or a regex (unless empty/`*`).
 
 | Event | Phase | Matcher subject | Description | Effects |
 | --- | --- | --- | --- | --- |
@@ -79,9 +79,9 @@ Agent hooks (`AgentHook`, max 50 per agent) match one of 19 native lifecycle eve
 | `PostToolBatch` | tool | tool name | Runs after a batch of tool calls | — |
 | `PermissionRequest` | tool | tool name | Runs when a tool asks for permission | block |
 | `PermissionDenied` | tool | tool name | Runs when a tool call was denied | — |
-| `Stop` | session | — | Runs when the agent tries to finish | stop |
+| `Stop` | session | — | Runs when the agent tries to finish | block, stop |
 | `SubagentStart` | agent | subagent type | Runs when this agent spawns a subagent | context |
-| `SubagentStop` | agent | subagent type | Runs when a spawned subagent finished | stop |
+| `SubagentStop` | agent | subagent type | Runs when a spawned subagent finished | block, stop |
 | `PreCompact` | compact | compaction trigger (`manual`, `auto`) | Runs before thread history is compacted | — |
 | `PostCompact` | compact | compaction trigger (`manual`, `auto`) | Runs after compaction | — |
 | `Notification` | session | notification type | Runs when the agent emits a notification | — |

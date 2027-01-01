@@ -33,6 +33,8 @@ export interface SnapCtx {
   nudges?: number;
   extend?: BudgetExtension;
   deadlineAt?: number;
+  lastLlmNodeId?: string;
+  stopAttempts?: number;
 }
 
 const HASH_CACHE_MAX = 64;
@@ -83,6 +85,10 @@ export function mkSnap(ctx: SnapCtx, status: string): Snapshot {
         extend: ctx.extend,
         deadlineAt: ctx.deadlineAt,
       },
+      ...(ctx.lastLlmNodeId !== undefined ? { lastLlmNodeId: ctx.lastLlmNodeId } : {}),
+      ...(ctx.stopAttempts !== undefined && ctx.stopAttempts > 0
+        ? { stopAttempts: ctx.stopAttempts }
+        : {}),
     } as Cursor,
   };
 }

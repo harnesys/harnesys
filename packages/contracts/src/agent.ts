@@ -33,9 +33,11 @@ export const AGENT_FALLBACK_CONFIG_KEY = 'fallbackJson';
 const RAW_REQUEST_MODES = ['meta', 'full', 'off'] as const;
 
 export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
+export const AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY = 'maxStopAttempts';
 export const AGENT_SANDBOX_POLICY_CONFIG_KEY = 'sandboxPolicy';
 
 export const AgentMaxConcurrentRunsSchema = z.number().int().positive();
+export const AgentMaxStopAttemptsSchema = z.number().int().nonnegative();
 
 export const AGENT_AVATAR_MODE_CONFIG_KEY = 'avatarMode';
 export const AGENT_AVATAR_EMOJI_CONFIG_KEY = 'avatarEmoji';
@@ -218,9 +220,27 @@ function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementC
       message: 'maxConcurrentRuns must be a positive integer or null',
     });
   }
+  validateMaxStopAttemptsConfig(config, ctx);
   validateFallbackConfig(config, ctx);
   validateEngineConfig(config, ctx);
   validateSandboxPolicyConfig(config, ctx);
+}
+
+function validateMaxStopAttemptsConfig(
+  config: Record<string, unknown>,
+  ctx: z.RefinementCtx,
+): void {
+  const value = config[AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY];
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (!AgentMaxStopAttemptsSchema.safeParse(value).success) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [AGENT_MAX_STOP_ATTEMPTS_CONFIG_KEY],
+      message: 'maxStopAttempts must be a non-negative integer',
+    });
+  }
 }
 
 function validateSandboxPolicyConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
