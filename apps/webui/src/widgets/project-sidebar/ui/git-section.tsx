@@ -8,7 +8,6 @@ import {
 } from '@/features/source-control';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { GitSectionMenu } from './git-menu';
 import { GitProjectPanel } from './git-project-panel';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCategory } from './sidebar-category';
@@ -106,18 +105,16 @@ export function GitSection() {
                     onToggle={() => toggleExpanded(key)}
                     icon={<GitBranchIcon />}
                     label={
-                      entry.worktree
-                        ? `${entry.project.name} · ${entry.worktree.branch}`
-                        : entry.project.name
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <span className="truncate">
+                          {entry.worktree
+                            ? `${entry.project.name} · ${entry.worktree.branch}`
+                            : entry.project.name}
+                        </span>
+                        <BranchBadge label={entry.branch ?? entry.head?.slice(0, 7) ?? 'HEAD'} />
+                      </span>
                     }
                     meta={<GitRepoMeta entry={entry} />}
-                    actions={
-                      <GitSectionMenu
-                        projectId={entry.project.id}
-                        scope={entry.scope}
-                        sourceName={entry.project.name}
-                      />
-                    }
                     toggleTestId={
                       entry.worktree
                         ? `git-worktree-toggle-${entry.worktree.id}`
@@ -143,16 +140,18 @@ export function GitSection() {
   );
 }
 
+function BranchBadge({ label }: { label: string }) {
+  return (
+    <span className="shrink-0 rounded-sm bg-sidebar-accent px-1 font-mono font-normal text-[10px] text-muted-foreground normal-case leading-4 tracking-normal">
+      {label}
+    </span>
+  );
+}
+
 function GitRepoMeta({ entry }: { entry: GitProjectChanges }) {
-  const branchLabel = entry.branch ?? entry.head?.slice(0, 7) ?? 'HEAD';
   const dirty = entry.files.length > 0 ? entry.files.length : null;
   return (
     <>
-      {branchLabel ? (
-        <span className="shrink-0 rounded-sm bg-sidebar-accent px-1 font-mono font-normal text-[10px] text-muted-foreground leading-4">
-          {branchLabel}
-        </span>
-      ) : null}
       {dirty !== null ? (
         <span className="shrink-0 font-normal text-[10px] text-status-warn">• {dirty}</span>
       ) : null}

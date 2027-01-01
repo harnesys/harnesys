@@ -8,7 +8,9 @@ export interface BranchSwitcherDialogData {
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
+  sourceName?: string;
   onCommit?: () => void;
+  onHistory?: () => void;
 }
 
 export function BranchSwitcherDialog({
@@ -22,7 +24,9 @@ export function BranchSwitcherDialog({
         worktreeId={data?.worktreeId}
         currentBranch={data?.currentBranch}
         initialBranch={data?.initialBranch}
+        {...(data?.sourceName ? { sourceName: data.sourceName } : {})}
         {...(data?.onCommit ? { onCommit: data.onCommit } : {})}
+        {...(data?.onHistory ? { onHistory: data.onHistory } : {})}
         onDone={(branch) => onResolve?.(branch)}
       />
       <DialogFooter>

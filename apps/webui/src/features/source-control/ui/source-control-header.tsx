@@ -12,6 +12,7 @@ import { Button } from '@/shared/ui/button';
 
 interface SourceControlHeaderProps {
   sourceId: string;
+  sourceName?: string;
   worktreeId?: string;
   branch: string | null;
   detached: boolean;
@@ -29,6 +30,7 @@ interface SourceControlHeaderProps {
 
 export function SourceControlHeader({
   sourceId,
+  sourceName,
   worktreeId,
   branch,
   detached,
@@ -49,7 +51,9 @@ export function SourceControlHeader({
         sourceId={sourceId}
         worktreeId={worktreeId}
         currentBranch={branch}
+        {...(sourceName ? { sourceName } : {})}
         {...(onCommit ? { onCommit } : {})}
+        {...(onHistory ? { onHistory } : {})}
       >
         <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate font-mono text-[12px]">

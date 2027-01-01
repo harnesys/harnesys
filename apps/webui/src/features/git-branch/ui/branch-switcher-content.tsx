@@ -1,5 +1,6 @@
 import { SearchIcon } from 'lucide-react';
 import { type KeyboardEvent as ReactKeyboardEvent, useMemo, useRef, useState } from 'react';
+import { openGitHooksDialog } from '@/features/git-hooks';
 import { Input } from '@/shared/ui/input';
 import type { BranchActionContext, BranchActionId } from '../model/branch-actions';
 import { buildBranchActions } from '../model/branch-actions';
@@ -12,8 +13,10 @@ import {
 } from '../model/branch-tree';
 import { useBranchCheckout } from '../model/use-branch-checkout';
 import { useBranchMenu } from '../model/use-branch-menu';
+import { openAddRemoteDialog } from './add-remote-dialog';
 import { BranchMenuFooter } from './branch-menu-footer';
 import { BranchMenuTree } from './branch-menu-tree';
+import { BranchSecondaryActions } from './branch-secondary-actions';
 import { BranchSubmenu } from './branch-submenu';
 import { BranchTopActions } from './branch-top-actions';
 import { BranchTypedCheckout } from './branch-typed-checkout';
@@ -22,16 +25,20 @@ export interface BranchSwitcherContentProps {
   sourceId: string;
   worktreeId?: string;
   currentBranch?: string | null;
+  sourceName?: string;
   initialBranch?: string;
   onCommit?: () => void;
+  onHistory?: () => void;
   onDone?: (branch?: string) => void;
 }
 
 export function BranchSwitcherContent({
   sourceId,
   worktreeId,
+  sourceName,
   initialBranch,
   onCommit,
+  onHistory,
   onDone,
 }: BranchSwitcherContentProps) {
   const checkout = useBranchCheckout(sourceId, worktreeId);
@@ -85,6 +92,27 @@ export function BranchSwitcherContent({
   const updateQuery = (next: string) => {
     setQuery(next);
     menu.closeSubmenu();
+  };
+  const openHistory = () => {
+    menu.closeSubmenu();
+    onDone?.();
+    onHistory?.();
+  };
+  const openHooks = () => {
+    menu.closeSubmenu();
+    onDone?.();
+    void openGitHooksDialog({
+      sourceId,
+      ...(sourceName ? { sourceName } : {}),
+      branch: current,
+      ...(worktreeId ? { worktreeId } : {}),
+      ...(menu.scope ? { scope: menu.scope } : {}),
+    });
+  };
+  const openAddRemote = () => {
+    menu.closeSubmenu();
+    onDone?.();
+    void openAddRemoteDialog(sourceId);
   };
   const actionContext = (ref: BranchRef): BranchActionContext => ({
     currentBranch: current,
@@ -170,6 +198,7 @@ export function BranchSwitcherContent({
         }}
         onUpdate={menu.updateProject}
         onPush={menu.pushProject}
+        onFetch={menu.fetchProject}
         {...(onCommit
           ? {
               onCommit: () => {
@@ -183,6 +212,18 @@ export function BranchSwitcherContent({
         className="max-h-[min(28rem,70vh)] min-h-0 overflow-y-auto p-1"
         onScroll={menu.closeSubmenu}
       >
+        <BranchSecondaryActions
+          query={query}
+          pending={menu.pending}
+          hasRemote={checkout.hasRemote}
+          hasTarget={checkout.target !== null}
+          {...(onHistory ? { onHistory: openHistory } : {})}
+          onOpenHooks={openHooks}
+          onStageAll={menu.stageAll}
+          onUnstageAll={menu.unstageAll}
+          onRefresh={menu.refreshProject}
+          onAddRemote={openAddRemote}
+        />
         {checkout.isPending ? (
           <p className="px-2 py-1.5 text-[13px] text-muted-foreground">Loading branches...</p>
         ) : null}

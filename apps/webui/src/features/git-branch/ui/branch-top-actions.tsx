@@ -5,6 +5,7 @@ import {
   GitCommitVerticalIcon,
   GitForkIcon,
   Loader2Icon,
+  RefreshCwIcon,
   UploadIcon,
 } from 'lucide-react';
 import type { GitCheckoutScope } from '@/shared/api/git';
@@ -26,6 +27,7 @@ interface BranchTopActionsProps {
   onBeforeAction: () => void;
   onUpdate: () => void;
   onPush: () => void;
+  onFetch: () => void;
   onCommit?: () => void;
 }
 
@@ -52,6 +54,7 @@ export function BranchTopActions({
   onBeforeAction,
   onUpdate,
   onPush,
+  onFetch,
   onCommit,
 }: BranchTopActionsProps) {
   const groups = buildGroups({
@@ -64,6 +67,7 @@ export function BranchTopActions({
     onBeforeAction,
     onUpdate,
     onPush,
+    onFetch,
     ...(onCommit ? { onCommit } : {}),
   });
   const normalized = query.trim().toLowerCase();
@@ -125,6 +129,7 @@ function buildGroups(input: {
   onBeforeAction: () => void;
   onUpdate: () => void;
   onPush: () => void;
+  onFetch: () => void;
   onCommit?: () => void;
 }): TopActionItem[][] {
   const {
@@ -137,6 +142,7 @@ function buildGroups(input: {
     onBeforeAction,
     onUpdate,
     onPush,
+    onFetch,
     onCommit,
   } = input;
   const update = actionUnavailable(hasTarget, hasRemote);
@@ -168,6 +174,14 @@ function buildGroups(input: {
         disabled: busy || push !== undefined,
         ...(push ? { reason: push } : {}),
         onSelect: onPush,
+      },
+      {
+        id: 'fetch',
+        label: 'Fetch',
+        icon: RefreshCwIcon,
+        disabled: busy || push !== undefined,
+        ...(push ? { reason: push } : {}),
+        onSelect: onFetch,
       },
     ],
     [

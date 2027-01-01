@@ -48,7 +48,7 @@ A preview tab opens from **Open browser** on the IDE home screen or a **New page
 
 ## Source control
 
-Git actions live only in the sidebar **Git** section: change lists, commit composer, fetch/pull/push, branch switcher, history, the **Git actions** menu (commit, push, update, fetch, history, hooks, add/unstage/discard, **New Branch…**, **Refresh**, **Add remote…**, **Initialize repository** for non-Git sources, and branch lists). Source, folder, file, and worktree context menus keep file and worktree management actions without Git operations. Diffs and commit history open as tabs. Commit message generation, diagnostics, and status colors are configured under Settings → VCS. Full workflows are documented in [Source control](/workspace/source-control/).
+Git actions live only in the sidebar **Git** section: change lists, commit composer, fetch/pull/push, history, and the branch and action menu opened from the branch selector above each checkout's commit field (update, commit, push, fetch, new branch/worktree, checkout tag/revision, history, hooks, stage/unstage all, refresh, add remote, and branch/remote/tag lists and actions). The Git section header **Git actions** menu lists **Initialize repository** for non-Git sources. Source, folder, file, and worktree context menus keep file and worktree management actions without Git operations. Diffs and commit history open as tabs. Commit message generation, diagnostics, and status colors are configured under Settings → VCS. Full workflows are documented in [Source control](/workspace/source-control/).
 
 ## Settings
 

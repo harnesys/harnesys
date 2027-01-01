@@ -10,7 +10,9 @@ export interface BranchSwitcherPopoverProps {
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
+  sourceName?: string;
   onCommit?: () => void;
+  onHistory?: () => void;
   className?: string;
   children: ReactNode;
 }
@@ -20,7 +22,9 @@ export function BranchSwitcherPopover({
   worktreeId,
   currentBranch,
   initialBranch,
+  sourceName,
   onCommit,
+  onHistory,
   className,
   children,
 }: BranchSwitcherPopoverProps) {
@@ -54,7 +58,9 @@ export function BranchSwitcherPopover({
           worktreeId={worktreeId}
           currentBranch={currentBranch}
           initialBranch={initialBranch}
+          {...(sourceName ? { sourceName } : {})}
           {...(onCommit ? { onCommit } : {})}
+          {...(onHistory ? { onHistory } : {})}
           onDone={() => setOpen(false)}
         />
       </PopoverContent>

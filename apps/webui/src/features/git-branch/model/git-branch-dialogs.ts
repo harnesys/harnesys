@@ -14,7 +14,9 @@ export function openBranchSwitcherDialog(input: {
   worktreeId?: string;
   currentBranch?: string | null;
   initialBranch?: string;
+  sourceName?: string;
   onCommit?: () => void;
+  onHistory?: () => void;
 }) {
   return dialog.open(BranchSwitcherDialog, {
     title: 'Switch branch',

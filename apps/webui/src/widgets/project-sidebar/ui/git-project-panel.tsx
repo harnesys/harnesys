@@ -130,6 +130,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const branchBar = (
     <SourceControlHeader
       sourceId={projectId}
+      sourceName={entry.project.name}
       worktreeId={worktreeId}
       branch={entry.branch}
       detached={entry.branch === null && entry.head !== null}

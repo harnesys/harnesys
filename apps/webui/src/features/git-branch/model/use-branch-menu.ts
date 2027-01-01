@@ -1,6 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { invalidateGitQueries, pullGit, pushGit } from '@/shared/api/git';
+import {
+  fetchGit,
+  invalidateGitQueries,
+  pullGit,
+  pushGit,
+  stageGit,
+  unstageGit,
+} from '@/shared/api/git';
 import { toast } from '@/shared/ui/toast';
 import type { BranchAction } from './branch-action-types';
 import { notifyTaskError, runCheckoutAction, runTypedCheckout } from './branch-menu-checkout';
@@ -130,6 +137,17 @@ export function useBranchMenu(input: {
   const updateProject = () =>
     runTop('update-project', 'Update failed', 'Project updated', () => pullGit(sourceId, scope));
   const pushProject = () => runTop('push', 'Push failed', 'Pushed', () => pushGit(sourceId, scope));
+  const fetchProject = () =>
+    runTop('fetch', 'Fetch failed', 'Fetched from remote', () => fetchGit(sourceId, scope));
+  const stageAll = () =>
+    runTop('stage-all', 'Stage failed', 'Staged all', () => stageGit(sourceId, [], scope));
+  const unstageAll = () =>
+    runTop('unstage-all', 'Unstage failed', 'Unstaged all', () => unstageGit(sourceId, [], scope));
+  const refreshProject = () => {
+    invalidateGitQueries(qc, sourceId);
+    toast.add({ title: 'Refreshed' });
+    onDone?.();
+  };
   const checkoutTyped = (branch: string) => runTypedCheckout(runtime, branch);
   const blockState: BranchMenuBlockState = {
     needsRelease,
@@ -150,6 +168,10 @@ export function useBranchMenu(input: {
     primaryAction,
     updateProject,
     pushProject,
+    fetchProject,
+    stageAll,
+    unstageAll,
+    refreshProject,
     checkoutTyped,
     setReleaseConfirmed,
     scope,
