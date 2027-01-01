@@ -62,23 +62,22 @@ export function WorkflowsSection({
   const [deletePending, setDeletePending] = useState(false);
   const workflowsExpanded = useWorkflowsFilter((state) => state.workflowsExpanded);
   const toggleWorkflowsExpanded = useWorkflowsFilter((state) => state.toggleWorkflowsExpanded);
-  const runsExpanded = useWorkflowsFilter((state) => state.runsExpanded);
   const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
   const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
   const includeArchivedWorkflows = archivedView || showArchivedWorkflows;
   const includeArchivedRuns = archivedView || showArchivedRuns;
   const definitionsQuery = useQuery({
     ...workflowsQuery(orgId, { includeArchived: includeArchivedWorkflows }),
-    enabled: Boolean(orgId) && workflowsExpanded,
+    enabled: Boolean(orgId),
   });
   const runsQuery = useQuery({
     ...workflowRunsQuery(orgId, {
       limit: SIDEBAR_RUNS_LIMIT,
       ...(includeArchivedRuns ? { includeArchived: true } : {}),
     }),
-    enabled: Boolean(orgId) && (workflowsExpanded || runsExpanded),
+    enabled: Boolean(orgId),
   });
-  useWorkflowRunsWatch(workflowsExpanded || runsExpanded ? orgId : '');
+  useWorkflowRunsWatch(orgId);
   const allRuns = (runsQuery.data ?? []).filter((run) => {
     const archived = isWorkflowRunArchived(run);
     if (archivedView) {
@@ -237,21 +236,17 @@ export function WorkflowsSection({
         label="Search workflows"
         testId="workflows-search"
       />
-      {definitions.length === 0 ? (
-        definitionsContent
-      ) : (
-        <SidebarGroup
-          testId="workflows-definitions-section"
-          expanded={workflowsExpanded}
-          onToggle={toggleWorkflowsExpanded}
-          icon={<WorkflowIcon />}
-          label="Workflows"
-          count={definitions.length}
-          toggleTestId="workflows-definitions-toggle"
-        >
-          {definitionsContent}
-        </SidebarGroup>
-      )}
+      <SidebarGroup
+        testId="workflows-definitions-section"
+        expanded={workflowsExpanded}
+        onToggle={toggleWorkflowsExpanded}
+        icon={<WorkflowIcon />}
+        label="Workflows"
+        count={definitions.length}
+        toggleTestId="workflows-definitions-toggle"
+      >
+        {definitionsContent}
+      </SidebarGroup>
       <WorkflowRunsSection
         runsQuery={runsQuery}
         allRuns={allRuns}

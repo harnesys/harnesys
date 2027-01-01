@@ -42,12 +42,14 @@ export const useWorkflowsFilter = create<WorkflowsFilterState>()(
     }),
     {
       name: WORKFLOWS_FILTER_STORAGE_KEY,
-      version: 3,
+      version: 4,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<WorkflowsFilterState>;
         return {
           ...DEFAULTS,
-          workflowsExpanded: state.workflowsExpanded ?? DEFAULTS.workflowsExpanded,
+          // v3 could hide the whole Workflows group when it was collapsed with an
+          // empty cache; restore the default so definitions load after upgrade.
+          workflowsExpanded: DEFAULTS.workflowsExpanded,
           runsExpanded: state.runsExpanded ?? DEFAULTS.runsExpanded,
           threadsExpanded: state.threadsExpanded ?? DEFAULTS.threadsExpanded,
         } as WorkflowsFilterState;
