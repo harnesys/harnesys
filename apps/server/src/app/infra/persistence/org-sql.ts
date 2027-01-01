@@ -12,6 +12,10 @@ interface RowLockable<Q> {
   forUpdate(): Q;
 }
 
+export function orgSessionDialect(session: OrgSession): 'sqlite' | 'postgres' {
+  return session.dialect;
+}
+
 export function scopeByOrg<Q>(query: Q, session: OrgSession, orgId: string): Q {
   if (session.dialect !== 'postgres') {
     return query;

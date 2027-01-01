@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { canLockRows, conflictColumns, lockRow, scopeByOrg } from './org-sql.ts';
+import { canLockRows, conflictColumns, lockRow, orgSessionDialect, scopeByOrg } from './org-sql.ts';
 import type { OrgSession } from './persistence-provider.ts';
 
 interface QueryCall {
@@ -33,6 +33,11 @@ function sessionOf(dialect: 'sqlite' | 'postgres'): OrgSession {
 }
 
 describe('org SQL dialect helpers', () => {
+  test('exposes the session dialect through the persistence owner', () => {
+    expect(orgSessionDialect(sessionOf('sqlite'))).toBe('sqlite');
+    expect(orgSessionDialect(sessionOf('postgres'))).toBe('postgres');
+  });
+
   test('scopes the shared Postgres schema by org without changing SQLite queries', () => {
     const sqlite = queryRecorder();
     const postgres = queryRecorder();

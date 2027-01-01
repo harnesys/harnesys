@@ -21,6 +21,7 @@ import { OrgTransactionPort } from '../../domain/persistence/org-transaction.por
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
+import { orgSessionDialect } from '../persistence/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
@@ -81,7 +82,7 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     const executor = this.readExecutor(orgId, session);
     return await this.mapRows(
       orgId,
-      await selectFilteredIssues(executor, orgId, filter, session.dialect),
+      await selectFilteredIssues(executor, orgId, filter, orgSessionDialect(session)),
       executor,
     );
   }
