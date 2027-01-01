@@ -34,7 +34,7 @@ A created issue fires `issue_created` and the entered status's `status_entered` 
 
 `GET /api/orgs/:orgId/issues?query=...` and the `issue_list` tool's `query` filter search issue titles and descriptions. The query is full-text: it is split into words, matching is case-insensitive, every word must match, and a word matches any word in the title or description that starts with it (so `auth` matches `Authentication`). The query is limited to 200 characters; an empty query is ignored. Search combines with the other list filters (`boardId`, `statusKey`, assignee, `includeArchived`) instead of replacing them, and archived issues remain hidden unless `includeArchived=true`.
 
-On a board, the **Search issues** field in the header filters the loaded board cards in the Board, List, and Roadmap views with the same word-prefix matching; its clear button or Escape resets the search. On mobile the field sits below the header.
+On a board, the search icon in the header expands into the **Search issues** field and focuses it; it filters the loaded board cards in the Board, List, and Roadmap views with the same word-prefix matching, and the clear button resets the query while Escape or clicking outside closes it and clears the search. On mobile the search control sits below the header.
 
 ## Labels
 
